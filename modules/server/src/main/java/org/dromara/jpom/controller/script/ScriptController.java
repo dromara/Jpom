@@ -37,6 +37,8 @@ import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.script.CommandParam;
 import org.dromara.jpom.service.node.script.NodeScriptServer;
 import org.dromara.jpom.service.script.ScriptExecuteLogServer;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.service.script.ScriptServer;
 import org.dromara.jpom.service.system.WorkspaceService;
 import org.springframework.http.MediaType;
@@ -67,17 +69,20 @@ public class ScriptController extends BaseServerController {
     private final ScriptExecuteLogServer scriptExecuteLogServer;
     private final TriggerUrlAssembler triggerUrlAssembler;
     private final WorkspaceService workspaceService;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public ScriptController(ScriptServer scriptServer,
                             NodeScriptServer nodeScriptServer,
                             ScriptExecuteLogServer scriptExecuteLogServer,
                             TriggerUrlAssembler triggerUrlAssembler,
-                            WorkspaceService workspaceService) {
+                            WorkspaceService workspaceService,
+                            PipelineReferenceFinder pipelineReferenceFinder) {
         this.scriptServer = scriptServer;
         this.nodeScriptServer = nodeScriptServer;
         this.scriptExecuteLogServer = scriptExecuteLogServer;
         this.triggerUrlAssembler = triggerUrlAssembler;
         this.workspaceService = workspaceService;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
     /**
@@ -189,6 +194,8 @@ public class ScriptController extends BaseServerController {
     @RequestMapping(value = "del.json", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<String> del(String id, HttpServletRequest request) {
+        // 流水线事件钩子可以挂脚本，先拦住再删文件，避免留下指向已删脚本的钩子
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.SCRIPT, id, request);
         ScriptModel server = scriptServer.getByKeyAndGlobal(id, request);
         if (server != null) {
             File file = server.scriptPath();

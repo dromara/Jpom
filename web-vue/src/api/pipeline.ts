@@ -203,6 +203,20 @@ export function pipelineRetentionPreview(params) {
 }
 
 /**
+ * 引用体检：本工作空间里存在失效引用（仓库/节点/项目/SSH/脚本库/脚本已被删除）的流水线
+ * <p>
+ * 单独一个只读接口：列表打开时调一次即可把「点进去才报错」变成列表可见；
+ * 返回 key=流水线 id，value=[{kind,id,where,scope,locator}]，scope+locator 用于编辑页定位具体位置。
+ * </p>
+ */
+export function getPipelineRefIntegrity() {
+  return axios({
+    url: '/pipeline/ref_integrity',
+    method: 'post'
+  })
+}
+
+/**
  * 事件通知（Hooks）的事件码：与服务端固定 10 个码值一一对应，顺序即展示顺序
  * <p>
  * 服务端另有 POST /pipeline/hook-events 返回同样的 [{code, desc}]，这里用固定常量便于离线渲染，

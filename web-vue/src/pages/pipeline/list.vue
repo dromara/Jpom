@@ -81,15 +81,22 @@
           <span v-else class="text-muted">-</span>
         </template>
         <template v-if="column.dataIndex === 'name'">
-          <a-button
-            type="link"
-            size="small"
-            style="padding: 0"
-            data-testid="pipeline-row-edit"
-            @click="handleEdit(record)"
-          >
-            {{ record.name }}
-          </a-button>
+          <a-space :size="4">
+            <a-button
+              type="link"
+              size="small"
+              style="padding: 0"
+              data-testid="pipeline-row-edit"
+              @click="handleEdit(record)"
+            >
+              {{ record.name }}
+            </a-button>
+            <a-tooltip v-if="refIssueOf(record).length" :title="refIssueText(record)">
+              <a-tag color="red" :bordered="false" data-testid="pipeline-ref-invalid">
+                {{ $t('i18n_pipeline_ref_invalid') }}
+              </a-tag>
+            </a-tooltip>
+          </a-space>
         </template>
         <template v-else-if="column.dataIndex === 'status'">
           <a-tooltip :title="record.statusMsg || pipelineStatusMap[record.status]">
@@ -275,7 +282,8 @@ import {
   cancelPipeline,
   pipelineStatusMap,
   pipelineStatusColor,
-  getPipelineGroupAll
+  getPipelineGroupAll,
+  getPipelineRefIntegrity
 } from '@/api/pipeline'
 import { parseTime, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, CHANGE_PAGE } from '@/utils/const'
 import PipelineEdit from './edit.vue'
@@ -316,6 +324,8 @@ export default {
       deleteVisible: false,
       deleteTarget: {},
       deleteInput: '',
+      // 失效引用体检结果：key=流水线 id，value=[{kind,id,where,scope,locator}]
+      refIssues: {},
       columns: [
         { title: this.$t('i18n_pipeline_name'), dataIndex: 'name', key: 'name', width: 170, ellipsis: true },
         { title: this.$t('i18n_829abe5a8d'), dataIndex: 'groupName', key: 'groupName', width: 110, ellipsis: true },
@@ -429,6 +439,7 @@ export default {
           if (res.code === 200) {
             this.list = (res.data && res.data.result) || []
             this.listQuery.total = (res.data && res.data.total) || 0
+            this.loadRefIssues()
           } else {
             message.warning(res.msg)
           }
@@ -436,6 +447,24 @@ export default {
         .finally(() => {
           this.loading = false
         })
+    },
+    // 引用体检：一次拿到整个工作空间的失效项，避免「点进去才报无效仓库」
+    loadRefIssues() {
+      getPipelineRefIntegrity()
+        .then((res) => {
+          if (res.code === 200) {
+            this.refIssues = res.data || {}
+          }
+        })
+        .catch(() => {})
+    },
+    refIssueOf(record) {
+      return this.refIssues[record.id] || []
+    },
+    refIssueText(record) {
+      return this.refIssueOf(record)
+        .map((item) => item.where + ' → ' + item.id)
+        .join('；')
     },
     stageCount(record) {
       try {

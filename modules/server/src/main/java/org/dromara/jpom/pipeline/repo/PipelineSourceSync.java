@@ -140,7 +140,8 @@ public class PipelineSourceSync {
     private RepositoryModel findRepository(PipelineSource source) {
         RepositoryModel repository = repositoryService.getByKey(source.getRepoId(), false);
         if (repository == null) {
-            throw new IllegalArgumentException(PipelineSourceMessages.text("i18n.pipeline_source_repo_required.c5f2") + source.getRepoId());
+            // 与「未选择仓库」区分：这里仓库确实选过，只是已经被删除，提示要指向修复动作
+            throw new IllegalArgumentException(PipelineSourceMessages.text("i18n.pipeline_source_repo_deleted.8e31") + source.getRepoId());
         }
         return repository;
     }

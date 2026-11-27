@@ -16,6 +16,7 @@ import org.dromara.jpom.build.BuildRunnerOwner;
 import org.dromara.jpom.build.BuildUtil;
 import org.dromara.jpom.build.RemoteBuildRunner;
 import org.dromara.jpom.build.TaskData;
+import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.model.EnvironmentMapBuilder;
 import org.dromara.jpom.model.data.BuildInfoModel;
 import org.dromara.jpom.model.data.RepositoryModel;
@@ -65,7 +66,7 @@ public class PipelineNodeBuildRunner {
                       String script, String resultDirFile, Map<String, String> stageEnv, PipelineLog log) throws Exception {
         RepositoryModel repositoryModel = repositoryService.getByKey(repositoryId, false);
         if (repositoryModel == null) {
-            return "repository not found: " + repositoryId;
+            return I18nMessageUtil.get("i18n.pipeline_node_build_repo_deleted.8e32") + repositoryId;
         }
         BuildInfoModel buildInfoModel = new BuildInfoModel();
         buildInfoModel.setId(context.getPipelineId());

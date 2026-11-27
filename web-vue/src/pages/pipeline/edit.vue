@@ -54,6 +54,17 @@
         @change="handleStepChange"
       />
 
+      <!-- 失效引用：引用的对象已被删除时，进入编辑页就给出可定位的提示（不再只弹后端「无效的仓库信息」） -->
+      <a-alert
+        v-if="refIssues.length"
+        type="warning"
+        show-icon
+        class="ref-invalid-alert"
+        data-testid="pipeline-ref-invalid-alert"
+        :message="$t('i18n_pipeline_ref_invalid_tip')"
+        :description="refIssueText(refIssues)"
+      />
+
       <!-- 步骤 1：仓库源 -->
       <div v-show="stepsCurrent === 0" data-testid="pipeline-step-source">
       <a-card :title="$t('i18n_pipeline_source_title')" size="small" class="block">
@@ -72,6 +83,13 @@
               <DeleteOutlined />
               {{ $t('i18n_2f4aaddde3') }}
             </a-button>
+          </div>
+          <div
+            v-if="sourceIssues(source.id).length"
+            class="ref-invalid-tip"
+            :data-testid="'pipeline-source-ref-invalid-' + index"
+          >
+            {{ $t('i18n_pipeline_ref_source_missing') }}：{{ refIssueText(sourceIssues(source.id)) }}
           </div>
           <a-form layout="vertical" class="source-form">
             <a-row :gutter="12">
@@ -258,6 +276,15 @@
                 </a-popconfirm>
               </a-space>
             </template>
+            <a-alert
+              v-if="current && current.id && stageIssues(current.id).length"
+              type="warning"
+              show-icon
+              class="ref-invalid-stage"
+              data-testid="pipeline-stage-ref-invalid"
+              :message="$t('i18n_pipeline_ref_stage_missing')"
+              :description="refIssueText(stageIssues(current.id))"
+            />
             <a-empty v-if="!current || !current.id" :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="$t('i18n_pipeline_stage_select_tip')" />
             <adaptive-form
               v-else
@@ -835,6 +862,15 @@
 
       <!-- 步骤 4：事件通知（Hooks） -->
       <div v-show="stepsCurrent === 3" data-testid="pipeline-step-hooks">
+        <a-alert
+          v-if="hookIssues().length"
+          type="warning"
+          show-icon
+          class="ref-invalid-hook"
+          data-testid="pipeline-hook-ref-invalid"
+          :message="$t('i18n_pipeline_ref_hook_missing')"
+          :description="refIssueText(hookIssues())"
+        />
       <a-card :title="$t('i18n_pipeline_hooks_title')" size="small" class="block hooks-card">
         <div class="card-hint">{{ $t('i18n_pipeline_hooks_tip') }}</div>
 
@@ -1002,7 +1038,13 @@
 
 <script>
 import { message, Empty } from 'ant-design-vue'
-import { getPipelineGet, savePipeline, getPipelineGroupAll, pipelineHookEventCodes } from '@/api/pipeline'
+import {
+  getPipelineGet,
+  savePipeline,
+  getPipelineGroupAll,
+  getPipelineRefIntegrity,
+  pipelineHookEventCodes
+} from '@/api/pipeline'
 import { getRepositoryList } from '@/api/repository'
 import { getBuildNodeList, getBranchList, releaseMethodMap } from '@/api/build-info'
 import { getSshListAll } from '@/api/ssh'
@@ -1133,6 +1175,8 @@ export default {
       swarmList: [],
       branchCache: {},
       branchLoading: {},
+      // 失效引用（服务端体检结果）：用来把「点进去才报无效仓库」变成进入即可定位的标红提示
+      refIssues: [],
       projectMap: {},
       // 事件通知（Hooks）：按类型分组维护，序列化时合并为一个数组
       hooks: { scripts: [], webhooks: [] },
@@ -1301,6 +1345,7 @@ export default {
     this.loadGroupList()
     if (this.id) {
       this.loadDetail()
+      this.loadRefIssues()
     }
   },
   watch: {
@@ -1416,6 +1461,32 @@ export default {
           this.loading = false
         })
     },
+    // 引用体检：存在性判断统一在服务端（口径与删除端一致），界面只负责把失效位置标出来
+    loadRefIssues() {
+      getPipelineRefIntegrity()
+        .then((res) => {
+          if (res.code === 200) {
+            this.refIssues = (res.data && res.data[this.id]) || []
+          }
+        })
+        .catch(() => {})
+    },
+    refIssuesOf(scope, locator) {
+      return this.refIssues.filter((item) => item.scope === scope && (!locator || item.locator === locator))
+    },
+    sourceIssues(id) {
+      return this.refIssuesOf('source', id)
+    },
+    stageIssues(id) {
+      return this.refIssuesOf('stage', id)
+    },
+    hookIssues() {
+      return this.refIssuesOf('hook')
+    },
+    // 失效提示文案：按「类型 + 位置」拼给用户，告诉他去改哪一处
+    refIssueText(items) {
+      return (items || []).map((item) => item.where + ' → ' + item.id).join('；')
+    },
     // 分组候选项：与在线构建编辑页一致，失败不阻断编辑（下拉仍可手工输入新分组）
     loadGroupList() {
       getPipelineGroupAll().then((res) => {
@@ -1472,8 +1543,11 @@ export default {
     loadBranches(repoId, force) {
       if (!repoId) return
       const repo = this.repos.find((item) => item.id === repoId)
+      // 仓库已不在列表里：不再请求分支接口（否则只会拿到「无效的仓库信息」这种无解报错），
+      // 失效原因与出路由本页顶部的失效引用提示统一说明
+      if (!repo) return
       // SVN 仓库没有分支/标签接口，按在线构建同口径只对 GIT（repoType=0）拉取
-      if (repo && repo.repoType !== 0) return
+      if (repo.repoType !== 0) return
       if (!force && this.branchCache[repoId]) return
       this.branchLoading = { ...this.branchLoading, [repoId]: true }
       getBranchList({ repositoryId: repoId })
@@ -2168,6 +2242,23 @@ export default {
 }
 .block {
   margin-top: 8px;
+}
+/* 失效引用：红色系取自主题 token，避免暗色主题下写死浅色底 */
+.ref-invalid-alert {
+  margin: 8px 0;
+}
+.ref-invalid-stage {
+  margin-bottom: 8px;
+}
+.ref-invalid-tip {
+  margin: 4px 0 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--jp-color-error-text);
+  background: var(--jp-color-error-bg);
+  border: 1px solid var(--jp-color-error-border);
 }
 .block-tip {
   margin-bottom: 8px;

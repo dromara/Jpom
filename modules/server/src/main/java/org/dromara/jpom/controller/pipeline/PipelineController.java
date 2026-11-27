@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.controller.pipeline;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSON;
 import cn.keepbx.jpom.IJsonMessage;
@@ -29,11 +30,11 @@ import org.dromara.jpom.pipeline.model.PipelineOptions;
 import org.dromara.jpom.util.StringUtil;
 import cn.hutool.cron.pattern.CronPattern;
 import org.dromara.jpom.pipeline.model.PipelineInfoModel;
-import org.dromara.jpom.pipeline.model.PipelineStageDef;
-import org.dromara.jpom.pipeline.model.PipelineStageType;
 import org.dromara.jpom.pipeline.model.PipelineValidateException;
 import org.dromara.jpom.pipeline.hook.PipelineEvent;
 import org.dromara.jpom.pipeline.hook.PipelineHookDef;
+import org.dromara.jpom.pipeline.ref.PipelineReference;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
 import org.dromara.jpom.pipeline.service.PipelineInfoService;
 import org.dromara.jpom.model.script.ScriptModel;
 import org.dromara.jpom.service.script.ScriptServer;
@@ -47,7 +48,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,15 +71,18 @@ public class PipelineController extends BaseServerController {
     private final PipelineRunner pipelineRunner;
     private final TriggerUrlAssembler triggerUrlAssembler;
     private final ScriptServer scriptServer;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public PipelineController(PipelineInfoService pipelineInfoService,
                               PipelineRunner pipelineRunner,
                               TriggerUrlAssembler triggerUrlAssembler,
-                              ScriptServer scriptServer) {
+                              ScriptServer scriptServer,
+                              PipelineReferenceFinder pipelineReferenceFinder) {
         this.pipelineInfoService = pipelineInfoService;
         this.pipelineRunner = pipelineRunner;
         this.triggerUrlAssembler = triggerUrlAssembler;
         this.scriptServer = scriptServer;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
     /**
@@ -145,6 +148,22 @@ public class PipelineController extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<PipelineInfoModel>> list(HttpServletRequest request) {
         return JsonMessage.success("", pipelineInfoService.listPage(request));
+    }
+
+    /**
+     * 引用体检（列表页标记失效引用）
+     * <p>
+     * 单独一个只读接口而不是给列表响应加字段：列表是分页的，本接口一次返回整个工作空间的失效项，
+     * 前端打开列表时调用一次即可把「点进去才报错」变成列表上可见。
+     * </p>
+     *
+     * @param request 请求（工作空间由服务层强制）
+     * @return key=流水线 id，value=失效引用（没有失效的流水线不出现）
+     */
+    @RequestMapping(value = "/ref_integrity", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST)
+    public IJsonMessage<Map<String, List<PipelineReference>>> refIntegrity(HttpServletRequest request) {
+        return JsonMessage.success("", pipelineReferenceFinder.issuesAll(request));
     }
 
     /**
@@ -216,24 +235,12 @@ public class PipelineController extends BaseServerController {
             Assert.notNull(scriptModel, StrUtil.format(I18nMessageUtil.get("i18n.pipeline_hook_script_not_exists.8c02"),
                 hook.getScriptId()));
         }
-        // 通知阶段引用的服务端脚本同样必须存在：与事件脚本 hook 一个口径，
-        // 否则运行到 notify 阶段才提示「脚本不存在」，用户已经等过一次完整构建
-        for (PipelineStageDef stage : definition.getStages()) {
-            if (stage.getType() != PipelineStageType.NOTIFY || stage.getConfig() == null) {
-                continue;
-            }
-            Object scripts = stage.getConfig().get("scripts");
-            if (!(scripts instanceof Collection)) {
-                continue;
-            }
-            for (Object rawScriptId : (Collection<?>) scripts) {
-                String notifyScriptId = rawScriptId == null ? null : String.valueOf(rawScriptId);
-                if (StrUtil.isBlank(notifyScriptId)) {
-                    continue;
-                }
-                Assert.notNull(scriptServer.getByKey(notifyScriptId, request),
-                    StrUtil.format(I18nMessageUtil.get("i18n.pipeline_notify_script_not_exists.4f28"), notifyScriptId));
-            }
+        // 引用存在性：仓库 / 节点 / 发布目标 / 通知脚本 / 钩子脚本。整份定义一起校验，提示里点名具体位置，
+        // 避免把任意 id 存进配置后运行到一半才失败（也挡住界面上已删对象的脏值）
+        List<String> invalidRefs = pipelineReferenceFinder.missingReferences(definition, request);
+        if (CollUtil.isNotEmpty(invalidRefs)) {
+            throw new IllegalArgumentException(StrUtil.format(
+                I18nMessageUtil.get("i18n.pipeline_ref_invalid_on_save.8e23"), CollUtil.join(invalidRefs, "；")));
         }
         PipelineInfoModel model = new PipelineInfoModel();
         model.setName(name);
