@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * @author bwcx_jzy
@@ -63,6 +64,28 @@ public class ApacheExecUtil {
      * @throws IOException io
      */
     public static int exec(String execId, File scriptFile, File baseDir, Map<String, String> env, String args, LogRecorder logRecorder) throws IOException {
+        return exec(execId, scriptFile, baseDir, env, args, logRecorder::info, null);
+    }
+
+    /**
+     * 执行脚本（按行回调 + 进程回调）
+     * <p>
+     * 与日志版同一份实现：日志版只是把输出写进 {@link LogRecorder}。
+     * 需要把输出转到别处（例如流水线运行日志）或需要拿到进程句柄（取消时杀进程树）时用这个重载。
+     * </p>
+     *
+     * @param execId      执行 ID（取消时按它查进程）
+     * @param scriptFile  脚本文件
+     * @param baseDir     基础目录
+     * @param env         环境变量
+     * @param args        参数
+     * @param lineSink    行回调（可为 null）
+     * @param processSink 进程启动回调（可为 null）
+     * @return 退出码
+     * @throws IOException io
+     */
+    public static int exec(String execId, File scriptFile, File baseDir, Map<String, String> env, String args,
+                           Consumer<String> lineSink, Consumer<Process> processSink) throws IOException {
         List<String> build = CommandUtil.build(scriptFile, args);
         String join = String.join(StrUtil.SPACE, build);
         CommandLine commandLine = CommandLine.parse(join);
@@ -79,7 +102,9 @@ public class ApacheExecUtil {
         final LogOutputStream logOutputStream = new LogOutputStream(1, charset) {
             @Override
             protected void processLine(String line, int logLevel) {
-                logRecorder.info(line);
+                if (lineSink != null) {
+                    lineSink.accept(line);
+                }
             }
         };
         // 重定向stdout和stderr到文件
@@ -98,6 +123,9 @@ public class ApacheExecUtil {
             public boolean add(Process process) {
                 processMap.put(execId, process);
                 size++;
+                if (processSink != null) {
+                    processSink.accept(process);
+                }
                 return shutdownHookProcessDestroyer.add(process);
             }
 
@@ -118,7 +146,10 @@ public class ApacheExecUtil {
         try {
             return executor.execute(commandLine, procEnvironment);
         } catch (ExecuteException executeException) {
-            logRecorder.systemWarning(I18nMessageUtil.get("i18n.execution_exception_with_detail.c142"), executeException.getMessage());
+            if (lineSink != null) {
+                lineSink.accept(StrUtil.format(I18nMessageUtil.get("i18n.execution_exception_with_detail.c142"),
+                    executeException.getMessage()));
+            }
             return executeException.getExitValue();
         }
     }

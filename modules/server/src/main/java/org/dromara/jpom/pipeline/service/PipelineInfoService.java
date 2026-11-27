@@ -9,14 +9,31 @@
  */
 package org.dromara.jpom.pipeline.service;
 
+import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.cron.task.Task;
+import org.dromara.jpom.JpomApplication;
+import cn.hutool.extra.spring.SpringUtil;
+import cn.keepbx.jpom.cron.ICron;
+import lombok.extern.slf4j.Slf4j;
+import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.cron.CronUtils;
+import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.dialect.DialectUtil;
+import org.dromara.jpom.pipeline.PipelineRunner;
 import org.dromara.jpom.pipeline.model.PipelineInfoModel;
+import org.dromara.jpom.pipeline.engine.PipelineArtifactStore;
+import org.dromara.jpom.pipeline.engine.PipelineWorkspace;
+import org.dromara.jpom.pipeline.model.PipelineOptions;
+import org.dromara.jpom.pipeline.model.PipelineRunModel;
 import org.dromara.jpom.service.ITriggerToken;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
+import org.dromara.jpom.util.StringUtil;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
+import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -25,12 +42,132 @@ import java.util.List;
  * @author jpom
  * @since 2.11.16
  */
+@Slf4j
 @Service
-public class PipelineInfoService extends BaseWorkspaceService<PipelineInfoModel> implements ITriggerToken {
+public class PipelineInfoService extends BaseWorkspaceService<PipelineInfoModel> implements ITriggerToken, ICron<PipelineInfoModel> {
 
     @Override
     public String typeName() {
         return getTableName();
+    }
+
+    /**
+     * 删除流水线：撤销定时任务并级联清理运行记录与磁盘数据
+     * <p>
+     * 与在线构建的差异在于流水线自带运行记录表与三处磁盘目录（工作区 / 日志 / 产物），只删配置行会留下
+     * 「库里查不到、盘上还在」的孤儿。清理范围严格限定本条流水线主键，不触碰任何其它记录；
+     * 界面侧必须先做输入名称确认（数据安全 D3）。
+     * </p>
+     */
+    @Override
+    public int delByKey(String keyValue, HttpServletRequest request) {
+        int count = super.delByKey(keyValue, request);
+        CronUtils.remove("pipeline:" + keyValue);
+        try {
+            PipelineRunService runService = SpringUtil.getBean(PipelineRunService.class);
+            List<PipelineRunModel> runs = runService.listByPipeline(keyValue);
+            for (PipelineRunModel run : runs) {
+                runService.deleteRunData(run);
+                runService.delByKey(run.getId());
+            }
+            PipelineWorkspace workspace = new PipelineWorkspace(new File(JpomApplication.getInstance().getDataPath()));
+            FileUtil.del(workspace.pipelineWorkspacePath(keyValue));
+            FileUtil.del(workspace.pipelineLogPath(keyValue));
+            PipelineArtifactStore.create().deletePipeline(keyValue);
+        } catch (Exception e) {
+            log.error("pipeline cascade delete failed, id: {}", keyValue, e);
+        }
+        return count;
+    }
+
+    @Override
+    public int insert(PipelineInfoModel info) {
+        int count = super.insert(info);
+        this.checkCron(info);
+        return count;
+    }
+
+    @Override
+    public int updateById(PipelineInfoModel info) {
+        int count = super.updateById(info);
+        if (count > 0) {
+            this.checkCron(info);
+        }
+        return count;
+    }
+
+    /**
+     * 启动时重建定时任务（流水线选项存在 optionsJson，只能逐条判断）
+     */
+    @Override
+    public List<PipelineInfoModel> queryStartingList() {
+        List<PipelineInfoModel> list = this.list();
+        List<PipelineInfoModel> starting = new ArrayList<>();
+        if (list == null) {
+            return starting;
+        }
+        for (PipelineInfoModel item : list) {
+            if (item == null) {
+                continue;
+            }
+            if (StrUtil.isNotEmpty(PipelineOptions.parse(item.getOptionsJson()).cron())) {
+                starting.add(item);
+            }
+        }
+        return starting;
+    }
+
+    /**
+     * 注册/撤销定时任务
+     * <p>
+     * 任务 id 用「pipeline:业务主键」：与在线构建的「build:主键」同一套约定，删除流水线时按同一 id 撤销，
+     * 避免删掉配置后定时任务继续存在并反复抛异常。
+     * </p>
+     *
+     * @param model 流水线配置
+     * @return true 表示已登记定时
+     */
+    @Override
+    public boolean checkCron(PipelineInfoModel model) {
+        String id = model.getId();
+        if (StrUtil.isEmpty(id)) {
+            return false;
+        }
+        String taskId = "pipeline:" + id;
+        String cron = StringUtil.parseCron(PipelineOptions.parse(model.getOptionsJson()).cron());
+        if (StrUtil.isEmpty(cron)) {
+            CronUtils.remove(taskId);
+            return false;
+        }
+        log.debug("start pipeline cron {} {} {}", id, model.getName(), cron);
+        CronUtils.upsert(taskId, cron, new CronTask(id, cron));
+        return true;
+    }
+
+    /**
+     * 定时任务体：只按「定时」身份起一次运行，变量/差异构建/保留策略与其他入口完全一致
+     */
+    private static class CronTask implements Task {
+
+        private final String pipelineId;
+        private final String cron;
+
+        CronTask(String pipelineId, String cron) {
+            this.pipelineId = pipelineId;
+            this.cron = cron;
+        }
+
+        @Override
+        public void execute() {
+            PipelineRunner runner = SpringUtil.getBean(PipelineRunner.class);
+            try {
+                BaseServerController.resetInfo(UserModel.EMPTY);
+                // triggerType=1：运行记录里可区分「定时」触发（界面已有对应文案）
+                runner.start(this.pipelineId, UserModel.EMPTY, "auto build:" + this.cron, 1);
+            } finally {
+                BaseServerController.removeAll();
+            }
+        }
     }
 
     @Override

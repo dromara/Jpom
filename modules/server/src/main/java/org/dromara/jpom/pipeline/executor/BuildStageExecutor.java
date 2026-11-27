@@ -12,6 +12,7 @@ package org.dromara.jpom.pipeline.executor;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.pipeline.engine.PipelineContext;
 import org.dromara.jpom.pipeline.engine.PipelineLog;
 import org.dromara.jpom.pipeline.engine.PipelineWorkspace;
@@ -27,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * 构建阶段执行器
@@ -46,8 +48,15 @@ import java.util.function.Consumer;
  */
 public class BuildStageExecutor implements StageExecutor {
 
-    private final PipelineCommandRunner commandRunner;
+    /**
+     * 按 {@code commandExecMode} 查表的执行器来源（单测可直接给一个固定 runner）
+     */
+    private final Function<String, PipelineCommandRunner> runnerLookup;
     private final PipelineWorkspace workspace;
+    /**
+     * 变量解析（工作空间变量 / 附加 .env）；为 null 时只用上下文变量（单测兼容）
+     */
+    private final PipelineVariableResolver variableResolver;
     /**
      * 容器构建执行器（可选：单测里传 null 走本机路径）
      */
@@ -68,10 +77,28 @@ public class BuildStageExecutor implements StageExecutor {
 
     public BuildStageExecutor(PipelineCommandRunner commandRunner, PipelineWorkspace workspace,
                               PipelineContainerBuildRunner containerRunner, PipelineNodeBuildRunner nodeBuildRunner) {
-        this.commandRunner = commandRunner;
+        this(mode -> commandRunner, workspace, containerRunner, nodeBuildRunner, null);
+    }
+
+    /**
+     * 生产装配：执行方式查表 + 变量解析
+     *
+     * @param runnerLookup    方式码 → 执行器
+     * @param workspace       工作区
+     * @param containerRunner 容器构建执行器（可为 null）
+     * @param nodeBuildRunner 节点构建执行器（可为 null）
+     * @param variableResolver 变量解析（可为 null，仅测试）
+     */
+    public BuildStageExecutor(Function<String, PipelineCommandRunner> runnerLookup,
+                              PipelineWorkspace workspace,
+                              PipelineContainerBuildRunner containerRunner,
+                              PipelineNodeBuildRunner nodeBuildRunner,
+                              PipelineVariableResolver variableResolver) {
+        this.runnerLookup = runnerLookup;
         this.workspace = workspace;
         this.containerRunner = containerRunner;
         this.nodeBuildRunner = nodeBuildRunner;
+        this.variableResolver = variableResolver;
     }
 
     @Override
@@ -104,11 +131,24 @@ public class BuildStageExecutor implements StageExecutor {
         env.put("PIPELINE_RUN", String.valueOf(context.getRunNumber()));
         env.put("PIPELINE_STAGE_ID", stage.getId());
         env.put("PIPELINE_WORKSPACE", FileUtil.getAbsolutePath(context.getWorkspaceDir()));
+        // 附加环境变量文件（对齐在线构建的 attachEnv）：相对阶段工作目录，文件缺失即失败
+        if (this.variableResolver != null) {
+            try {
+                env.putAll(this.variableResolver.resolveAttachEnv(workDir, (String) config.get("attachEnv"), context.getLog()));
+            } catch (IllegalArgumentException e) {
+                return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED, e.getMessage(), startTime);
+            }
+        }
         // 构建环境变量（对齐在线构建的「构建环境变量」文本域）：阶段级配置优先于上下文变量
         env.putAll(parseEnvLines((String) config.get("env")));
         String logPrefix = "[" + stage.getName() + "] ";
         Consumer<String> sink = line -> context.getLog().info(logPrefix + line);
-        int code = this.commandRunner.run(workDir, env, script, sink, context.getProcessObserver());
+        PipelineCommandRunner runner = this.runnerLookup == null ? null : this.runnerLookup.apply((String) config.get("commandExecMode"));
+        if (runner == null) {
+            return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED,
+                I18nMessageUtil.get("i18n.pipeline_exec_mode_missing.7a23"), startTime);
+        }
+        int code = runner.run(workDir, env, script, sink, context.getProcessObserver());
         boolean failOnNonZero = !Boolean.FALSE.equals(config.get("failOnNonZero"));
         if (code != 0 && failOnNonZero) {
             return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED, "命令退出码 " + code, startTime);
@@ -143,6 +183,13 @@ public class BuildStageExecutor implements StageExecutor {
         Map<String, String> env = new LinkedHashMap<>(context.getVariables());
         env.put("PIPELINE_ID", StrUtil.nullToEmpty(context.getPipelineId()));
         env.put("PIPELINE_RUN", String.valueOf(context.getRunNumber()));
+        if (this.variableResolver != null) {
+            try {
+                env.putAll(this.variableResolver.resolveAttachEnv(workDir, (String) stage.getConfig().get("attachEnv"), context.getLog()));
+            } catch (IllegalArgumentException e) {
+                return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED, e.getMessage(), startTime);
+            }
+        }
         env.putAll(parseEnvLines((String) stage.getConfig().get("env")));
         try {
             int code = this.containerRunner.run(context.getWorkspaceId(), image, workDir, script, artifactDir, env,
@@ -210,7 +257,7 @@ public class BuildStageExecutor implements StageExecutor {
             count++;
         }
         if (count == 0) {
-            log.info("产物规则未匹配到文件：" + pattern);
+            log.info(I18nMessageUtil.get("i18n.pipeline_artifact_pattern_no_match.7a72") + pattern);
         }
         return count;
     }

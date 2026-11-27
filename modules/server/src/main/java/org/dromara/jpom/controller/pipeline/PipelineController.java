@@ -25,7 +25,12 @@ import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.pipeline.PipelineRunner;
 import org.dromara.jpom.pipeline.model.PipelineDefinition;
+import org.dromara.jpom.pipeline.model.PipelineOptions;
+import org.dromara.jpom.util.StringUtil;
+import cn.hutool.cron.pattern.CronPattern;
 import org.dromara.jpom.pipeline.model.PipelineInfoModel;
+import org.dromara.jpom.pipeline.model.PipelineStageDef;
+import org.dromara.jpom.pipeline.model.PipelineStageType;
 import org.dromara.jpom.pipeline.model.PipelineValidateException;
 import org.dromara.jpom.pipeline.hook.PipelineEvent;
 import org.dromara.jpom.pipeline.hook.PipelineHookDef;
@@ -42,6 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -192,6 +198,7 @@ public class PipelineController extends BaseServerController {
                                   String sourcesJson,
                                   @ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.pipeline_stage_required.4c18") String stagesJson,
                                   String hooksJson,
+                                  String optionsJson,
                                   HttpServletRequest request) {
         // 服务端必须完整校验：前端禁用/隐藏只是交互提示，直接调接口仍可绕过；校验异常带 i18n key，这里翻译成用户可读文案
         PipelineDefinition definition = PipelineDefinition.of(sourcesJson, stagesJson, hooksJson);
@@ -209,12 +216,43 @@ public class PipelineController extends BaseServerController {
             Assert.notNull(scriptModel, StrUtil.format(I18nMessageUtil.get("i18n.pipeline_hook_script_not_exists.8c02"),
                 hook.getScriptId()));
         }
+        // 通知阶段引用的服务端脚本同样必须存在：与事件脚本 hook 一个口径，
+        // 否则运行到 notify 阶段才提示「脚本不存在」，用户已经等过一次完整构建
+        for (PipelineStageDef stage : definition.getStages()) {
+            if (stage.getType() != PipelineStageType.NOTIFY || stage.getConfig() == null) {
+                continue;
+            }
+            Object scripts = stage.getConfig().get("scripts");
+            if (!(scripts instanceof Collection)) {
+                continue;
+            }
+            for (Object rawScriptId : (Collection<?>) scripts) {
+                String notifyScriptId = rawScriptId == null ? null : String.valueOf(rawScriptId);
+                if (StrUtil.isBlank(notifyScriptId)) {
+                    continue;
+                }
+                Assert.notNull(scriptServer.getByKey(notifyScriptId, request),
+                    StrUtil.format(I18nMessageUtil.get("i18n.pipeline_notify_script_not_exists.4f28"), notifyScriptId));
+            }
+        }
         PipelineInfoModel model = new PipelineInfoModel();
         model.setName(name);
         model.setGroupName(group);
         model.setSourcesJson(JSON.toJSONString(definition.getSources()));
         model.setStagesJson(JSON.toJSONString(definition.getStages()));
         model.setHooksJson(JSON.toJSONString(definition.getHooks()));
+        // 运行选项：整段 JSON 由前端提交，服务端只做合法化与定时表达式校验（脏数据按默认全关处理）
+        PipelineOptions options = PipelineOptions.parse(optionsJson);
+        String cron = StringUtil.parseCron(options.cron());
+        if (StrUtil.isNotEmpty(cron)) {
+            try {
+                new CronPattern(cron);
+            } catch (Exception e) {
+                throw new IllegalArgumentException(I18nMessageUtil.get("i18n.pipeline_cron_invalid.7c01"), e);
+            }
+        }
+        options.setAutoBuildCron(cron);
+        model.setOptionsJson(JSON.toJSONString(options));
         model.setSchemaVersion(PipelineDefinition.CURRENT_SCHEMA_VERSION);
         if (StrUtil.isEmpty(id)) {
             model.setWorkspaceId(getWorkspaceId());
@@ -294,6 +332,6 @@ public class PipelineController extends BaseServerController {
         PipelineInfoModel item = pipelineInfoService.getByKey(id, request);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         pipelineInfoService.delByKey(id, request);
-        return JsonMessage.success("删除成功");
+        return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
     }
 }

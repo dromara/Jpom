@@ -137,6 +137,72 @@ export function downloadPipelineRunLog(runId) {
 }
 
 /**
+ * 下载运行产物（有产物时才展示入口；服务端支持 Range 断点续传）
+ */
+export function downloadPipelineArtifact(runId, stageId) {
+  // 只把真实存在的参数拼进 URL：loadRouterBase 会把 undefined 序列化成字符串 "undefined"，
+  // 服务端会当成一个不存在的阶段目录 → 明明有产物却报「该运行没有可下载的产物」
+  const params: Record<string, string> = { runId: runId }
+  if (stageId) params.stageId = stageId
+  return loadRouterBase('/pipeline/run/download-artifact', params)
+}
+
+/**
+ * 按上次产物重新发布（不重新构建）
+ */
+export function reReleasePipelineRun(params) {
+  return axios({
+    url: '/pipeline/run/re-release',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 删除运行记录（含日志与产物，单条或逗号批量）
+ */
+export function deletePipelineRun(params) {
+  return axios({
+    url: '/pipeline/run/delete',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 版本快照列表（复用在线构建的版本接口结构）
+ */
+export function getPipelineRunVersions(params) {
+  return axios({
+    url: '/pipeline/run/version-list',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 快速回滚到该运行的版本
+ */
+export function rollbackPipelineRunVersion(params) {
+  return axios({
+    url: '/pipeline/run/rollback-version',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 保留策略预览（将清理多少条运行 / 裁剪多少产物）
+ */
+export function pipelineRetentionPreview(params) {
+  return axios({
+    url: '/pipeline/run/retention-preview',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
  * 事件通知（Hooks）的事件码：与服务端固定 10 个码值一一对应，顺序即展示顺序
  * <p>
  * 服务端另有 POST /pipeline/hook-events 返回同样的 [{code, desc}]，这里用固定常量便于离线渲染，

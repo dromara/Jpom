@@ -32,6 +32,9 @@
         <a-space wrap class="search-box">
           <span class="run-title">{{ pipelineName }}</span>
           <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
+          <a-button data-testid="pipeline-retention-preview" @click="handleRetentionPreview">
+            {{ $t('i18n_pipeline_retention_preview') }}
+          </a-button>
         </a-space>
       </template>
       <template #tableBodyCell="{ column, record }">
@@ -69,6 +72,40 @@
               {{ $t('i18n_pipeline_run_log') }}
             </a-button>
             <a-button
+              v-if="record.hasArtifact"
+              size="small"
+              data-testid="pipeline-run-artifact"
+              @click="handleDownloadArtifact(record)"
+            >
+              {{ $t('i18n_pipeline_run_artifact') }}
+            </a-button>
+            <a-button
+              v-if="isFinished(record)"
+              size="small"
+              data-testid="pipeline-run-versions"
+              @click="handleVersions(record)"
+            >
+              {{ $t('i18n_pipeline_versions_title') }}
+            </a-button>
+            <a-button
+              v-if="record.hasArtifact && isFinished(record)"
+              size="small"
+              data-testid="pipeline-run-re-release"
+              @click="handleReRelease(record)"
+            >
+              {{ $t('i18n_pipeline_run_re_release') }}
+            </a-button>
+            <a-popconfirm
+              v-if="isFinished(record)"
+              :title="$t('i18n_pipeline_run_delete_confirm')"
+              :ok-text="$t('i18n_2f4aaddde3')"
+              @confirm="handleDelete(record)"
+            >
+              <a-button size="small" danger data-testid="pipeline-run-delete">
+                {{ $t('i18n_2f4aaddde3') }}
+              </a-button>
+            </a-popconfirm>
+            <a-button
               size="small"
               data-testid="pipeline-run-events"
               :disabled="!hasEvents(record)"
@@ -92,6 +129,63 @@
     </CustomTable>
 
     <PipelineLog :open="logVisible" :run="logRun" @close="logVisible = false" />
+
+    <!-- 保留策略预览：删除前先告知将清理多少（D2），与真实裁剪共用同一份计划逻辑 -->
+    <a-modal v-model:open="retentionVisible" :title="$t('i18n_pipeline_retention_preview')" :footer="null">
+      <a-spin :spinning="retentionLoading">
+        <a-descriptions v-if="retentionData" :column="1" size="small" bordered>
+          <a-descriptions-item :label="$t('i18n_pipeline_retention_enabled')">
+            {{ retentionData.enabled ? $t('i18n_pipeline_retention_on') : $t('i18n_pipeline_retention_off') }}
+          </a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_option_keep_day')">{{ retentionData.keepDay }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_option_keep_count')">{{ retentionData.keepCount }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_option_max_history')">{{ retentionData.maxHistoryCount }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_retention_delete_runs')">{{ retentionData.deleteRunCount }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_retention_trim_artifacts')">{{ retentionData.trimArtifactCount }}</a-descriptions-item>
+        </a-descriptions>
+      </a-spin>
+    </a-modal>
+
+    <!-- 版本快照：复用在线构建的版本接口；没有版本落点的发布方式直接给出原因 -->
+    <CustomDrawer v-if="versionsVisible" destroy-on-close placement="right" width="680px" :open="versionsVisible" @close="versionsVisible = false">
+      <template #title>
+        <a-space>
+          <span>{{ $t('i18n_pipeline_versions_title') }}</span>
+          <a-tag v-if="versionsRun">#{{ versionsRun.runNumber }}</a-tag>
+        </a-space>
+      </template>
+      <a-spin :spinning="versionsLoading">
+        <a-alert v-if="versionsData && versionsData.supported === false" type="info" show-icon :message="versionsData.message" />
+        <template v-else>
+          <a-empty v-if="!versionList.length" :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="$t('i18n_pipeline_versions_empty')" />
+          <a-list v-else size="small" bordered :data-source="versionList">
+            <template #renderItem="{ item }">
+              <a-list-item>
+                <a-space wrap>
+                  <a-tag color="blue">{{ item.buildNo || item.buildNumberId }}</a-tag>
+                  <span>{{ $t('i18n_pipeline_version_project') }}：{{ item.projectId || '-' }}</span>
+                  <span>{{ $t('i18n_pipeline_version_node') }}：{{ item.nodeName || item.nodeId || '-' }}</span>
+                  <a-tag :color="item.exist ? 'green' : 'orange'">
+                    {{ item.exist ? $t('i18n_pipeline_version_exists') : $t('i18n_pipeline_version_missing') }}
+                  </a-tag>
+                </a-space>
+                <template #actions>
+                  <a-popconfirm
+                    :title="$t('i18n_pipeline_version_rollback_confirm')"
+                    :disabled="!item.versionId && !item.projectId"
+                    @confirm="handleRollback(item)"
+                  >
+                    <a-button size="small" :disabled="!item.versionId && !item.projectId">
+                      {{ $t('i18n_pipeline_version_rollback') }}
+                    </a-button>
+                  </a-popconfirm>
+                </template>
+              </a-list-item>
+            </template>
+          </a-list>
+        </template>
+      </a-spin>
+    </CustomDrawer>
 
     <!-- 事件时间线：展示 hooks 触发结果（脚本退出码 / webhook 成败与原因） -->
     <CustomDrawer
@@ -154,6 +248,12 @@ import { message, Empty } from 'ant-design-vue'
 import {
   getPipelineRuns,
   cancelPipeline,
+  deletePipelineRun,
+  downloadPipelineArtifact,
+  reReleasePipelineRun,
+  getPipelineRunVersions,
+  rollbackPipelineRunVersion,
+  pipelineRetentionPreview,
   pipelineStatusMap,
   pipelineStatusColor,
   pipelineHookEventCodes,
@@ -181,6 +281,13 @@ export default {
       listQuery: Object.assign({ pipelineId: this.pipelineId }, PAGE_DEFAULT_LIST_QUERY),
       logVisible: false,
       logRun: null,
+      versionsVisible: false,
+      versionsLoading: false,
+      versionsRun: null,
+      versionsData: null,
+      retentionVisible: false,
+      retentionLoading: false,
+      retentionData: null,
       eventsVisible: false,
       eventsRun: null,
       columns: [
@@ -202,6 +309,11 @@ export default {
     }
   },
   computed: {
+    versionList() {
+      const data = this.versionsData
+      if (!data || !Array.isArray(data.list)) return []
+      return data.list
+    },
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
     },
@@ -331,11 +443,95 @@ export default {
       if (code === 'run_finished' || code === 'run_start') return 'gray'
       return ''
     },
+    handleDownloadArtifact(record) {
+      // 只算出地址不会触发下载：必须交给浏览器打开（与在线构建产物下载同一交互），
+      // 服务端用 Content-Disposition: attachment 返回 zip，支持 Range 续传
+      window.open(downloadPipelineArtifact(record.id), '_blank')
+    },
+
     handleCancel(record) {
       cancelPipeline({ id: this.pipelineId }).then((res) => {
         message.info(res.data === 'REQUESTED' ? this.$t('i18n_pipeline_cancel_requested') : res.data)
         this.loadData()
       })
+    },
+
+    handleReRelease(record) {
+      reReleasePipelineRun({ runId: record.id, remark: 're-release' }).then((res) => {
+        if (res.code === 200) {
+          message.success(res.msg || this.$t('i18n_pipeline_release_started'))
+          this.loadData()
+        } else {
+          message.error(res.msg)
+        }
+      })
+    },
+
+    handleRetentionPreview() {
+      this.retentionVisible = true
+      this.retentionLoading = true
+      this.retentionData = null
+      pipelineRetentionPreview({ pipelineId: this.pipelineId })
+        .then((res) => {
+          if (res.code === 200) {
+            this.retentionData = res.data || {}
+          } else {
+            message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          this.retentionLoading = false
+        })
+    },
+
+    handleVersions(record) {
+      this.versionsRun = record
+      this.versionsVisible = true
+      this.versionsLoading = true
+      this.versionsData = null
+      getPipelineRunVersions({ runId: record.id })
+        .then((res) => {
+          if (res.code === 200) {
+            this.versionsData = res.data || {}
+          } else {
+            message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          this.versionsLoading = false
+        })
+    },
+
+    handleRollback(item) {
+      const run = this.versionsRun
+      if (!run) return
+      rollbackPipelineRunVersion({
+        runId: run.id,
+        versionId: item.versionId,
+        projectId: item.projectId
+      }).then((res) => {
+        if (res.code === 200) {
+          message.success(res.msg || this.$t('i18n_pipeline_version_rollback_started'))
+          this.handleVersions(run)
+        } else {
+          message.error(res.msg)
+        }
+      })
+    },
+
+    handleDelete(record) {
+      deletePipelineRun({ runId: record.id }).then((res) => {
+        if (res.code === 200) {
+          message.success(res.msg || this.$t('i18n_2f4aaddde3'))
+          this.loadData()
+        } else {
+          message.error(res.msg)
+        }
+      })
+    },
+
+    isFinished(record) {
+      return !this.isRunning(record)
     }
   }
 }

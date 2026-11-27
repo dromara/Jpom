@@ -44,12 +44,120 @@ public final class PipelineWorkspace {
     }
 
     /**
+     * @return 流水线数据根目录（{@code data/pipeline}），产物/日志/工作区都在其下
+     */
+    public File root() {
+        return this.root;
+    }
+
+    /**
      * 运行工作区根目录
      *
      * @param pipelineId 流水线
      * @param runNumber  运行编号
      * @return 目录
      */
+    /**
+     * 某次运行的工作区路径（不创建目录，供删除/统计使用）
+     *
+     * @param pipelineId 流水线
+     * @param runNumber  运行号
+     * @return 路径
+     */
+    public File runPath(String pipelineId, int runNumber) {
+        return FileUtil.file(this.root, "workspace", safe(pipelineId), String.valueOf(runNumber));
+    }
+
+    /**
+     * 整条流水线的工作区目录（不创建，供删除流水线时级联清理）
+     *
+     * @param pipelineId 流水线
+     * @return 路径
+     */
+    /**
+     * 复用型工作区目录（{@code cacheBuild=true}）：同一流水线固定一个目录，跨运行复用
+     * <p>
+     * 与「每次运行独立目录」的差别只在是否复用：源目录交给 git 插件做增量 pull，
+     * 未跟踪的构建中间产物也得以保留，避免大项目每次全量重来。
+     * </p>
+     *
+     * @param pipelineId 流水线
+     * @return 目录
+     */
+    public File sharedWorkspace(String pipelineId) {
+        return FileUtil.mkdir(FileUtil.file(this.root, "workspace", safe(pipelineId), "shared"));
+    }
+
+    /**
+     * 某次运行的工作区（按是否复用选择目录）
+     *
+     * @param pipelineId 流水线
+     * @param runNumber  运行号
+     * @param reuse      是否复用固定目录
+     * @return 目录
+     */
+    public File workspace(String pipelineId, int runNumber, boolean reuse) {
+        return reuse ? this.sharedWorkspace(pipelineId) : this.workspace(pipelineId, runNumber);
+    }
+
+    /**
+     * 源挂载目录（按是否复用选择工作区根）
+     *
+     * @param pipelineId 流水线
+     * @param runNumber  运行号
+     * @param source     源
+     * @param reuse      是否复用固定目录
+     * @return 目录
+     */
+    public File mountDir(String pipelineId, int runNumber, PipelineSource source, boolean reuse) {
+        if (!reuse) {
+            return this.mountDir(pipelineId, runNumber, source);
+        }
+        File base = this.sharedWorkspace(pipelineId);
+        String mount = StrUtil.trimToEmpty(source.getMount());
+        if (StrUtil.isEmpty(mount)) {
+            return base;
+        }
+        File dir = FileUtil.file(base, mount);
+        String basePath = FileUtil.getAbsolutePath(base);
+        String target = FileUtil.getAbsolutePath(dir);
+        if (!StrUtil.startWith(target, basePath)) {
+            throw new IllegalArgumentException("mount outside workspace: " + mount);
+        }
+        return FileUtil.mkdir(dir);
+    }
+
+    /**
+     * 多源挂载目录（按是否复用）
+     *
+     * @param pipelineId 流水线
+     * @param runNumber  运行号
+     * @param sources    源列表
+     * @param reuse      是否复用固定目录
+     * @return 目录列表
+     */
+    public List<File> mountDirs(String pipelineId, int runNumber, List<PipelineSource> sources, boolean reuse) {
+        List<File> list = new ArrayList<>();
+        for (PipelineSource source : sources) {
+            list.add(this.mountDir(pipelineId, runNumber, source, reuse));
+        }
+        return list;
+    }
+
+    public File pipelineWorkspacePath(String pipelineId) {
+        return FileUtil.file(this.root, "workspace", safe(pipelineId));
+    }
+
+    /**
+     * 整条流水线的日志目录（不创建）
+     *
+     * @param pipelineId 流水线
+     * @return 路径
+     */
+    public File pipelineLogPath(String pipelineId) {
+        return FileUtil.file(this.root, "log", safe(pipelineId));
+    }
+
     public File workspace(String pipelineId, int runNumber) {
         return FileUtil.mkdir(FileUtil.file(root, "workspace", safe(pipelineId), String.valueOf(runNumber)));
     }

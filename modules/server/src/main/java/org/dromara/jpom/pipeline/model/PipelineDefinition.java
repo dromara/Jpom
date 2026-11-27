@@ -171,6 +171,8 @@ public class PipelineDefinition {
                     throw new PipelineValidateException("i18n.pipeline_work_dir_invalid.9c4a", cwd);
                 }
             }
+            // 阶段必填项与前端编辑页同一套规则：前端阻止保存的配置，接口也必须拒绝
+            PipelineStageValidator.check(stage);
         }
         if (stages.stream().noneMatch(stage -> stage.enabled() && stage.getType() == PipelineStageType.BUILD)) {
             throw new PipelineValidateException("i18n.pipeline_build_stage_required.3e7a", null);

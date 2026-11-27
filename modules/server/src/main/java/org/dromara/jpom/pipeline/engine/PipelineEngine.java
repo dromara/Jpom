@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.pipeline.engine;
 
+import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.pipeline.model.PipelineDefinition;
 import org.dromara.jpom.pipeline.model.PipelineStageDef;
 
@@ -112,14 +113,14 @@ public final class PipelineEngine {
             if (!stage.enabled()) {
                 StageResult skipped = StageResult.of(stage.getId(), stage.getName(), StageResult.Status.SKIPPED, "disabled", startTime);
                 results.add(skipped);
-                log.info("阶段已禁用，跳过：" + stage.getName());
+                log.info(message("i18n.pipeline_stage_disabled_skip.7a81", "阶段已禁用，跳过：") + stage.getName());
                 stageListener.onStageEnd(stage, skipped);
                 continue;
             }
             if (signal.isCancelled()) {
                 StageResult cancelled = StageResult.of(stage.getId(), stage.getName(), StageResult.Status.CANCELLED, "cancelled", startTime);
                 results.add(cancelled);
-                log.info("已取消，跳过阶段：" + stage.getName());
+                log.info(message("i18n.pipeline_stage_cancelled_skip.7a82", "已取消，跳过阶段：") + stage.getName());
                 stageListener.onStageEnd(stage, cancelled);
                 continue;
             }
@@ -168,8 +169,23 @@ public final class PipelineEngine {
             return result;
         } catch (Exception e) {
             String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            log.error("阶段异常：" + stage.getName() + " " + message);
+            log.error(message("i18n.pipeline_stage_error.7a83", "阶段异常：") + stage.getName() + " " + message);
             return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED, message, startTime);
+        }
+    }
+
+    /**
+     * 取文案：i18n 不可用（无 Spring 上下文的单测）时回落到内置模板，避免消息构造本身抛错
+     *
+     * @param key      i18n key
+     * @param fallback 回落模板
+     * @return 文案
+     */
+    private static String message(String key, String fallback) {
+        try {
+            return I18nMessageUtil.get(key);
+        } catch (Throwable e) {
+            return fallback;
         }
     }
 }

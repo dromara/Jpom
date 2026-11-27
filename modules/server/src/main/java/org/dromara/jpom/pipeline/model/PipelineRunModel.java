@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.pipeline.model;
 
+import cn.hutool.core.annotation.PropIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.dromara.jpom.db.TableName;
@@ -52,6 +53,16 @@ public class PipelineRunModel extends BaseWorkspaceModel {
      * 源快照（本次运行使用的仓库与 ref，便于事后复盘）
      */
     private String sourcesSnapshot;
+
+    /**
+     * 本次运行各仓库源的实际提交（sourceId → commit），差异构建按它和上次成功运行比对
+     */
+    private String commitsJson;
+
+    /**
+     * 重新发布来源运行 ID（triggerType=3 时有值；为空的运行是完整运行）
+     */
+    private String reReleaseFrom;
     /**
      * 事件钩子执行记录（JSON 数组，见 {@code PipelineEventRecord}）
      * <p>
@@ -79,4 +90,10 @@ public class PipelineRunModel extends BaseWorkspaceModel {
      * 是否有日志
      */
     private Boolean hasLog;
+
+    /**
+     * 是否有可下载产物（仅列表展示用，不落库）
+     */
+    @PropIgnore
+    private Boolean hasArtifact;
 }

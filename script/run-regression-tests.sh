@@ -174,6 +174,16 @@ DEFAULT_TESTS=(
 	# 文件中心发布方式注册（码值 8 只追加）与事件钩子配置校验（未知事件/非法地址必须在保存时拦下）
 	FileStorageReleaseTargetTest
 	PipelineDefinitionHooksTest
+	# 流水线补齐在线构建等价能力（2026-11）：变量/选项/差异构建/产物收口/保留策略
+	PipelineVariableResolverTest
+	PipelineOptionsTest
+	PipelineDiffGuardTest
+	PipelineArtifactStoreTest
+	PipelineRunRetentionTest
+	PipelineRunModeTest
+	PipelineArtifactResolverTest
+	PipelineVersionFacadeTest
+	PipelineWorkspaceReuseTest
 )
 
 MVN_BIN=${MVN:-mvn}

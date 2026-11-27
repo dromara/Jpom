@@ -39,6 +39,8 @@ public class PipelineDefinitionTest {
         stage.setId(id);
         stage.setName("build");
         stage.setType(PipelineStageType.BUILD);
+        // 构建阶段必须写命令（与前端编辑页同一条规则），测试数据也一样
+        stage.getConfig().put("run", "mvn package");
         return stage;
     }
 

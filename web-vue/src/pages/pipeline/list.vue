@@ -73,6 +73,13 @@
         </a-space>
       </template>
       <template #tableBodyCell="{ column, record }">
+        <template v-if="column.dataIndex === 'optionsSummary'">
+          <a-space v-if="optionsOf(record).cron || optionsOf(record).cacheBuild" :size="4" wrap>
+            <a-tag v-if="optionsOf(record).cron" color="blue">{{ $t('i18n_pipeline_badge_cron') }}</a-tag>
+            <a-tag v-if="optionsOf(record).cacheBuild" color="purple">{{ $t('i18n_pipeline_badge_cache') }}</a-tag>
+          </a-space>
+          <span v-else class="text-muted">-</span>
+        </template>
         <template v-if="column.dataIndex === 'name'">
           <a-button
             type="link"
@@ -137,9 +144,9 @@
                     </a-button>
                   </a-menu-item>
                   <a-menu-item>
-                    <a-popconfirm :title="$t('i18n_pipeline_delete_confirm')" @confirm="handleDelete(record)">
-                      <a-button size="small" type="primary" danger>{{ $t('i18n_2f4aaddde3') }}</a-button>
-                    </a-popconfirm>
+                    <a-button size="small" type="primary" danger data-testid="pipeline-delete" @click="openDelete(record)">
+                      {{ $t('i18n_2f4aaddde3') }}
+                    </a-button>
                   </a-menu-item>
                 </a-menu>
               </template>
@@ -240,6 +247,21 @@
         </a-alert>
       </TriggerUrlDialog>
     </CustomModal>
+
+    <!-- 删除流水线：必须输入名称确认，并明确告知会连带删除运行记录与磁盘数据。
+         独立挂在页面层：之前嵌在「触发器」弹窗里（v-if="triggerVisible"），删除弹窗永远打不开 -->
+    <a-modal
+      v-model:open="deleteVisible"
+      :title="$t('i18n_pipeline_delete_title')"
+      :ok-text="$t('i18n_2f4aaddde3')"
+      :ok-button-props="{ danger: true, disabled: !deleteConfirmed }"
+      :width="460"
+      @ok="handleDelete"
+    >
+      <a-alert type="warning" show-icon :message="$t('i18n_pipeline_delete_warning')" />
+      <p class="delete-hint">{{ $t('i18n_pipeline_delete_type_name', { name: deleteTarget.name }) }}</p>
+      <a-input v-model:value="deleteInput" :placeholder="deleteTarget.name" data-testid="pipeline-delete-input" />
+    </a-modal>
   </div>
 </template>
 
@@ -279,7 +301,8 @@ export default {
       groupList: [],
       editVisible: false,
       editSteps: 0,
-      editStepCount: 3,
+      // 编辑步骤数：仓库源 / 阶段编排 / 运行选项 / 事件通知
+      editStepCount: 4,
       editSaving: false,
       editingId: '',
       editingName: '',
@@ -290,6 +313,9 @@ export default {
       triggerId: '',
       // 交给通用组件的取地址接口（组件内部会带 id / rest 参数调用）
       triggerApi: getTriggerUrl,
+      deleteVisible: false,
+      deleteTarget: {},
+      deleteInput: '',
       columns: [
         { title: this.$t('i18n_pipeline_name'), dataIndex: 'name', key: 'name', width: 170, ellipsis: true },
         { title: this.$t('i18n_829abe5a8d'), dataIndex: 'groupName', key: 'groupName', width: 110, ellipsis: true },
@@ -307,6 +333,14 @@ export default {
           dataIndex: 'sourceCount',
           key: 'sourceCount',
           width: 90,
+          align: 'center'
+        },
+        {
+          // 运行选项概览：只做展示（定时 / 复用目录），详细配置在编辑页
+          title: this.$t('i18n_pipeline_col_options'),
+          dataIndex: 'optionsSummary',
+          key: 'optionsSummary',
+          width: 150,
           align: 'center'
         },
         {
@@ -471,15 +505,51 @@ export default {
         this.loadData()
       })
     },
-    handleDelete(record) {
+    optionsOf(record) {
+      const empty = { cron: '', cacheBuild: false }
+      if (!record || !record.optionsJson) return empty
+      try {
+        const data = typeof record.optionsJson === 'string' ? JSON.parse(record.optionsJson) : record.optionsJson
+        return {
+          cron: (data && data.autoBuildCron) || '',
+          cacheBuild: !!(data && data.cacheBuild)
+        }
+      } catch (e) {
+        return empty
+      }
+    },
+
+    openDelete(record) {
+      this.deleteTarget = record
+      this.deleteInput = ''
+      this.deleteVisible = true
+    },
+
+    handleDelete() {
+      if (!this.deleteConfirmed) {
+        message.warning(this.$t('i18n_pipeline_delete_name_mismatch'))
+        return
+      }
+      const record = this.deleteTarget
       deletePipeline({ id: record.id }).then((res) => {
         if (res.code === 200) {
           message.success(res.msg)
+          // 删除成功后必须关弹窗：否则遮罩留在页面上，用户什么都点不动，看起来像「删了但没删」
+          this.deleteVisible = false
+          this.deleteInput = ''
           this.loadData()
         } else {
+          // 失败保留弹窗，用户可以直接重试或改输入
           message.warning(res.msg)
         }
       })
+    }
+  },
+  computed: {
+    // 输入名称必须与流水线名称完全一致才允许删除（数据安全 D3：批量/含文件删除要求输入确认）
+    deleteConfirmed() {
+      const name = (this.deleteTarget && this.deleteTarget.name) || ''
+      return name !== '' && this.deleteInput.trim() === name
     }
   }
 }

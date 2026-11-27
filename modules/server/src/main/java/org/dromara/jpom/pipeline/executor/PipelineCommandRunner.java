@@ -36,4 +36,17 @@ public interface PipelineCommandRunner {
      */
     int run(File workDir, Map<String, String> env, String script, Consumer<String> lineSink,
             Consumer<Process> processSink) throws Exception;
+
+    /**
+     * 执行方式码（对应构建阶段的 {@code commandExecMode}）
+     * <p>
+     * 默认实现返回 {@code default}：已有的实现类与测试替身不必改动即可继续工作，
+     * 新增一种执行方式＝新增一个实现类并返回自己的码，执行器按码查表。
+     * </p>
+     *
+     * @return 方式码
+     */
+    default String mode() {
+        return "default";
+    }
 }
