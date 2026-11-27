@@ -13,6 +13,15 @@ import axios from './config'
 import { loadRouterBase } from './config'
 
 /**
+ * 支持「版本快照 / 快速回滚」的发布方式（与服务端 BuildVersionService#supportsSnapshot 同一组码值）
+ * <p>
+ * 1 = 节点分发、2 = 项目、7 = SSH 项目；其余发布方式（SSH / 本地命令 / Docker 镜像 / FTP / 文件中心）
+ * 是把产物直接推到任意目标，没有版本落点，前端据此禁用开关与回滚入口。
+ * </p>
+ */
+export const VERSION_SNAPSHOT_RELEASE_METHODS = [1, 2, 7]
+
+/**
  * 构建列表
  * @param {
  *  group: 分组名称

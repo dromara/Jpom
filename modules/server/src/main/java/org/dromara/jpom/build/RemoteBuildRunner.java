@@ -22,6 +22,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
+import org.dromara.jpom.configuration.BuildExtConfig;
 import org.dromara.jpom.common.update.AgentEngine;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
@@ -107,6 +108,14 @@ public class RemoteBuildRunner implements BuildRunner {
 
     private boolean started;
     private String startError;
+    /**
+     * 是否已取得服务端派发配额（取到必须在收尾归还）
+     */
+    private boolean dispatchQuotaHeld;
+    /**
+     * 持有配额的机器资产 id
+     */
+    private String dispatchQuotaMachineId;
     /**
      * 节点返回的产物信息
      */
@@ -341,6 +350,9 @@ public class RemoteBuildRunner implements BuildRunner {
         Assert.state(engine == AgentEngine.GO, I18nMessageUtil.get("i18n.build_node_not_go_agent.8e4b"));
         Assert.state(AgentPackageResolver.hasCapability(info, AgentPackageResolver.CAPABILITY_BUILD),
             I18nMessageUtil.get("i18n.build_node_unsupported_capability.6b02"));
+
+        // 服务端派发配额：机器资产的「构建并发上限」真正生效的地方，插件端配额继续做本机硬上限兜底
+        this.acquireDispatchQuota();
 
         String script = owner.preparedScript();
         Assert.notNull(script, I18nMessageUtil.get("i18n.no_command_to_execute.340b"));
@@ -659,6 +671,59 @@ public class RemoteBuildRunner implements BuildRunner {
         } catch (Exception e) {
             log.warn(I18nMessageUtil.get("i18n.build_node_history_update_failed.9c1b"), e.getMessage());
         }
+    }
+
+    /**
+     * 取服务端派发配额（机器资产的「构建并发上限」）：取不到就排队等，等待超时/被取消直接失败
+     * <p>
+     * 配额来源是机器资产字段（默认 1，最小 1），等待上限是 {@code jpom.build.node-wait-minutes}（默认 30 分钟，
+     * 填 0 表示不排队）。插件端的 {@code jpom.build.max-concurrency} 仍是本机硬上限：服务端配额比它大时，
+     * 多余任务会在插件端拿到 409 并按既有逻辑重试。
+     * </p>
+     */
+    private void acquireDispatchQuota() {
+        Integer configured = this.machineNodeModel.getBuildMaxConcurrency();
+        int limit = configured == null || configured <= 0 ? 1 : configured;
+        BuildExtConfig buildExtConfig = SpringUtil.getBean(BuildExtConfig.class);
+        int waitMinutes = Math.max(buildExtConfig.getNodeWaitMinutes(), 0);
+        long waitMillis = TimeUnit.MINUTES.toMillis(waitMinutes);
+        String machineId = this.machineNodeModel.getId();
+        String machineName = StrUtil.emptyToDefault(this.machineNodeModel.getName(), machineId);
+        String buildId = this.taskData.buildInfoModel.getId();
+        this.dispatchQuotaMachineId = machineId;
+        BuildNodeDispatchQueue.Result result = BuildNodeDispatchQueue.acquire(machineId, limit, waitMillis,
+            (running, capacity) -> logRecorder.system(I18nMessageUtil.get("i18n.build_node_quota_waiting.7d21"),
+                machineName, running, capacity),
+            () -> ExecutionRegistry.isCancelRequested(buildId));
+        if (result == BuildNodeDispatchQueue.Result.ACQUIRED) {
+            this.dispatchQuotaHeld = true;
+            return;
+        }
+        if (result == BuildNodeDispatchQueue.Result.CANCELLED) {
+            throw new DiyInterruptException(I18nMessageUtil.get("i18n.manual_cancel.8464"));
+        }
+        throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.build_node_quota_timeout.4b8e"),
+            machineName, limit, waitMinutes));
+    }
+
+    /**
+     * 归还派发配额（幂等）
+     */
+    private void releaseDispatchQuota() {
+        if (!this.dispatchQuotaHeld) {
+            return;
+        }
+        this.dispatchQuotaHeld = false;
+        BuildNodeDispatchQueue.release(this.dispatchQuotaMachineId);
+    }
+
+    /**
+     * 收尾：归还派发配额并关闭事件流连接（幂等）
+     */
+    @Override
+    public void close() {
+        this.releaseDispatchQuota();
+        this.closeSocket();
     }
 
     private void closeSocket() {

@@ -1239,13 +1239,19 @@ public class BuildExecuteManage implements Runnable, BuildRunnerOwner {
      * @param startTime 开始时间
      */
     private void finishRun(long startTime) {
-        this.clearResources();
-        logRecorder.system(I18nMessageUtil.get("i18n.build_finished_duration.7f7c"), StringUtil.formatBetween(SystemClock.now() - startTime, BetweenFormatter.Level.MILLISECOND));
-        this.asyncWebHooks("done");
-        IoUtil.close(logRecorder);
-        BaseServerController.removeAll();
-        Optional.ofNullable(this.executionHandle).ifPresent(ExecutionRegistry.Handle::stop);
-        ExecutionRegistry.unregister(taskData.buildInfoModel.getId());
+        try {
+            this.clearResources();
+            logRecorder.system(I18nMessageUtil.get("i18n.build_finished_duration.7f7c"), StringUtil.formatBetween(SystemClock.now() - startTime, BetweenFormatter.Level.MILLISECOND));
+            this.asyncWebHooks("done");
+            IoUtil.close(logRecorder);
+            BaseServerController.removeAll();
+            Optional.ofNullable(this.executionHandle).ifPresent(ExecutionRegistry.Handle::stop);
+            ExecutionRegistry.unregister(taskData.buildInfoModel.getId());
+        } finally {
+            // 执行体占用的资源（构建节点派发配额、事件流连接）必须在任何收尾路径上归还，
+            // 否则一次异常收尾就会把机器配额永久占住，后续构建全部排队到超时。
+            Optional.ofNullable(this.runner).ifPresent(BuildRunner::close);
+        }
     }
 
     public void run() {

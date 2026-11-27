@@ -93,6 +93,10 @@ DEFAULT_TESTS=(
 	TunnelRequestBodyTest
 	# 严格构建：中间命令失败立即中断（仅严格 + sh 注入 set -e/pipefail，Gitee ICW9KZ）
 	BuildExecuteManageScriptTest
+	# 构建节点派发配额：机器资产「构建并发上限」真正生效（2026-11-27 群反馈「两处都配、只有一处生效」）
+	BuildNodeDispatchQueueTest
+	# 版本快照支持矩阵：SSH/FTP/Docker/本地命令/文件中心 不产生版本（2026-11-27 群反馈「SSH 发布看不到版本」）
+	BuildVersionServiceReleaseScopeTest
 	# 节点在线升级：引擎判定（engine/旧 Go 端 jarFile 兜底）、Go 升级容器解析、下载地址推导、版本/降级/最低兼容
 	AgentPackageResolverTest
 	# 在线升级发布包解析：tar.gz/.tgz 提取 lib jar（tar.gz 优先、回退 zip 的下载地址推导），zip/jar 历史行为不回退

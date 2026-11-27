@@ -2968,7 +2968,7 @@
   "i18n_25b560dd87": "Build concurrency limit",
   "i18n_df2bfdd78c": "Only the Go agent supports running build tasks. Once enabled, nodes bound to this machine appear in the \"Build node\" list of the build configuration; the server validates the capability again.",
   "i18n_0f58cfb453": "This machine cannot run builds (only the Go agent supports it). Upgrade to the Go agent before enabling.",
-  "i18n_5f8392cca2": "The minimum is 1; empty is treated as 1. Keep the default when the build machine has limited resources.",
+  "i18n_5f8392cca2": "The server queues build dispatch against this value (this is the enforced limit); minimum 1, empty treated as 1. jpom.build.max-concurrency in the plugin conf/application.yml stays the local hard cap.",
   "i18n_1eb1c081f0": "Build node",
   "i18n_d355cedabf": "Local (Server)",
   "i18n_4d1636e43f": "Local",
@@ -3281,5 +3281,7 @@
   "i18n_c369b37de5": "Upgrade package of this type is missing, download or upload it first",
   "i18n_7f3130948c": "The local upgrade package is older than the node version; downgrade is not allowed",
   "i18n_9a4aac7429": "Skipped {count} node(s) whose upgrade package is not ready",
-  "i18n_bcfec05b8f": "Plugin type is not identified yet, wait for the node to report it before upgrading"
+  "i18n_bcfec05b8f": "Plugin type is not identified yet, wait for the node to report it before upgrading",
+  "i18n_build_version_snapshot_unsupported_help": "This release method does not produce version snapshots (only Node distribution, Project and SSH project do). Switch to one of them if you need versions and quick rollback after release.",
+  "i18n_quick_rollback_unsupported_tip": "This build's release method does not produce version snapshots, so quick rollback is unavailable; re-release a historical build instead."
 }

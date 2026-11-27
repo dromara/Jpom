@@ -492,7 +492,7 @@
                 </a-tooltip>
               </template>
               <a-space>
-                <a-radio-group v-model:value="temp.releaseMethod" name="releaseMethod">
+                <a-radio-group v-model:value="temp.releaseMethod" name="releaseMethod" @change="onReleaseMethodChange">
                   <a-radio v-for="(val, key) in releaseMethodMap" :key="key" :value="parseInt(key)">{{ val }}</a-radio>
                 </a-radio-group>
               </a-space>
@@ -1388,18 +1388,27 @@
                 </a-col>
               </a-row>
             </a-form-item>
-            <a-form-item name="versionSnapshot" :label="$t('i18n_387b56ef22')" :help="$t('i18n_ddf32c340f')">
-              <a-switch
-                v-model:checked="tempExtraData.versionSnapshot"
-                :checked-children="$t('i18n_cc42dd3170')"
-                :un-checked-children="$t('i18n_b15d91274e')"
-                @change="onVersionSnapshotChange"
-              />
+            <!-- 版本快照只在有「项目目录」的发布方式下成立：不可用时置灰并说明原因，避免配了却不生效 -->
+            <a-form-item
+              name="versionSnapshot"
+              :label="$t('i18n_387b56ef22')"
+              :help="versionSnapshotSupported ? $t('i18n_ddf32c340f') : $t('i18n_build_version_snapshot_unsupported_help')"
+            >
+              <a-tooltip :title="versionSnapshotSupported ? '' : $t('i18n_build_version_snapshot_unsupported_help')">
+                <a-switch
+                  v-model:checked="tempExtraData.versionSnapshot"
+                  :disabled="!versionSnapshotSupported"
+                  :checked-children="$t('i18n_cc42dd3170')"
+                  :un-checked-children="$t('i18n_b15d91274e')"
+                  @change="onVersionSnapshotChange"
+                />
+              </a-tooltip>
             </a-form-item>
             <a-form-item name="versionKeepCount" :label="$t('i18n_fbf8959896')" :help="$t('i18n_build_version_keep_count_help')">
               <a-input-number
                 v-model:value="tempExtraData.versionKeepCount"
                 :min="0"
+                :disabled="!versionSnapshotSupported"
                 placeholder="3"
               />
             </a-form-item>
@@ -1657,6 +1666,7 @@ import {
   getBranchList,
   buildModeMap,
   releaseMethodMap,
+  VERSION_SNAPSHOT_RELEASE_METHODS,
   getBuildGet,
   getBuildNodeList
 } from '@/api/build-info'
@@ -1988,6 +1998,10 @@ export default {
         }
       })
     },
+    // 当前发布方式是否支持版本快照（与服务端 BuildVersionService#supportsSnapshot 同一组码值）
+    versionSnapshotSupported() {
+      return VERSION_SNAPSHOT_RELEASE_METHODS.includes(this.temp.releaseMethod)
+    },
     // 构建节点下拉：只列可作为构建节点的节点（离线节点追加标注，仍可回显）
     buildNodeOptions() {
       return this.buildNodeList.map((item) => {
@@ -2093,6 +2107,14 @@ export default {
     onVersionSnapshotChange(checked) {
       if (checked && !(this.tempExtraData.versionKeepCount > 0)) {
         this.tempExtraData.versionKeepCount = 3
+      }
+    },
+    // 发布方式切换：不支持版本快照的方式（SSH / 本地命令 / Docker / FTP / 文件中心）清掉旧值，
+    // 否则保存后配置里留着"开着却不生效"的开关，用户下次还会以为是自己没配好
+    onReleaseMethodChange() {
+      if (!this.versionSnapshotSupported) {
+        this.tempExtraData.versionSnapshot = false
+        this.tempExtraData.versionKeepCount = 0
       }
     },
     refresh() {
