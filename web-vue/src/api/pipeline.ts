@@ -10,6 +10,7 @@
 
 import axios, { loadRouterBase } from './config'
 import { statusMap, statusColor } from './build-info'
+import { NO_NOTIFY_KEY } from '@/utils/const'
 
 /**
  * 流水线列表（分页，与在线构建列表同一套参数：page/limit/%name%/status/order_field）
@@ -53,6 +54,66 @@ export function savePipeline(params) {
   return axios({
     url: '/pipeline/save',
     method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 取流水线的 YAML 文本
+ * <p>
+ * 存过原文返回原文（注释与排版不丢），没存过按当前定义生成一份只读预览：
+ * 第一次打开 YAML 视图不该看到空白。响应 data：{yaml, fromStore}。
+ * </p>
+ */
+export function pipelineYamlLoad(params) {
+  return axios({
+    url: '/pipeline/yaml/load',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 解析并校验 YAML（保存前的预检，也用于从 YAML 切回编排视图）
+ * <p>
+ * 校验规则与保存完全同源；成功返回 sourcesJson/stagesJson/hooksJson/optionsJson，
+ * 可直接交给 /pipeline/save。
+ * </p>
+ */
+export function pipelineYamlParse(params) {
+  return axios({
+    url: '/pipeline/yaml/parse',
+    method: 'post',
+    // 校验失败的文案由调用方就地展示（含行号与位置），不再弹全局错误通知：
+    // 同一件事弹两遍会挡住用户正在改的那段文本
+    headers: { [NO_NOTIFY_KEY]: 'no' },
+    data: params
+  })
+}
+
+/**
+ * 把当前编辑态转成 YAML 文本（不落库）
+ */
+export function pipelineYamlDump(params) {
+  return axios({
+    url: '/pipeline/yaml/dump',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 从仓库读取配置文件（默认 pipeline.yml）
+ * <p>
+ * 只读取文本，由用户确认后保存：仓库里改一行不应让线上配置悄悄变化。
+ * </p>
+ */
+export function pipelineYamlPull(params) {
+  return axios({
+    url: '/pipeline/yaml/pull',
+    method: 'post',
+    // 失败原因要在导入弹窗里就地说明（仓库/文件/解析各有不同），不叠加全局通知
+    headers: { [NO_NOTIFY_KEY]: 'no' },
     data: params
   })
 }

@@ -44,8 +44,15 @@
         </a-row>
       </adaptive-form>
 
+      <!-- 配置方式：编排（画布 + 分步表单）或以 YAML 为准；两者是同一份定义的两种写法 -->
+      <div class="config-view-switch" data-testid="pipeline-view-switch">
+        <a-segmented v-model:value="viewMode" :options="viewModeOptions" @change="onViewModeChange" />
+        <span class="view-tip" data-testid="pipeline-view-tip">{{ viewModeTip }}</span>
+      </div>
+
       <!-- 步骤指示器：把「仓库源 / 事件通知 / 阶段编排」分开，避免一屏堆到底（参照在线构建编辑页） -->
       <a-steps
+        v-if="!yamlMode"
         :current="stepsCurrent"
         size="small"
         class="editor-steps"
@@ -66,7 +73,7 @@
       />
 
       <!-- 步骤 1：仓库源 -->
-      <div v-show="stepsCurrent === 0" data-testid="pipeline-step-source">
+      <div v-show="!yamlMode && stepsCurrent === 0" data-testid="pipeline-step-source">
       <a-card :title="$t('i18n_pipeline_source_title')" size="small" class="block">
         <template #extra>
           <a-button type="primary" data-testid="pipeline-add-source" @click="addSource">
@@ -163,7 +170,7 @@
       </div>
 
       <!-- 步骤 2：阶段编排 + 配置 -->
-      <div v-show="stepsCurrent === 1" class="step-pane step-pane-stages" data-testid="pipeline-step-stages">
+      <div v-show="!yamlMode && stepsCurrent === 1" class="step-pane step-pane-stages" data-testid="pipeline-step-stages">
       <!-- 阶段不完整时进页面就提示，而不是等到点保存才被拒：历史数据（早期由接口写入）也能一眼看到问题 -->
       <a-alert
         v-if="invalidStageList.length"
@@ -802,7 +809,7 @@
       </div>
       </div>
       <!-- 步骤 3：运行选项（差异构建 / 定时 / 缓存 / 保留策略，全部默认关闭，与旧数据行为一致） -->
-      <div v-show="stepsCurrent === 2" data-testid="pipeline-step-options">
+      <div v-show="!yamlMode && stepsCurrent === 2" data-testid="pipeline-step-options">
         <a-card :title="$t('i18n_pipeline_options_title')" size="small" class="block">
           <div class="card-hint">{{ $t('i18n_pipeline_options_tip') }}</div>
           <a-row :gutter="16">
@@ -861,7 +868,7 @@
       </div>
 
       <!-- 步骤 4：事件通知（Hooks） -->
-      <div v-show="stepsCurrent === 3" data-testid="pipeline-step-hooks">
+      <div v-show="!yamlMode && stepsCurrent === 3" data-testid="pipeline-step-hooks">
         <a-alert
           v-if="hookIssues().length"
           type="warning"
@@ -1031,6 +1038,11 @@
 
       </div>
 
+      <!-- YAML 配置：与编排视图同源，改 YAML 等于改画布与表单，保存时由服务端按 YAML 编译定义 -->
+      <div v-if="yamlMode" class="step-pane" data-testid="pipeline-yaml-pane">
+        <PipelineYamlEditor v-model:content="yamlText" :repos="repos" @parsed="onYamlParsed" />
+      </div>
+
     </a-spin>
 
   </div>
@@ -1043,7 +1055,10 @@ import {
   savePipeline,
   getPipelineGroupAll,
   getPipelineRefIntegrity,
-  pipelineHookEventCodes
+  pipelineHookEventCodes,
+  pipelineYamlLoad,
+  pipelineYamlParse,
+  pipelineYamlDump
 } from '@/api/pipeline'
 import { getRepositoryList } from '@/api/repository'
 import { getBuildNodeList, getBranchList, releaseMethodMap } from '@/api/build-info'
@@ -1055,6 +1070,7 @@ import { dockerAllTag } from '@/api/docker-api'
 import { dockerSwarmListAll } from '@/api/docker-swarm'
 import axios from '@/api/config'
 import PipelineCanvas from './PipelineCanvas.vue'
+import PipelineYamlEditor from './PipelineYamlEditor.vue'
 import AdaptiveForm from '@/components/adaptiveForm/index.vue'
 
 let seed = 0
@@ -1118,7 +1134,7 @@ const createHookWebhook = () => ({
 
 export default {
   name: 'PipelineEdit',
-  components: { PipelineCanvas, AdaptiveForm },
+  components: { PipelineCanvas, PipelineYamlEditor, AdaptiveForm },
   props: {
     id: { type: String, default: '' },
     // 当前步骤（与父级抽屉 footer 的「上一步 / 下一步」双向同步）
@@ -1158,6 +1174,10 @@ export default {
         { title: this.$t('i18n_pipeline_hooks_title') }
       ],
       form: { id: '', name: '', groupName: '' },
+      // 配置方式：visual＝编排（画布 + 分步表单）| yaml＝以 YAML 原文为准（保存时由服务端编译成定义）
+      viewMode: 'visual',
+      yamlText: '',
+      yamlLoading: false,
       // 分组候选项（虚拟逻辑分组：后端按当前工作空间去重返回，不是独立管理的分组数据）
       groupList: [],
       sources: [],
@@ -1191,6 +1211,18 @@ export default {
         return { flex: '1 1 auto', width: 'auto' }
       }
       return { flex: '0 0 auto', width: this.configWidth + '%' }
+    },
+    yamlMode() {
+      return this.viewMode === 'yaml'
+    },
+    viewModeOptions() {
+      return [
+        { label: this.$t('i18n_pipeline_view_visual'), value: 'visual' },
+        { label: this.$t('i18n_pipeline_view_yaml'), value: 'yaml' }
+      ]
+    },
+    viewModeTip() {
+      return this.yamlMode ? this.$t('i18n_pipeline_yaml_mode_tip') : this.$t('i18n_pipeline_visual_mode_tip')
     },
     current() {
       return this.stages[this.selectedIndex] || {}
@@ -1440,6 +1472,9 @@ export default {
             this.stages = this.parseStages(data.stagesJson)
             this.hooks = this.parseHooks(data.hooksJson)
             this.options = this.parseOptions(data.optionsJson)
+            // 存过 YAML 原文说明这条流水线以 YAML 为准：打开即进 YAML 视图
+            this.yamlText = data.yamlText || ''
+            this.viewMode = data.yamlText ? 'yaml' : 'visual'
             this.selectedIndex = this.stages.length ? 0 : -1
             // 节点/项目、分支等联动数据：回显时补齐
             this.sources.forEach((source) => {
@@ -2137,10 +2172,161 @@ export default {
       }
       return {}
     },
+    /**
+     * 当前编辑态 → 四段 JSON（编排视图保存、YAML 视图首次生成、导出共用同一份组装逻辑）
+     */
+    currentPayload() {
+      const sourcesJson = JSON.stringify(
+        this.sources
+          .filter((source) => source.id && source.repoId)
+          .map((source) => ({
+            id: source.id,
+            repoId: source.repoId,
+            ref: this.composeRef(source),
+            // 新源挂载目录跟随源标识；旧配置保留原自定义 mount
+            mount: source.mount || source.id,
+            cloneDepth: source.cloneDepth
+          }))
+      )
+      const stagesJson = JSON.stringify(
+        this.stages.map((stage) => ({
+          id: stage.id,
+          name: stage.name,
+          type: stage.type,
+          enabled: stage.enabled,
+          failFast: stage.failFast,
+          config: this.buildStageConfig(stage)
+        }))
+      )
+      const hooksJson = JSON.stringify(this.serializeHooks())
+      const optionsJson = JSON.stringify(this.options)
+      return { sourcesJson, stagesJson, hooksJson, optionsJson }
+    },
+    onViewModeChange(value) {
+      if (value === 'yaml') {
+        this.enterYamlMode()
+      } else {
+        this.backToVisual()
+      }
+    },
+    /**
+     * 进入 YAML：存过原文用原文（注释与排版不丢），新流水线按当前编辑态生成一份预览
+     */
+    enterYamlMode() {
+      if (this.yamlText) {
+        return
+      }
+      this.yamlLoading = true
+      const payload = this.currentPayload()
+      const request = this.form.id
+        ? pipelineYamlLoad({ id: this.form.id })
+        : pipelineYamlDump({ name: this.form.name, sourcesJson: payload.sourcesJson, stagesJson: payload.stagesJson, hooksJson: payload.hooksJson, optionsJson: payload.optionsJson })
+      request
+        .then((res) => {
+          if (res.code === 200) {
+            this.yamlText = res.data.yaml || ''
+          } else {
+            message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          this.yamlLoading = false
+        })
+    },
+    /**
+     * 切回编排：必须先把 YAML 解析成定义，否则画布与表单显示的是旧配置（改完切回来发现改动没了）
+     */
+    backToVisual() {
+      if (!this.yamlText || !this.yamlText.trim()) {
+        this.viewMode = 'visual'
+        return
+      }
+      pipelineYamlParse({ yaml: this.yamlText }).then((res) => {
+        if (res.code === 200) {
+          this.onYamlParsed(res.data)
+          this.viewMode = 'visual'
+        } else {
+          this.viewMode = 'yaml'
+          message.error(this.$t('i18n_pipeline_yaml_switch_blocked'))
+        }
+      })
+    },
+    /**
+     * 把解析结果回填到画布与表单（与打开详情时同一套解析方法）
+     */
+    onYamlParsed(data) {
+      if (!data) return
+      this.sources = this.parseSources(data.sourcesJson)
+      this.stages = this.parseStages(data.stagesJson)
+      this.hooks = this.parseHooks(data.hooksJson)
+      this.options = this.parseOptions(data.optionsJson)
+      if (this.selectedIndex >= this.stages.length) {
+        this.selectedIndex = this.stages.length ? 0 : -1
+      }
+      this.sources.forEach((source) => {
+        if (source.repoId) this.loadBranches(source.repoId)
+      })
+      this.stages.forEach((stage) => {
+        if (stage.repoId) this.loadBranches(stage.repoId)
+        if (stage.type === 'RELEASE') {
+          ;(stage.targets || []).forEach((target) => {
+            if (target.method === 2 && target.nodeId) this.loadProjects(target)
+          })
+        }
+      })
+    },
+    /**
+     * 以 YAML 为准保存：解析 → 校验 → 同一个保存接口（服务端也会按 YAML 再编译一次）
+     */
+    saveYaml() {
+      if (!this.yamlText || !this.yamlText.trim()) {
+        message.warning(this.$t('i18n_pipeline_yaml_empty_tip'))
+        return
+      }
+      this.saving = true
+      this.$emit('saving-change', true)
+      pipelineYamlParse({ yaml: this.yamlText })
+        .then((res) => {
+          if (res.code !== 200) {
+            message.error(res.msg)
+            return null
+          }
+          this.onYamlParsed(res.data)
+          return savePipeline({
+            id: this.form.id,
+            name: this.form.name,
+            group: this.form.groupName,
+            sourcesJson: res.data.sourcesJson,
+            stagesJson: res.data.stagesJson,
+            hooksJson: res.data.hooksJson,
+            optionsJson: res.data.optionsJson,
+            yamlText: this.yamlText
+          })
+        })
+        .then((res) => {
+          if (!res) return
+          if (res.code === 200) {
+            message.success(this.$t('i18n_pipeline_save_success'))
+            this.$emit('saved')
+            this.$emit('close')
+          } else {
+            message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          this.saving = false
+          this.$emit('saving-change', false)
+        })
+    },
     handleSave() {
       if (!this.form.name) {
         this.setStep(0)
         message.warning(this.$t('i18n_pipeline_name_required'))
+        return
+      }
+      // YAML 模式：以文本为准，先让服务端解析校验（与运行期同一份实现），再走同一个保存接口
+      if (this.yamlMode) {
+        this.saveYaml()
         return
       }
       // 仓库源不完整时直接指出第几行：以前是把没有仓库的源静默过滤掉再保存，
@@ -2184,39 +2370,19 @@ export default {
         message.error(hookError)
         return
       }
-      const sourcesJson = JSON.stringify(
-        this.sources
-          .filter((source) => source.id && source.repoId)
-          .map((source) => ({
-            id: source.id,
-            repoId: source.repoId,
-            ref: this.composeRef(source),
-            // 新源挂载目录跟随源标识；旧配置保留原自定义 mount
-            mount: source.mount || source.id,
-            cloneDepth: source.cloneDepth
-          }))
-      )
-      const stagesJson = JSON.stringify(
-        this.stages.map((stage) => ({
-          id: stage.id,
-          name: stage.name,
-          type: stage.type,
-          enabled: stage.enabled,
-          failFast: stage.failFast,
-          config: this.buildStageConfig(stage)
-        }))
-      )
-      const hooksJson = JSON.stringify(this.serializeHooks())
+      const payload = this.currentPayload()
       this.saving = true
       this.$emit('saving-change', true)
       savePipeline({
         id: this.form.id,
         name: this.form.name,
         group: this.form.groupName,
-        sourcesJson,
-        stagesJson,
-        hooksJson,
-        optionsJson: JSON.stringify(this.options)
+        sourcesJson: payload.sourcesJson,
+        stagesJson: payload.stagesJson,
+        hooksJson: payload.hooksJson,
+        optionsJson: payload.optionsJson,
+        // 编排视图保存即「以编排为准」：显式传空，让服务端清掉旧的 YAML 原文
+        yamlText: ''
       })
         .then((res) => {
           if (res.code === 200) {
@@ -2469,6 +2635,18 @@ export default {
 }
 .stage-splitter:hover .stage-splitter-bar {
   background: var(--jp-color-primary);
+}
+.config-view-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  flex-wrap: wrap;
+}
+.view-tip {
+  color: var(--jp-color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 .editor-steps {
   /* 步骤条与下方区块留出呼吸感，并随主题色 */

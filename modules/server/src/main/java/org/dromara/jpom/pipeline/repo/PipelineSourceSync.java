@@ -109,8 +109,8 @@ public class PipelineSourceSync {
      * @return 结果
      * @throws Exception 全部实现都失败时抛出最后一个异常
      */
-    SourceFetchResult syncOne(File cacheRoot, RepositoryModel repository, PipelineSource source, File dir,
-                              LogSink logSink) throws Exception {
+    public SourceFetchResult syncOne(File cacheRoot, RepositoryModel repository, PipelineSource source, File dir,
+                                     LogSink logSink) throws Exception {
         Exception last = null;
         for (PipelineSourceFetcher fetcher : this.fetchers) {
             if (!fetcher.supports(repository)) {

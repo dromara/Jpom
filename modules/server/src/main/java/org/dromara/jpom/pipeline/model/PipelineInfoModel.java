@@ -57,6 +57,14 @@ public class PipelineInfoModel extends BaseWorkspaceModel {
      * </p>
      */
     private String hooksJson;
+    /**
+     * YAML 配置原文（以 YAML 为准时保存，注释与排版一并保留）
+     * <p>
+     * 为空表示以编排/表单为准：此时 YAML 由 {@code sourcesJson/stagesJson/hooksJson} 按需生成，
+     * 不落库，避免同一份配置在库里存两份而互相漂移。
+     * </p>
+     */
+    private String yamlText;
 
     /**
      * 运行选项（差异构建 / 定时 / 缓存 / 保留策略；空表示全部关闭，与升级前行为一致）
