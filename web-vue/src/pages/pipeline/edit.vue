@@ -808,62 +808,102 @@
         </a-card>
       </div>
       </div>
-      <!-- 步骤 3：运行选项（差异构建 / 定时 / 缓存 / 保留策略，全部默认关闭，与旧数据行为一致） -->
+      <!-- 步骤 3：运行选项（定时 / 缓存 / 差异构建 / 产物与记录保留；默认全关，与升级前行为一致） -->
       <div v-show="!yamlMode && stepsCurrent === 2" data-testid="pipeline-step-options">
-        <a-card :title="$t('i18n_pipeline_options_title')" size="small" class="block">
+        <a-card :title="$t('i18n_pipeline_options_title')" size="small" class="block options-card">
           <div class="card-hint">{{ $t('i18n_pipeline_options_tip') }}</div>
-          <a-row :gutter="16">
-            <a-col :span="12">
-              <a-form-item :label="$t('i18n_pipeline_option_cron')" :help="$t('i18n_pipeline_option_cron_help')">
-                <a-input v-model:value="options.autoBuildCron" :placeholder="'0 0 2 * * ?'" data-testid="pipeline-option-cron" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="12">
-              <a-form-item :label="$t('i18n_pipeline_option_cache')" :help="$t('i18n_pipeline_option_cache_help')">
-                <a-switch v-model:checked="options.cacheBuild" data-testid="pipeline-option-cache" />
-              </a-form-item>
-            </a-col>
-          </a-row>
-          <a-row :gutter="16">
-            <a-col :span="8">
-              <a-form-item :label="$t('i18n_pipeline_option_diff')" :help="$t('i18n_pipeline_option_diff_help')">
-                <a-switch v-model:checked="options.checkRepositoryDiff" data-testid="pipeline-option-diff" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item :label="$t('i18n_pipeline_option_diff_include')">
-                <a-input v-model:value="options.diffIncludePath" :disabled="!options.checkRepositoryDiff" placeholder="/modules/**" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="8">
-              <a-form-item :label="$t('i18n_pipeline_option_diff_exclude')">
-                <a-input v-model:value="options.diffExcludePath" :disabled="!options.checkRepositoryDiff" placeholder="/**/*.md" />
-              </a-form-item>
-            </a-col>
-          </a-row>
-          <a-row :gutter="16">
-            <a-col :span="6">
-              <a-form-item :label="$t('i18n_pipeline_option_save_file')" :help="$t('i18n_pipeline_option_save_file_help')">
-                <a-switch v-model:checked="options.saveBuildFile" data-testid="pipeline-option-save-file" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item :label="$t('i18n_pipeline_option_keep_day')">
-                <a-input-number v-model:value="options.resultKeepDay" :min="0" style="width: 100%" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item :label="$t('i18n_pipeline_option_keep_count')">
-                <a-input-number v-model:value="options.resultKeepCount" :min="0" style="width: 100%" />
-              </a-form-item>
-            </a-col>
-            <a-col :span="6">
-              <a-form-item :label="$t('i18n_pipeline_option_max_history')">
-                <a-input-number v-model:value="options.maxHistoryCount" :min="0" style="width: 100%" />
-              </a-form-item>
-            </a-col>
-          </a-row>
-          <div class="card-hint">{{ $t('i18n_pipeline_option_retention_zero') }}</div>
+          <!-- 标签布局与「阶段配置」同一套：容器可拖拽，标签列按像素走 adaptive-form；
+               分组用分割线，一行一组字段，禁用项在 help 里写清原因与出路。
+               本步骤字段名最长 6 字（产物保留天数），窄档仍给 112px，避免窄容器下标签折成两行 -->
+          <adaptive-form
+            class="options-form"
+            :inline-min-width="420"
+            :label-width="112"
+            :label-width-tight="112"
+          >
+            <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_trigger') }}</a-divider>
+            <a-row :gutter="16">
+              <a-col :xs="24" :md="12">
+                <a-form-item :label="$t('i18n_pipeline_option_cron')" :help="$t('i18n_pipeline_option_cron_help')">
+                  <a-input
+                    v-model:value="options.autoBuildCron"
+                    :placeholder="'0 0 2 * * ?'"
+                    data-testid="pipeline-option-cron"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="12">
+                <a-form-item :label="$t('i18n_pipeline_option_cache')" :help="$t('i18n_pipeline_option_cache_help')">
+                  <a-switch v-model:checked="options.cacheBuild" data-testid="pipeline-option-cache" />
+                </a-form-item>
+              </a-col>
+            </a-row>
+
+            <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_diff') }}</a-divider>
+            <a-form-item :label="$t('i18n_pipeline_option_diff')" :help="$t('i18n_pipeline_option_diff_help')">
+              <a-switch v-model:checked="options.checkRepositoryDiff" data-testid="pipeline-option-diff" />
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :xs="24" :md="12">
+                <a-form-item
+                  :label="$t('i18n_pipeline_option_diff_include')"
+                  :help="
+                    options.checkRepositoryDiff
+                      ? $t('i18n_diff_include_desc')
+                      : $t('i18n_pipeline_option_diff_path_disabled')
+                  "
+                >
+                  <a-input
+                    v-model:value="options.diffIncludePath"
+                    :disabled="!options.checkRepositoryDiff"
+                    placeholder="/modules/**"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="12">
+                <a-form-item
+                  :label="$t('i18n_pipeline_option_diff_exclude')"
+                  :help="
+                    options.checkRepositoryDiff
+                      ? $t('i18n_diff_exclude_desc')
+                      : $t('i18n_pipeline_option_diff_path_disabled')
+                  "
+                >
+                  <a-input
+                    v-model:value="options.diffExcludePath"
+                    :disabled="!options.checkRepositoryDiff"
+                    placeholder="/**/*.md"
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+
+            <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_retention') }}</a-divider>
+            <a-form-item
+              :label="$t('i18n_pipeline_option_save_file')"
+              :help="$t('i18n_pipeline_option_save_file_help')"
+            >
+              <a-switch v-model:checked="options.saveBuildFile" data-testid="pipeline-option-save-file" />
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :xs="24" :md="8">
+                <a-form-item :label="$t('i18n_pipeline_option_keep_day')">
+                  <a-input-number v-model:value="options.resultKeepDay" :min="0" class="option-number" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="8">
+                <a-form-item :label="$t('i18n_pipeline_option_keep_count')">
+                  <a-input-number v-model:value="options.resultKeepCount" :min="0" class="option-number" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="8">
+                <a-form-item :label="$t('i18n_pipeline_option_max_history')">
+                  <a-input-number v-model:value="options.maxHistoryCount" :min="0" class="option-number" />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <div class="field-tip option-tip">{{ $t('i18n_pipeline_option_retention_zero') }}</div>
+          </adaptive-form>
         </a-card>
       </div>
 
@@ -2521,6 +2561,21 @@ export default {
   color: var(--jp-color-text-tertiary);
   font-size: 12px;
   margin: -4px 0 8px;
+}
+/* 运行选项：分组分割线收紧（卡片内一行一组字段），数值框不跟着列宽拉长 */
+.options-card :deep(.ant-divider) {
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+.options-form :deep(.ant-form-item) {
+  margin-bottom: 14px;
+}
+.option-number {
+  width: 100%;
+  max-width: 200px;
+}
+.option-tip {
+  margin-top: -6px;
 }
 .source-card {
   border: 1px solid var(--jp-color-border-secondary);
