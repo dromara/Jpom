@@ -13,6 +13,10 @@ package ws
 import (
 	"fmt"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +99,73 @@ func TestBuildLogStreamsJobFrames(t *testing.T) {
 	if !strings.Contains(replayed[0], `"seq":3`) {
 		t.Fatalf("fromSeq 补发应从 seq=3 开始: %v", replayed)
 	}
+}
+
+// TestBuildLogKeepsTerminalAfterSubscriberDrop 覆盖「构建日志洪峰摘除订阅者」的真实场景：
+// 客户端慢读让服务端发送阻塞 → 插件端订阅者被摘除 → WS 处理器按 seq 续订 →
+// exit 终态仍然送达（2026-11-28 群反馈：节点构建一直停在「构建中」）。
+func TestBuildLogKeepsTerminalAfterSubscriberDrop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("脚本用例按 sh 编写")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("本机没有 git，跳过依赖 git 的用例")
+	}
+	repo, branch := initLocalGitRepo(t)
+	instance := testApp(t)
+	builds := builder.NewManager(instance)
+	server := startServer(t, instance, HandleBuildLog(instance, builds))
+	job, err := builds.Start(&builder.Spec{
+		JobID:        "ws-flood",
+		BuildModelID: "ws-flood-model",
+		Repo:         builder.RepoSpec{Type: "git", URL: repo, BranchPattern: branch, CloneDepth: 1},
+		Script:       "i=0; while [ $i -lt 200000 ]; do echo line-$i; i=$((i+1)); done",
+		ShellSuffix:  "sh",
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	conn := dial(t, server, "/build-log", "&jobId="+url.QueryEscape(job.JobID()))
+	// 慢读：这段时间里服务端发送会阻塞、订阅者被摘除，续订路径必须把 exit 送出来。
+	time.Sleep(2 * time.Second)
+	frames := readUntil(t, conn, 120*time.Second, func(frame string) bool {
+		return strings.Contains(frame, "\"type\":\"exit\"")
+	})
+	if len(frames) < 2 {
+		t.Fatalf("事件过少: %v", frames)
+	}
+	// 慢读期间超过发送缓冲的日志帧会被丢弃，最后仍必须拿到 exit；若一帧不丢说明用例没触发摘除。
+	if len(frames) >= 200000 {
+		t.Fatalf("慢读没有触发订阅者摘除，用例失去判别力（收到 %d 帧）", len(frames))
+	}
+	t.Logf("洪峰场景收到 %d 帧后拿到 exit 终态", len(frames))
+}
+
+// initLocalGitRepo 建一个本地仓库（不依赖网络）。
+func initLocalGitRepo(t *testing.T) (string, string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "repo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit := func(args ...string) string {
+		command := exec.Command("git", args...)
+		command.Dir = dir
+		output, err := command.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, output)
+		}
+		return string(output)
+	}
+	runGit("init")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "user.name", "tester")
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", ".")
+	runGit("commit", "-m", "init")
+	return dir, strings.TrimSpace(runGit("rev-parse", "--abbrev-ref", "HEAD"))
 }
 
 // waitBuildTerminal 轮询到 job 终态。

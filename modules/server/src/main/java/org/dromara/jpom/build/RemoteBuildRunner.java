@@ -92,6 +92,14 @@ public class RemoteBuildRunner implements BuildRunner {
      * 传给节点的默认任务超时（秒），节点侧 watchdog 用
      */
     private static final long DEFAULT_JOB_TIMEOUT_SEC = TimeUnit.HOURS.toSeconds(2);
+    /**
+     * 日志流空闲判定阈值：节点每 10s 发一次 ping，25s 无帧即视为断流
+     */
+    private static final long LOG_STREAM_IDLE_MS = TimeUnit.SECONDS.toMillis(25);
+    /**
+     * 断流看门狗轮询间隔
+     */
+    private static final long LOG_STREAM_WATCHDOG_INTERVAL_MS = TimeUnit.SECONDS.toMillis(2);
 
     private final BuildRunnerOwner owner;
     private final TaskData taskData;
@@ -104,7 +112,19 @@ public class RemoteBuildRunner implements BuildRunner {
     private MachineNodeModel machineNodeModel;
     private BuildNodeClient client;
     private RemoteBuildSession session;
-    private IProxyWebSocket socket;
+    private volatile IProxyWebSocket socket;
+    /**
+     * 最近一次收到节点帧的时间（断流看门狗判活）
+     */
+    private volatile long lastFrameAt;
+    /**
+     * 断流看门狗线程
+     */
+    private volatile Thread logWatchdog;
+    /**
+     * 看门狗停止标记
+     */
+    private volatile boolean logWatchdogStopped;
 
     private boolean started;
     private String startError;
@@ -272,6 +292,7 @@ public class RemoteBuildRunner implements BuildRunner {
             // 这里再查一次任务状态，终态即视为确认（实测 sleep 600 已被杀，但回执没等到）。
             confirmed = this.confirmByStatus();
         } finally {
+            this.stopLogWatchdog();
             if (session != null && !session.isExited()) {
                 session.markLost(StrUtil.emptyToDefault(reason, I18nMessageUtil.get("i18n.system_interruption.e37c")));
             }
@@ -461,6 +482,130 @@ public class RemoteBuildRunner implements BuildRunner {
             throw new IllegalStateException(StrUtil.emptyToDefault(this.socket.getCloseStatusMsg(),
                 I18nMessageUtil.get("i18n.build_node_log_connect_failed.0e8c")));
         }
+        this.lastFrameAt = System.currentTimeMillis();
+        this.startLogWatchdog();
+    }
+
+    /**
+     * 启动断流看门狗：事件流静默断开时按节点任务状态对账，避免构建一直停在「构建中」。
+     * <p>
+     * 节点侧订阅者可能因输出洪峰被摘除（插件端会自行续订），但连接仍可能被对端关闭；
+     * 本类只注册了 onMessage，没有 onClose 回调，只能靠「心跳停止/连接断开」判活。
+     */
+    private void startLogWatchdog() {
+        this.logWatchdogStopped = false;
+        Thread thread = new Thread(this::watchLogStream, "jpom-build-log-watchdog-" + this.logId);
+        thread.setDaemon(true);
+        this.logWatchdog = thread;
+        thread.start();
+    }
+
+    private void stopLogWatchdog() {
+        this.logWatchdogStopped = true;
+        Thread thread = this.logWatchdog;
+        if (thread != null) {
+            thread.interrupt();
+        }
+    }
+
+    private void watchLogStream() {
+        while (!this.logWatchdogStopped && this.session != null && !this.session.isExited()) {
+            try {
+                TimeUnit.MILLISECONDS.sleep(LOG_STREAM_WATCHDOG_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (this.logWatchdogStopped || this.session.isExited()) {
+                return;
+            }
+            try {
+                this.reconcileLogStream();
+            } catch (Exception e) {
+                log.warn(I18nMessageUtil.get("i18n.build_node_log_stream_reconcile_failed.5c7e"), e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 断流对账：流已断开或长时间无帧时，先查节点任务状态；终态直接收敛，仍在运行则带 seq 续传。
+     */
+    private void reconcileLogStream() {
+        IProxyWebSocket current = this.socket;
+        boolean disconnected = current == null || !current.isConnected();
+        long idle = System.currentTimeMillis() - this.lastFrameAt;
+        if (!disconnected && idle < LOG_STREAM_IDLE_MS) {
+            return;
+        }
+        JSONObject data = this.queryNodeStatus();
+        if (data == null) {
+            return;
+        }
+        String state = data.getString("state");
+        if (isTerminalNodeState(state)) {
+            int exitCode = data.getIntValue("exitCode");
+            String message = data.getString("message");
+            this.stopLogWatchdog();
+            if (this.session.applyTerminal(state, exitCode, message)) {
+                this.systemLog(I18nMessageUtil.get("i18n.build_node_log_stream_lost_reconciled.7d2a"), state);
+            }
+            return;
+        }
+        this.reconnectLogStream();
+    }
+
+    private JSONObject queryNodeStatus() {
+        if (this.client == null) {
+            return null;
+        }
+        try {
+            JsonMessage<JSONObject> status = this.client.status(this.logId);
+            return status == null ? null : status.getData();
+        } catch (Exception e) {
+            log.warn(I18nMessageUtil.get("i18n.build_node_log_stream_reconcile_failed.5c7e"), e.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean isTerminalNodeState(String state) {
+        return StrUtil.equalsAnyIgnoreCase(state, BuildBuildNodeState.SUCCESS, BuildBuildNodeState.FAILED,
+            BuildBuildNodeState.CANCELLED, BuildBuildNodeState.TIMEOUT, BuildBuildNodeState.SKIPPED,
+            BuildBuildNodeState.LOST);
+    }
+
+    /**
+     * 断流续传：从已消费的最大 seq 重新订阅，事件流继续推进（不误判失败）。
+     */
+    private void reconnectLogStream() {
+        if (this.session == null || this.session.isExited() || this.client == null) {
+            return;
+        }
+        try {
+            int fromSeq = (int) this.session.getLastSeq();
+            this.closeSocket();
+            IProxyWebSocket renewed = this.client.openLog(this.logId, fromSeq);
+            renewed.onMessage(this::onFrame);
+            if (!renewed.connectBlocking()) {
+                IoUtil.close(renewed);
+                return;
+            }
+            this.socket = renewed;
+            this.lastFrameAt = System.currentTimeMillis();
+            this.systemLog(I18nMessageUtil.get("i18n.build_node_log_stream_reconnected.9f31"), String.valueOf(fromSeq));
+        } catch (Exception e) {
+            log.warn(I18nMessageUtil.get("i18n.build_node_log_stream_reconnect_failed.1a44"), e.getMessage());
+        }
+    }
+
+    /**
+     * 写一条系统日志；构建已收尾（日志关闭）时忽略
+     */
+    private void systemLog(String message, String arg) {
+        try {
+            this.logRecorder.system(message, arg);
+        } catch (Exception ignore) {
+            // 日志已关闭：对账结果已经进入 session，不影响构建推进
+        }
     }
 
     /**
@@ -472,6 +617,7 @@ public class RemoteBuildRunner implements BuildRunner {
         if (StrUtil.isEmpty(message)) {
             return;
         }
+        this.lastFrameAt = System.currentTimeMillis();
         JSONObject json;
         try {
             json = JSON.parseObject(message);
@@ -722,6 +868,7 @@ public class RemoteBuildRunner implements BuildRunner {
      */
     @Override
     public void close() {
+        this.stopLogWatchdog();
         this.releaseDispatchQuota();
         this.closeSocket();
     }

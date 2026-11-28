@@ -59,6 +59,8 @@ DEFAULT_TESTS=(
 	PipelineReferenceFinderTest
 	# 流水线 YAML 配置读写：键表/别名/行列定位/导出导入自洽（2026-11-27 流水线 YAML 配置面）
 	PipelineYamlCodecTest
+	# 节点构建日志流：断流续传 + 终态对账 + 看门狗退出（2026-11-28 群反馈「节点构建一直停在构建中」）
+	RemoteBuildSessionTest
 	# 构建「获取分支」必须用 fill=false 取仓库凭证（2.11.13 起仓库密码/私钥被脱敏导致 git 认证失败的守卫）
 	BuildInfoControllerBranchListTest
 	# 构建扩展数据解析：空/非法 extraData 不得变成 500 空指针（#126 复测发现）
