@@ -1040,7 +1040,14 @@
 
       <!-- YAML 配置：与编排视图同源，改 YAML 等于改画布与表单，保存时由服务端按 YAML 编译定义 -->
       <div v-if="yamlMode" class="step-pane" data-testid="pipeline-yaml-pane">
-        <PipelineYamlEditor v-model:content="yamlText" :repos="repos" @parsed="onYamlParsed" />
+        <PipelineYamlEditor
+          v-model:content="yamlText"
+          :repos="repos"
+          :notice="yamlRegenerated"
+          @parsed="onYamlParsed"
+          @refresh="regenerateYaml(true)"
+          @input="onYamlInput"
+        />
       </div>
 
     </a-spin>
@@ -1178,6 +1185,10 @@ export default {
       viewMode: 'visual',
       yamlText: '',
       yamlLoading: false,
+      // yamlText 是按哪一份编排状态生成的：编排侧一改动（指纹变化）就不再复用它，避免"切过去看到旧配置"
+      yamlBaseFingerprint: '',
+      // 刚从编排重新生成过 YAML（覆盖了旧文本/注释）时给一次提示
+      yamlRegenerated: false,
       // 分组候选项（虚拟逻辑分组：后端按当前工作空间去重返回，不是独立管理的分组数据）
       groupList: [],
       sources: [],
@@ -1475,6 +1486,7 @@ export default {
             // 存过 YAML 原文说明这条流水线以 YAML 为准：打开即进 YAML 视图
             this.yamlText = data.yamlText || ''
             this.viewMode = data.yamlText ? 'yaml' : 'visual'
+            this.yamlBaseFingerprint = this.yamlText ? this.payloadFingerprint(this.currentPayload()) : ''
             this.selectedIndex = this.stages.length ? 0 : -1
             // 节点/项目、分支等联动数据：回显时补齐
             this.sources.forEach((source) => {
@@ -2212,19 +2224,72 @@ export default {
     /**
      * 进入 YAML：存过原文用原文（注释与排版不丢），新流水线按当前编辑态生成一份预览
      */
+    /**
+     * 编排状态的指纹：四段 JSON 拼起来的轻量摘要（只用于判断"编排侧有没有改过"）
+     */
+    payloadFingerprint(payload) {
+      const text = [payload.sourcesJson, payload.stagesJson, payload.hooksJson, payload.optionsJson].join('|')
+      let hash = 0
+      for (let i = 0; i < text.length; i++) {
+        hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0
+      }
+      return hash + ':' + text.length
+    },
+    /**
+     * 进入 YAML 视图（双向同步的"编排 → YAML"方向）
+     * <p>
+     * 编排侧没改过就沿用已有文本（保住注释与排版）；改过就必须重新生成，
+     * 否则用户在编排里改的配置一切到 YAML 就"看不见了"。
+     * </p>
+     */
     enterYamlMode() {
-      if (this.yamlText) {
+      const payload = this.currentPayload()
+      const fingerprint = this.payloadFingerprint(payload)
+      if (this.yamlText && this.yamlBaseFingerprint === fingerprint) {
         return
       }
-      this.yamlLoading = true
+      // 这一支才可能覆盖旧文本：记下来决定是否提示"已被覆盖"（新建流水线首次进 YAML 没有旧文本）
+      const hadYamlText = !!this.yamlText
+      // 还没拿到过文本、且库里存过原文：优先用库里的（注释与排版是用户写的那份）
+      if (!this.yamlText && this.form.id) {
+        this.yamlLoading = true
+        pipelineYamlLoad({ id: this.form.id })
+          .then((res) => {
+            if (res.code === 200) {
+              this.yamlText = res.data.yaml || ''
+              this.yamlBaseFingerprint = fingerprint
+            } else {
+              message.error(res.msg)
+            }
+          })
+          .finally(() => {
+            this.yamlLoading = false
+          })
+        return
+      }
+      this.regenerateYaml(hadYamlText)
+    },
+    /**
+     * 按当前编排重新生成 YAML（手动点「按当前编排重新生成」也走这里）
+     *
+     * @param {boolean} tip 是否提示"已覆盖刚才的文本"
+     */
+    regenerateYaml(tip) {
       const payload = this.currentPayload()
-      const request = this.form.id
-        ? pipelineYamlLoad({ id: this.form.id })
-        : pipelineYamlDump({ name: this.form.name, sourcesJson: payload.sourcesJson, stagesJson: payload.stagesJson, hooksJson: payload.hooksJson, optionsJson: payload.optionsJson })
-      request
+      const fingerprint = this.payloadFingerprint(payload)
+      this.yamlLoading = true
+      pipelineYamlDump({
+        name: this.form.name,
+        sourcesJson: payload.sourcesJson,
+        stagesJson: payload.stagesJson,
+        hooksJson: payload.hooksJson,
+        optionsJson: payload.optionsJson
+      })
         .then((res) => {
           if (res.code === 200) {
             this.yamlText = res.data.yaml || ''
+            this.yamlBaseFingerprint = fingerprint
+            this.yamlRegenerated = !!tip
           } else {
             message.error(res.msg)
           }
@@ -2256,6 +2321,8 @@ export default {
      */
     onYamlParsed(data) {
       if (!data) return
+      // 文本与编排此刻一致：记下这份指纹，切回 YAML 时沿用用户写的原文（不重新生成格式化）
+      this.yamlRegenerated = false
       this.sources = this.parseSources(data.sourcesJson)
       this.stages = this.parseStages(data.stagesJson)
       this.hooks = this.parseHooks(data.hooksJson)
@@ -2274,6 +2341,13 @@ export default {
           })
         }
       })
+      this.yamlBaseFingerprint = this.payloadFingerprint(this.currentPayload())
+    },
+    /**
+     * YAML 内容被编辑：旧文本已被改动，"刚重新生成"的提示失效
+     */
+    onYamlInput() {
+      this.yamlRegenerated = false
     },
     /**
      * 以 YAML 为准保存：解析 → 校验 → 同一个保存接口（服务端也会按 YAML 再编译一次）

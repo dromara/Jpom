@@ -3355,7 +3355,7 @@
   "i18n_pipeline_yaml_pull": "Import from repository",
   "i18n_pipeline_yaml_pull_title": "Read a configuration file from the repository",
   "i18n_pipeline_yaml_pull_ref": "Ref (branch or tag)",
-  "i18n_pipeline_yaml_pull_ref_placeholder": "e.g. branch:master, leave empty for the default branch",
+  "i18n_pipeline_yaml_pull_ref_placeholder": "e.g. branch:master; left empty, the repository default branch is used when it can be detected",
   "i18n_pipeline_yaml_pull_path": "File path",
   "i18n_pipeline_yaml_pull_need_repo": "Select a repository first",
   "i18n_pipeline_yaml_pull_success": "Read {path}, review it before saving",
@@ -3363,5 +3363,8 @@
   "i18n_pipeline_yaml_check_failed": "Validation failed",
   "i18n_pipeline_yaml_empty_tip": "The YAML configuration is empty, write it or import it from a repository first",
   "i18n_pipeline_yaml_format_done": "Formatted with the standard style",
-  "i18n_pipeline_yaml_switch_blocked": "YAML validation failed, fix it before switching back to the orchestration view"
+  "i18n_pipeline_yaml_switch_blocked": "YAML validation failed, fix it before switching back to the orchestration view",
+  "i18n_pipeline_yaml_refresh": "Regenerate from the editor",
+  "i18n_pipeline_yaml_regenerated": "YAML regenerated from the current orchestration state (the previous text and comments were replaced)",
+  "i18n_pipeline_yaml_sync_tip": "Both views share one definition: changes made in the editor are carried into YAML when you switch, and YAML changes are applied back when you switch out"
 }

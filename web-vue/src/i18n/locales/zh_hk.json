@@ -3355,7 +3355,7 @@
   "i18n_pipeline_yaml_pull": "從倉庫匯入",
   "i18n_pipeline_yaml_pull_title": "從倉庫讀取配置文件",
   "i18n_pipeline_yaml_pull_ref": "引用（分支或標籤）",
-  "i18n_pipeline_yaml_pull_ref_placeholder": "形如 branch:master，留空使用預設分支",
+  "i18n_pipeline_yaml_pull_ref_placeholder": "形如 branch:master；留空時嘗試使用倉庫預設分支，識別不到會提示填寫",
   "i18n_pipeline_yaml_pull_path": "檔案路徑",
   "i18n_pipeline_yaml_pull_need_repo": "請先選擇倉庫",
   "i18n_pipeline_yaml_pull_success": "已讀取 {path}，請確認內容後儲存",
@@ -3363,5 +3363,8 @@
   "i18n_pipeline_yaml_check_failed": "校驗失敗",
   "i18n_pipeline_yaml_empty_tip": "YAML 配置為空，請先編寫或從倉庫匯入",
   "i18n_pipeline_yaml_format_done": "已按標準寫法格式化",
-  "i18n_pipeline_yaml_switch_blocked": "YAML 校驗未通過，請先修正再切回編排視圖"
+  "i18n_pipeline_yaml_switch_blocked": "YAML 校驗未通過，請先修正再切回編排視圖",
+  "i18n_pipeline_yaml_refresh": "按目前編排重新產生",
+  "i18n_pipeline_yaml_regenerated": "已按編排視圖裡的目前設定重新產生 YAML（剛才的文字與註解已被覆蓋）",
+  "i18n_pipeline_yaml_sync_tip": "兩個視圖即時同源：編排改動切到 YAML 會立即帶入；YAML 改動切回編排會按文字回填"
 }

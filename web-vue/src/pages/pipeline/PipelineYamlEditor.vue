@@ -16,6 +16,9 @@
         <a-button size="small" :loading="checking" data-testid="pipeline-yaml-check" @click="onCheck">
           {{ $t('i18n_pipeline_yaml_check') }}
         </a-button>
+        <a-button size="small" data-testid="pipeline-yaml-refresh" @click="onRefresh">
+          {{ $t('i18n_pipeline_yaml_refresh') }}
+        </a-button>
         <a-button size="small" data-testid="pipeline-yaml-format" @click="onFormat">
           {{ $t('i18n_pipeline_yaml_format') }}
         </a-button>
@@ -30,6 +33,14 @@
     <!-- 错误与成功都只留一块位置：校验结果要能一眼看到，而不是散在角落 -->
     <a-alert v-if="error" type="error" show-icon class="yaml-alert" :message="error" data-testid="pipeline-yaml-error" />
     <a-alert v-else-if="okText" type="success" show-icon class="yaml-alert" :message="okText" data-testid="pipeline-yaml-ok" />
+    <a-alert
+      v-else-if="notice"
+      type="info"
+      show-icon
+      class="yaml-alert"
+      :message="$t('i18n_pipeline_yaml_regenerated')"
+      data-testid="pipeline-yaml-regenerated"
+    />
     <div class="yaml-tip">{{ $t('i18n_pipeline_yaml_tip') }}</div>
     <code-editor
       :content="content"
@@ -82,9 +93,11 @@ export default {
   name: 'PipelineYamlEditor',
   props: {
     content: { type: String, default: '' },
-    repos: { type: Array, default: () => [] }
+    repos: { type: Array, default: () => [] },
+    // 刚从编排侧重新生成（覆盖了旧文本/注释）时给一次说明
+    notice: { type: Boolean, default: false }
   },
-  emits: ['update:content', 'parsed'],
+  emits: ['update:content', 'parsed', 'refresh', 'input'],
   data() {
     return {
       checking: false,
@@ -106,6 +119,13 @@ export default {
       this.error = ''
       this.okText = ''
       this.$emit('update:content', value)
+      this.$emit('input')
+    },
+    /** 丢掉当前文本，按编排视图里的配置重新生成（双向同步的手动入口） */
+    onRefresh() {
+      this.error = ''
+      this.okText = ''
+      this.$emit('refresh')
     },
     onCheck() {
       if (!this.content || !this.content.trim()) {
