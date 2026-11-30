@@ -39,6 +39,17 @@ public abstract class BaseMyErrorController extends AbstractErrorController {
         super(errorAttributes);
     }
 
+    /**
+     * 统一错误出口
+     * <p>
+     * 响应体保持 {@code {"code","msg","data"}} 结构，其中 {@code code} 与 HTTP 状态码同源；HTTP 状态码按
+     * 真实原因返回：未匹配的路由 404、请求方式不支持 405、服务端异常 5xx。旧版本把所有错误都用 HTTP 200
+     * 返回、错误码只写在响应体里，结果「资源不存在」在链路上表现为「请求成功」——WAF/CDN 的攻击探测成功
+     * 判据、可用性统计、缓存策略、外网监控都会把 404 记成 2xx，等于把噪声当成战果、把故障当成正常。
+     * <p>
+     * 这是协议层的标准行为，不再提供「回退成 200」的开关：调用方读 HTTP 状态或读响应体 {@code code} 都能
+     * 得到同一个结论。
+     */
     @RequestMapping
     public ResponseEntity<Map<String, Object>> error(HttpServletRequest request) {
         HttpStatus status = getStatus(request);
@@ -50,7 +61,8 @@ public abstract class BaseMyErrorController extends AbstractErrorController {
         // 判断异常信息
         Object attribute = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
         Map<String, Object> body = new HashMap<>(5);
-        body.put(JsonMessage.CODE, HttpStatus.INTERNAL_SERVER_ERROR.value());
+        // 响应体 code 与真实状态码同一口径：调用方读 code 或读 HTTP 状态都能得到同一个结论
+        body.put(JsonMessage.CODE, status.value());
         String msg = I18nMessageUtil.get("i18n.general_error_message.728a");
         if (attribute instanceof MaxUploadSizeExceededException) {
             // 上传文件大小异常
@@ -60,13 +72,13 @@ public abstract class BaseMyErrorController extends AbstractErrorController {
             msg = I18nMessageUtil.get("i18n.no_resource_found.dc22");
             // 未知路由必须回 code=404：原来一律写 500，导致「地址写错」与「服务端异常」无法区分
             // （NoHandlerFoundException 那条链路本来就是 404，两条链路口径不一致，BUGS B-028）
-            body.put(JsonMessage.CODE, HttpStatus.NOT_FOUND.value());
             body.put(JsonMessage.DATA, requestUri);
         } else {
             log.error(I18nMessageUtil.get("i18n.unexpected_exception_with_details.247d"), statusCode, requestUri);
         }
         body.put(JsonMessage.MSG, msg);
 
-        return new ResponseEntity<>(body, HttpStatus.OK);
+        return new ResponseEntity<>(body, status);
     }
+
 }

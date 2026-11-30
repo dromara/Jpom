@@ -71,20 +71,24 @@ func New(a *app.App) *Router {
 		}
 		methods, exists := r.methods[path]
 		if !exists {
-			// 与 Java 2.11.13.1 实测一致：HTTP 200 + code=500，msg 为 i18n
-			// no_resource_found，data 为请求路径（Java 404 error controller 语义）。
-			c.JSONCode(500, c.T("i18n.no_resource_found.dc22"), path)
+			// 与 Java 错误响应对齐：HTTP 404 + code=404，msg 为 i18n no_resource_found，
+			// data 为请求路径。旧实现是 HTTP 200 + code=500，把「路径不存在」伪装成
+			// 「请求成功」，WAF/CDN 的成功判据与可用性统计都会因此失真。
+			c.JSONStatus(http.StatusNotFound, http.StatusNotFound, c.T("i18n.no_resource_found.dc22"), path)
 			return
 		}
 		// 方法不匹配必须在鉴权之前返回 405：Spring 在映射阶段即抛
 		// HttpRequestMethodNotSupportedException，不会执行鉴权拦截器。
+		// 方法不匹配必须在鉴权之前返回 405：Spring 在映射阶段即抛
+		// HttpRequestMethodNotSupportedException，由异常处理器返回 HTTP 200 + code=405，
+		// 这里保持同一口径（业务失败走 200 + body code，只有「路径不存在」是传输层 404）。
 		if _, allowed := methods[req.Method]; !allowed {
 			c.JSONCode(405, c.T("i18n.unsupported_request_method.45d7"),
 				fmt.Sprintf("Request method '%s' not supported", req.Method))
 			return
 		}
 		// 路径与方法都已注册却未命中 mux（理论上不可达），按资源不存在处理。
-		c.JSONCode(500, c.T("i18n.no_resource_found.dc22"), path)
+		c.JSONStatus(http.StatusNotFound, http.StatusNotFound, c.T("i18n.no_resource_found.dc22"), path)
 	})
 	return r
 }
@@ -281,13 +285,25 @@ func (c *Context) Error(err error) {
 	c.Fail(err.Error())
 }
 
-// JSONCode writes an arbitrary envelope and always returns HTTP 200, matching
-// the Java agent where errors are encoded in the body code.
+// JSONCode writes an arbitrary envelope with HTTP 200. It is the branch for
+// business failures, where the Java agent also answers 200 and puts the error
+// code in the body.
+func (c *Context) JSONCode(code int, msg string, data any) {
+	c.JSONStatus(http.StatusOK, code, msg, data)
+}
+
+// JSONStatus writes an arbitrary envelope with an explicit HTTP status.
+//
+// Only the framework-level outcomes use a non-200 status (unknown path -> 404,
+// unsupported method -> 405), the same split the Java agent's error controller
+// makes: a request that no handler accepted is a transport-level miss, not a
+// business failure, and encoding it as 2xx misleads every proxy, WAF and
+// uptime probe in front of the agent.
 //
 // The body is encoded into memory first so Content-Length is set explicitly;
 // the Spring/Tomcat agent always sends a known length and some Jpom client code
 // paths are happier without chunked responses for large payloads (/info).
-func (c *Context) JSONCode(code int, msg string, data any) {
+func (c *Context) JSONStatus(status, code int, msg string, data any) {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
@@ -298,7 +314,7 @@ func (c *Context) JSONCode(code int, msg string, data any) {
 	}
 	c.W.Header().Set("Content-Type", "application/json;charset=UTF-8")
 	c.W.Header().Set("Content-Length", strconv.Itoa(buffer.Len()))
-	c.W.WriteHeader(http.StatusOK)
+	c.W.WriteHeader(status)
 	if _, err := c.W.Write(buffer.Bytes()); err != nil {
 		c.App.Log().Debug("write response failed", "error", err)
 	}

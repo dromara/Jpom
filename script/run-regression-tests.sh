@@ -194,6 +194,13 @@ DEFAULT_TESTS=(
 	PipelineRunLogTest
 	PipelineStageLogIndexTest
 	PipelineLogReaderRangeTest
+	# SSH 隧道（端口转发）：参数校验/端口探测、SOCKS5 报文、保存时的资产归属覆盖与端口冲突（2026-11-30）
+	SshTunnelChecksTest
+	Socks5ProtocolTest
+	SshTunnelModelTest
+	SshTunnelServiceSaveTest
+	# 错误响应使用真实 HTTP 状态码：未匹配路径 404、响应体 code 与状态码同口径（2026-11-30）
+	MyErrorControllerTest
 )
 
 MVN_BIN=${MVN:-mvn}
