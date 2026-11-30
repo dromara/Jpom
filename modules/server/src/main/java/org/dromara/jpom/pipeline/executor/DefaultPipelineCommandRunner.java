@@ -13,6 +13,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import org.dromara.jpom.JpomApplication;
 import org.dromara.jpom.util.CommandUtil;
+import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.util.Map;
@@ -27,7 +28,13 @@ import java.util.function.Consumer;
  * @author jpom
  * @since 2.11.16
  */
+@Service
 public class DefaultPipelineCommandRunner implements PipelineCommandRunner {
+
+    @Override
+    public String mode() {
+        return "default";
+    }
 
     @Override
     public int run(File workDir, Map<String, String> env, String script, Consumer<String> lineSink,

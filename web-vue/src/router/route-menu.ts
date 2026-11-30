@@ -25,6 +25,7 @@ const routeMenuMap: Record<string, string> = {
   commandList: '/ssh/command',
   commandLogList: '/ssh/command-log',
   sshSessionList: '/ssh/session-list',
+  sshTunnelList: '/ssh/tunnel',
   outgivingList: '/dispatch/list',
   outgivingLog: '/dispatch/log',
   logRead: '/dispatch/log-read',

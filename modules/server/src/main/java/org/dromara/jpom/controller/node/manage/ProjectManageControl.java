@@ -44,6 +44,8 @@ import org.dromara.jpom.model.data.MonitorModel;
 import org.dromara.jpom.model.data.NodeModel;
 import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.model.enums.BuildReleaseMethod;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.model.node.ProjectInfoCacheModel;
 import org.dromara.jpom.permission.*;
 import org.dromara.jpom.service.dblog.BuildInfoService;
@@ -95,6 +97,7 @@ public class ProjectManageControl extends BaseServerController {
     private final DbBuildHistoryLogService dbBuildHistoryLogService;
     private final ServerConfig serverConfig;
     private final WhitelistDirectoryService whitelistDirectoryService;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public ProjectManageControl(OutGivingServer outGivingServer,
                                 LogReadServer logReadServer,
@@ -104,7 +107,8 @@ public class ProjectManageControl extends BaseServerController {
                                 ProjectInfoCacheService projectInfoCacheService,
                                 DbBuildHistoryLogService dbBuildHistoryLogService,
                                 ServerConfig serverConfig,
-                                WhitelistDirectoryService whitelistDirectoryService) {
+                                WhitelistDirectoryService whitelistDirectoryService,
+                                PipelineReferenceFinder pipelineReferenceFinder) {
         this.outGivingServer = outGivingServer;
         this.logReadServer = logReadServer;
         this.monitorService = monitorService;
@@ -114,6 +118,7 @@ public class ProjectManageControl extends BaseServerController {
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.serverConfig = serverConfig;
         this.whitelistDirectoryService = whitelistDirectoryService;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
 
@@ -253,6 +258,9 @@ public class ProjectManageControl extends BaseServerController {
         // 构建
         boolean releaseMethod = buildService.checkReleaseMethod(nodeModel.getId() + StrUtil.COLON + id, request, BuildReleaseMethod.Project);
         Assert.state(!releaseMethod, I18nMessageUtil.get("i18n.project_has_build_items_cannot_delete.c2df"));
+        // 流水线发布目标（目标 id 与构建同口径：nodeId:projectId）
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.PROJECT,
+            nodeModel.getId() + StrUtil.COLON + id, request);
 
         JsonMessage<String> jsonMessage = NodeForward.request(nodeModel, request, NodeUrl.Manage_DeleteProject);
         if (jsonMessage.success()) {

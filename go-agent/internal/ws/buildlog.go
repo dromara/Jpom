@@ -24,6 +24,9 @@ import (
 // buildLogPingInterval 心跳间隔（PROTOCOL §3：每 10s 一次，Server 20s 无帧转 /build/status）。
 const buildLogPingInterval = 10 * time.Second
 
+// buildLogResubscribeDelay 订阅者被摘除后重新订阅前的退避，避免慢消费者场景下空转。
+const buildLogResubscribeDelay = 200 * time.Millisecond
+
 // HandleBuildLog 暴露 WS /build-log?jobId=..&fromSeq=..（PROTOCOL §3）。
 //
 // 约定与 agent 既有 WS 一致：Server 是 websocket 客户端，握手鉴权走查询参数
@@ -46,7 +49,38 @@ func HandleBuildLog(a *app.App, builds *builder.Manager) httpx.Handler {
 		}
 		jobID := query(c.R, "jobId")
 		fromSeq, _ := strconv.Atoi(query(c.R, "fromSeq"))
-		backlog, live, cancel, err := builds.Subscribe(jobID, fromSeq)
+		streamJobLog(session, builds, jobID, fromSeq, lang)
+	}
+}
+
+// streamJobLog 把 job 事件流推给一个 WS 会话，直到任务终态或对端断开。
+//
+// 订阅者会因构建日志洪峰写满发送缓冲而被摘除（见 builder.JobLog.emit）。此时不能直接
+// 断开连接：Server 只连一次、不带 fromSeq 重连，断开就意味着再也收不到 exit 终态，
+// 构建会一直停在「构建中」。因此这里按已发送的最大 seq 自动续订，把摘除变成对
+// Server 完全透明的内部重连；job 已不存在（进程重启/清理）时按 lost 终态收尾。
+func streamJobLog(session *Session, builds *builder.Manager, jobID string, fromSeq int, lang string) {
+	done := make(chan struct{})
+	var once sync.Once
+	stop := func() { once.Do(func() { close(done) }) }
+	defer stop()
+	defer session.Close()
+
+	go func() {
+		for {
+			if _, _, readErr := session.Read(); readErr != nil {
+				stop()
+				return
+			}
+		}
+	}()
+
+	ticker := time.NewTicker(buildLogPingInterval)
+	defer ticker.Stop()
+
+	sent := fromSeq
+	for {
+		backlog, live, cancel, err := builds.Subscribe(jobID, sent)
 		if err != nil {
 			// 未知 job：按 lost 终态收尾，Server 直接把构建判失败。
 			_ = session.SendJSON(builder.Event{
@@ -54,60 +88,65 @@ func HandleBuildLog(a *app.App, builds *builder.Manager) httpx.Handler {
 				State:   builder.StateLost,
 				Message: i18n.T(lang, "i18n.task_not_exist.47e9"),
 			})
-			session.Close()
 			return
 		}
-		defer cancel()
-
 		exited := false
+		sendFailed := false
 		for _, event := range backlog {
 			if sendErr := session.SendJSON(event); sendErr != nil {
-				return
+				sendFailed = true
+				break
+			}
+			if event.Seq > sent {
+				sent = event.Seq
 			}
 			if event.Type == builder.TypeExit {
 				exited = true
 			}
 		}
+		if sendFailed {
+			cancel()
+			return
+		}
 		if exited {
-			session.Close()
+			cancel()
 			return
 		}
 
-		done := make(chan struct{})
-		var once sync.Once
-		stop := func() { once.Do(func() { close(done) }) }
-		defer stop()
-		go func() {
-			for {
-				if _, _, readErr := session.Read(); readErr != nil {
-					stop()
-					return
-				}
-			}
-		}()
-
-		ticker := time.NewTicker(buildLogPingInterval)
-		defer ticker.Stop()
+	live:
 		for {
 			select {
 			case event, ok := <-live:
 				if !ok {
-					return
+					// 慢消费者被摘除：按已发送 seq 续订，退避后重新订阅补发。
+					break live
 				}
 				if sendErr := session.SendJSON(event); sendErr != nil {
+					cancel()
 					return
 				}
+				if event.Seq > sent {
+					sent = event.Seq
+				}
 				if event.Type == builder.TypeExit {
-					session.Close()
+					cancel()
 					return
 				}
 			case <-ticker.C:
 				if sendErr := session.SendJSON(builder.Event{Type: builder.TypePing}); sendErr != nil {
+					cancel()
 					return
 				}
 			case <-done:
+				cancel()
 				return
 			}
+		}
+		cancel()
+		select {
+		case <-time.After(buildLogResubscribeDelay):
+		case <-done:
+			return
 		}
 	}
 }

@@ -10,19 +10,26 @@
 package org.dromara.jpom.pipeline.service;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.jpom.JpomApplication;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.model.enums.BuildStatus;
+import org.dromara.jpom.pipeline.engine.PipelineArtifactStore;
 import org.dromara.jpom.pipeline.engine.PipelineRunState;
+import org.dromara.jpom.pipeline.engine.PipelineWorkspace;
 import org.dromara.jpom.pipeline.model.PipelineRunModel;
 import org.dromara.jpom.service.IStatusRecover;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.springframework.stereotype.Service;
 
+import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 流水线运行记录服务
@@ -45,6 +52,112 @@ public class PipelineRunService extends BaseWorkspaceService<PipelineRunModel> i
      * @param pipelineId 流水线 ID
      * @return 运行中的记录；没有返回 null
      */
+    /**
+     * 删除一次运行的记录与磁盘数据（记录行 + 日志 + 工作区 + 产物）
+     * <p>
+     * 这是唯一删除入口：手工删除与保留策略裁剪都走它，避免出现「界面删了、磁盘还在」。
+     * 二次确认与「删除多少」的告知在控制器/前端完成（数据安全 D2/D3），这里只按对象执行。
+     * </p>
+     *
+     * @param run 运行记录
+     * @return 删除结果说明（磁盘是否清理）
+     */
+    public boolean deleteRunData(PipelineRunModel run) {
+        if (run == null) {
+            return false;
+        }
+        String pipelineId = run.getPipelineId();
+        int runNumber = run.getRunNumber();
+        PipelineWorkspace workspace = new PipelineWorkspace(new File(JpomApplication.getInstance().getDataPath()));
+        boolean removed = false;
+        try {
+            File runPath = workspace.runPath(pipelineId, runNumber);
+            if (FileUtil.exist(runPath)) {
+                FileUtil.del(runPath);
+                removed = true;
+            }
+            File logFile = workspace.logFile(pipelineId, runNumber);
+            if (FileUtil.isFile(logFile)) {
+                FileUtil.del(logFile);
+                removed = true;
+            }
+            // 阶段索引是日志的派生数据：删日志必须一起删，避免留下指向不存在区间的索引
+            File stageIndexFile = workspace.stageIndexFile(pipelineId, runNumber);
+            if (FileUtil.isFile(stageIndexFile)) {
+                FileUtil.del(stageIndexFile);
+                removed = true;
+            }
+            if (PipelineArtifactStore.create().deleteRun(pipelineId, runNumber)) {
+                removed = true;
+            }
+        } catch (Exception e) {
+            log.error("pipeline run data delete failed, runId: {}", run.getId(), e);
+        }
+        return removed;
+    }
+
+    /**
+     * 上次「成功」运行的提交快照（差异构建的比对基线）
+     *
+     * @param pipelineId  流水线
+     * @param excludeRunId 排除的运行（本次）
+     * @return 提交 JSON；没有则返回 null
+     */
+    public String lastSuccessCommits(String pipelineId, String excludeRunId) {
+        PipelineRunModel where = new PipelineRunModel();
+        where.setPipelineId(pipelineId);
+        where.setStatus(BuildStatus.Success.getCode());
+        List<PipelineRunModel> list = this.listByBean(where);
+        if (CollUtil.isEmpty(list)) {
+            return null;
+        }
+        for (PipelineRunModel item : list) {
+            if (!Objects.equals(item.getId(), excludeRunId) && StrUtil.isNotBlank(item.getCommitsJson())) {
+                return item.getCommitsJson();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 某条流水线的全部运行记录（保留策略裁剪用；只取本流水线，绝不跨流水线）
+     *
+     * @param pipelineId 流水线
+     * @return 记录列表（永不为 null）
+     */
+    public List<PipelineRunModel> listByPipeline(String pipelineId) {
+        PipelineRunModel where = new PipelineRunModel();
+        where.setPipelineId(pipelineId);
+        List<PipelineRunModel> list = this.listByBean(where);
+        return list == null ? new ArrayList<>() : list;
+    }
+
+    /**
+     * 该流水线是否有活跃运行（运行中 / 发布中 / 排队 / 取消中）
+     * <p>
+     * 删除流水线前必须拦住：运行线程仍在写日志与索引，删完会被它重新创建出孤儿文件。
+     * </p>
+     *
+     * @param pipelineId 流水线 ID
+     * @return true 表示仍有活跃运行
+     */
+    public boolean hasActiveRun(String pipelineId) {
+        if (StrUtil.isBlank(pipelineId)) {
+            return false;
+        }
+        int[] active = new int[]{BuildStatus.Ing.getCode(), BuildStatus.PubIng.getCode(),
+            BuildStatus.WaitExec.getCode(), BuildStatus.CancelRequested.getCode()};
+        for (int status : active) {
+            PipelineRunModel where = new PipelineRunModel();
+            where.setPipelineId(pipelineId);
+            where.setStatus(status);
+            if (CollUtil.isNotEmpty(this.listByBean(where))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public PipelineRunModel getRunningRun(String pipelineId) {
         PipelineRunModel where = new PipelineRunModel();
         where.setPipelineId(pipelineId);
@@ -116,6 +229,8 @@ public class PipelineRunService extends BaseWorkspaceService<PipelineRunModel> i
         update.setStatusMsg(message);
         update.setStagesResult(stagesJson);
         update.setEventsJson(eventsJson);
+        update.setCommitsJson(run.getCommitsJson());
+        update.setReReleaseFrom(run.getReReleaseFrom());
         update.setEndTime(run.getEndTime());
         update.setLogFileSize(run.getLogFileSize());
         this.updateById(update);
@@ -133,7 +248,7 @@ public class PipelineRunService extends BaseWorkspaceService<PipelineRunModel> i
     public int statusRecover() {
         Entity update = Entity.create(getTableName());
         update.set("status", BuildStatus.AbnormalShutdown.getCode());
-        update.set("statusMsg", "服务重启，执行体已丢失（进程可能残留，请检查）");
+        update.set("statusMsg", I18nMessageUtil.get("i18n.pipeline_restart_lost_executor.7a71"));
         Entity where = Entity.create(getTableName());
         where.set("status", Arrays.asList(
             BuildStatus.Ing.getCode(),

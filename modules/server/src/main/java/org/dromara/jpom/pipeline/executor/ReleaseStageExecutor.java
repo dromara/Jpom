@@ -143,6 +143,10 @@ public class ReleaseStageExecutor implements StageExecutor {
         request.setRunNumber(context.getRunNumber());
         request.setWorkspaceId(context.getWorkspaceId());
         request.setExtra(target.getExtra());
+        // 复用运行日志：上传进度、发布前后命令输出都写进同一次运行的日志（否则回落到空文件）
+        if (context.getLogRecorder() != null) {
+            request.setLogRecorder(context.getLogRecorder());
+        }
         String error = this.invoker.release(request);
         if (error != null) {
             throw new IllegalStateException(error);

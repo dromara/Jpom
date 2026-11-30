@@ -41,8 +41,13 @@ const (
 	MaxLineBytes = 8 << 10
 	// defaultEventCapacity 事件环形缓冲容量：断线重连带 fromSeq 时从这里补发。
 	defaultEventCapacity = 20000
-	// subscriberBuffer 单个订阅者的发送缓冲；写满视为慢消费者，直接摘除让其重连。
-	subscriberBuffer = 256
+	// subscriberBuffer 单个订阅者的发送缓冲。
+	//
+	// 构建日志会出现瞬时洪峰（Xcode/iOS 构建的 write-file 行可达每秒数百行），
+	// 缓冲过小会让正常工作的订阅者被误判为慢消费者而摘除，进而在 WS 上表现为
+	// 「日志戛然而止、收不到 exit 终态」。这里按洪峰留出余量（4096 帧），
+	// 真正的慢消费者（几秒都读不完 4096 帧）仍会被摘除，由订阅方按 seq 续订补发。
+	subscriberBuffer = 4096
 )
 
 // Event 是一帧事件流（PROTOCOL §3），同时是 WS 帧的 JSON 结构。

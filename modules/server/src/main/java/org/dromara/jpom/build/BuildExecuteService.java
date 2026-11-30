@@ -273,6 +273,9 @@ public class BuildExecuteService {
         synchronized (item.getId().intern()) {
             String e = this.checkStatus(item);
             Assert.isNull(e, () -> e);
+            // 发布方式没有版本落点（SSH/本地命令/Docker/FTP/文件中心）时直接拒绝：不能让用户对着空列表反复重试
+            Assert.state(BuildVersionService.supportsSnapshot(oldLog.getReleaseMethod()),
+                I18nMessageUtil.get("i18n.build_version_snapshot_unsupported.6e3a"));
             Integer fromBuildNumberId = ObjectUtil.defaultIfNull(oldLog.getFromBuildNumberId(), oldLog.getBuildNumberId());
             boolean sshProject = BuildVersionService.isSshProject(oldLog);
             List<NodeBuildVersionModel> targets = sshProject ? null : nodeBuildVersionService.listByBuild(oldLog.getBuildDataId(), fromBuildNumberId);

@@ -44,8 +44,15 @@
         </a-row>
       </adaptive-form>
 
+      <!-- 配置方式：编排（画布 + 分步表单）或以 YAML 为准；两者是同一份定义的两种写法 -->
+      <div class="config-view-switch" data-testid="pipeline-view-switch">
+        <a-segmented v-model:value="viewMode" :options="viewModeOptions" @change="onViewModeChange" />
+        <span class="view-tip" data-testid="pipeline-view-tip">{{ viewModeTip }}</span>
+      </div>
+
       <!-- 步骤指示器：把「仓库源 / 事件通知 / 阶段编排」分开，避免一屏堆到底（参照在线构建编辑页） -->
       <a-steps
+        v-if="!yamlMode"
         :current="stepsCurrent"
         size="small"
         class="editor-steps"
@@ -54,8 +61,19 @@
         @change="handleStepChange"
       />
 
+      <!-- 失效引用：引用的对象已被删除时，进入编辑页就给出可定位的提示（不再只弹后端「无效的仓库信息」） -->
+      <a-alert
+        v-if="refIssues.length"
+        type="warning"
+        show-icon
+        class="ref-invalid-alert"
+        data-testid="pipeline-ref-invalid-alert"
+        :message="$t('i18n_pipeline_ref_invalid_tip')"
+        :description="refIssueText(refIssues)"
+      />
+
       <!-- 步骤 1：仓库源 -->
-      <div v-show="stepsCurrent === 0" data-testid="pipeline-step-source">
+      <div v-show="!yamlMode && stepsCurrent === 0" data-testid="pipeline-step-source">
       <a-card :title="$t('i18n_pipeline_source_title')" size="small" class="block">
         <template #extra>
           <a-button type="primary" data-testid="pipeline-add-source" @click="addSource">
@@ -72,6 +90,13 @@
               <DeleteOutlined />
               {{ $t('i18n_2f4aaddde3') }}
             </a-button>
+          </div>
+          <div
+            v-if="sourceIssues(source.id).length"
+            class="ref-invalid-tip"
+            :data-testid="'pipeline-source-ref-invalid-' + index"
+          >
+            {{ $t('i18n_pipeline_ref_source_missing') }}：{{ refIssueText(sourceIssues(source.id)) }}
           </div>
           <a-form layout="vertical" class="source-form">
             <a-row :gutter="12">
@@ -145,7 +170,30 @@
       </div>
 
       <!-- 步骤 2：阶段编排 + 配置 -->
-      <div v-show="stepsCurrent === 1" class="step-pane step-pane-stages" data-testid="pipeline-step-stages">
+      <div v-show="!yamlMode && stepsCurrent === 1" class="step-pane step-pane-stages" data-testid="pipeline-step-stages">
+      <!-- 阶段不完整时进页面就提示，而不是等到点保存才被拒：历史数据（早期由接口写入）也能一眼看到问题 -->
+      <a-alert
+        v-if="invalidStageList.length"
+        type="warning"
+        show-icon
+        class="stage-warning"
+        data-testid="pipeline-stage-invalid-alert"
+        :message="$t('i18n_pipeline_stage_invalid_open', { count: invalidStageList.length })"
+      >
+        <template #description>
+          <a-space wrap>
+            <a-tag
+              v-for="item in invalidStageList"
+              :key="item.key"
+              color="red"
+              class="invalid-stage-tag"
+              @click="locateStage(item)"
+            >
+              {{ (item.name || item.id) + ' - ' + stageInvalidReason(item) }}
+            </a-tag>
+          </a-space>
+        </template>
+      </a-alert>
       <div ref="stageLayout" class="stage-layout block">
         <a-card
           v-show="!canvasCollapsed"
@@ -162,10 +210,15 @@
                   </a-button>
                   <template #overlay>
                     <a-menu @click="({ key }) => addStage(key)">
-                      <a-menu-item key="BUILD">{{ $t('i18n_pipeline_stage_type_build') }}</a-menu-item>
-                      <a-menu-item key="COMMAND">{{ $t('i18n_pipeline_stage_type_command') }}</a-menu-item>
-                      <a-menu-item key="RELEASE">{{ $t('i18n_pipeline_stage_type_release') }}</a-menu-item>
-                      <a-menu-item key="NOTIFY">{{ $t('i18n_pipeline_stage_type_notify') }}</a-menu-item>
+                      <a-menu-item key="BUILD" data-testid="pipeline-add-stage-exec">
+                        {{ $t('i18n_pipeline_stage_type_exec') }}
+                      </a-menu-item>
+                      <a-menu-item key="RELEASE" data-testid="pipeline-add-stage-release">
+                        {{ $t('i18n_pipeline_stage_type_release') }}
+                      </a-menu-item>
+                      <a-menu-item key="NOTIFY" data-testid="pipeline-add-stage-notify">
+                        {{ $t('i18n_pipeline_stage_type_notify') }}
+                      </a-menu-item>
                     </a-menu>
                   </template>
                 </a-dropdown>
@@ -231,10 +284,19 @@
                 <a-button :disabled="selectedIndex <= 0" @click="moveStage(-1)">{{ $t('i18n_315eacd193') }}</a-button>
                 <a-button :disabled="selectedIndex >= stages.length - 1" @click="moveStage(1)">{{ $t('i18n_17acd250da') }}</a-button>
                 <a-popconfirm :title="$t('i18n_pipeline_stage_remove_confirm')" @confirm="removeStage(selectedIndex)">
-                  <a-button danger>{{ $t('i18n_2f4aaddde3') }}</a-button>
+                  <a-button danger data-testid="pipeline-stage-remove">{{ $t('i18n_2f4aaddde3') }}</a-button>
                 </a-popconfirm>
               </a-space>
             </template>
+            <a-alert
+              v-if="current && current.id && stageIssues(current.id).length"
+              type="warning"
+              show-icon
+              class="ref-invalid-stage"
+              data-testid="pipeline-stage-ref-invalid"
+              :message="$t('i18n_pipeline_ref_stage_missing')"
+              :description="refIssueText(stageIssues(current.id))"
+            />
             <a-empty v-if="!current || !current.id" :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="$t('i18n_pipeline_stage_select_tip')" />
             <adaptive-form
               v-else
@@ -262,7 +324,7 @@
                 </a-col>
                 <a-col :span="24">
                   <a-form-item :label="$t('i18n_pipeline_stage_enabled')">
-                    <a-switch v-model:checked="current.enabled" />
+                    <a-switch v-model:checked="current.enabled" data-testid="pipeline-stage-enabled" />
                   </a-form-item>
                 </a-col>
                 <a-col :span="24">
@@ -299,9 +361,19 @@
                 </a-space>
               </a-form-item>
 
-              <!-- 构建 / 命令 -->
+              <!-- 执行（构建产物 / 仅命令）:同一个执行器,是否产出产物由开关决定,数据层仍是 BUILD/COMMAND 两个枚举值 -->
               <template v-if="current.type === 'BUILD' || current.type === 'COMMAND'">
                 <a-divider orientation="left">{{ $t('i18n_17a74824de') }}</a-divider>
+                <a-form-item
+                  :label="$t('i18n_pipeline_stage_artifact_toggle')"
+                  :help="$t('i18n_pipeline_stage_artifact_toggle_help')"
+                >
+                  <a-switch
+                    :checked="current.type === 'BUILD'"
+                    data-testid="pipeline-stage-artifact-toggle"
+                    @change="(checked) => setStageArtifact(current, checked)"
+                  />
+                </a-form-item>
                 <a-form-item :label="$t('i18n_pipeline_executor')">
                   <a-radio-group v-model:value="current.executor">
                     <a-radio value="local">{{ $t('i18n_pipeline_executor_local') }}</a-radio>
@@ -325,6 +397,7 @@
                       option-filter-prop="label"
                       :options="nodeOptions"
                       :placeholder="$t('i18n_pipeline_build_node')"
+                      data-testid="pipeline-stage-node"
                     />
                   </a-form-item>
                   <a-form-item :label="$t('i18n_pipeline_build_repo')">
@@ -335,6 +408,7 @@
                       option-filter-prop="label"
                       :options="repoOptions"
                       :placeholder="$t('i18n_pipeline_repo_placeholder')"
+                      data-testid="pipeline-stage-repo"
                       @change="() => onRepoChange(current)"
                     />
                   </a-form-item>
@@ -353,12 +427,13 @@
                           :options="refOptions(current)"
                           :loading="!!branchLoading[current.repoId]"
                           :placeholder="current.repoId ? $t('i18n_pipeline_ref_placeholder') : $t('i18n_pipeline_ref_need_repo')"
+                          data-testid="pipeline-stage-ref"
                         />
                       </a-col>
                     </a-row>
                   </a-form-item>
                   <a-form-item :label="$t('i18n_c972010694')">
-                    <a-input v-model:value="current.resultDirFile" :placeholder="$t('i18n_pipeline_result_dir_placeholder')" />
+                    <a-input v-model:value="current.resultDirFile" :placeholder="$t('i18n_pipeline_result_dir_placeholder')" data-testid="pipeline-stage-result-dir" />
                   </a-form-item>
                 </template>
                 <a-form-item v-else :label="$t('i18n_pipeline_work_dir')">
@@ -396,6 +471,19 @@
                     :auto-size="{ minRows: 3, maxRows: 8 }"
                     :placeholder="$t('i18n_pipeline_env_placeholder')"
                   />
+                </a-form-item>
+                <a-form-item :label="$t('i18n_pipeline_attach_env')" :help="$t('i18n_pipeline_attach_env_help')">
+                  <a-input v-model:value="current.attachEnv" placeholder=".env,conf/build.env" data-testid="pipeline-stage-attach-env" />
+                </a-form-item>
+                <a-form-item
+                  v-if="current.executor !== 'node'"
+                  :label="$t('i18n_pipeline_exec_mode')"
+                  :help="$t('i18n_pipeline_exec_mode_help')"
+                >
+                  <a-select v-model:value="current.commandExecMode" style="width: 100%" data-testid="pipeline-stage-exec-mode">
+                    <a-select-option value="default">{{ $t('i18n_18c63459a2') }}</a-select-option>
+                    <a-select-option value="apache_exec">{{ $t('i18n_c9daf4ad6b') }}</a-select-option>
+                  </a-select>
                 </a-form-item>
               </template>
 
@@ -441,6 +529,26 @@
                         </a-button>
                       </div>
                       <div class="target-form">
+                        <!-- 版本快照：只对「节点分发 / 项目 / SSH 项目」可用（ADR-0027），其余方式置灰并说明原因 -->
+                        <a-form-item
+                          :label="$t('i18n_pipeline_target_version_snapshot')"
+                          :help="[1, 2, 7].includes(target.method) ? $t('i18n_pipeline_target_version_snapshot_help') : $t('i18n_pipeline_target_version_snapshot_unsupported')"
+                        >
+                          <a-space>
+                            <a-switch
+                              v-model:checked="target.versionSnapshot"
+                              :disabled="![1, 2, 7].includes(target.method)"
+                              :data-testid="'pipeline-target-version-snapshot-' + ti"
+                            />
+                            <a-input-number
+                              v-model:value="target.versionKeepCount"
+                              :min="1"
+                              :disabled="![1, 2, 7].includes(target.method) || !target.versionSnapshot"
+                              :placeholder="$t('i18n_pipeline_target_version_keep')"
+                              style="width: 160px"
+                            />
+                          </a-space>
+                        </a-form-item>
                         <!-- 节点分发 -->
                         <template v-if="target.method === 1">
                           <a-form-item :label="$t('i18n_pipeline_target_dispatch')">
@@ -546,6 +654,7 @@
                               :options="{ mode: 'shell' }"
                               height="clamp(120px, 22vh, 260px)"
                               :placeholder="$t('i18n_pipeline_after_command_placeholder')"
+                              :data-testid="'pipeline-target-command-' + ti"
                             />
                           </a-form-item>
                         </template>
@@ -718,8 +827,116 @@
         </a-card>
       </div>
       </div>
-      <!-- 步骤 3：事件通知（Hooks） -->
-      <div v-show="stepsCurrent === 2" data-testid="pipeline-step-hooks">
+      <!-- 步骤 3：运行选项（定时 / 缓存 / 差异构建 / 产物与记录保留；默认全关，与升级前行为一致） -->
+      <div v-show="!yamlMode && stepsCurrent === 2" data-testid="pipeline-step-options">
+        <a-card :title="$t('i18n_pipeline_options_title')" size="small" class="block options-card">
+          <div class="card-hint">{{ $t('i18n_pipeline_options_tip') }}</div>
+          <!-- 标签布局与「阶段配置」同一套：容器可拖拽，标签列按像素走 adaptive-form；
+               分组用分割线，一行一组字段，禁用项在 help 里写清原因与出路。
+               本步骤字段名最长 6 字（产物保留天数），窄档仍给 112px，避免窄容器下标签折成两行 -->
+          <adaptive-form
+            class="options-form"
+            :inline-min-width="420"
+            :label-width="112"
+            :label-width-tight="112"
+          >
+            <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_trigger') }}</a-divider>
+            <a-row :gutter="16">
+              <a-col :xs="24" :md="12">
+                <a-form-item :label="$t('i18n_pipeline_option_cron')" :help="$t('i18n_pipeline_option_cron_help')">
+                  <a-input
+                    v-model:value="options.autoBuildCron"
+                    :placeholder="'0 0 2 * * ?'"
+                    data-testid="pipeline-option-cron"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="12">
+                <a-form-item :label="$t('i18n_pipeline_option_cache')" :help="$t('i18n_pipeline_option_cache_help')">
+                  <a-switch v-model:checked="options.cacheBuild" data-testid="pipeline-option-cache" />
+                </a-form-item>
+              </a-col>
+            </a-row>
+
+            <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_diff') }}</a-divider>
+            <a-form-item :label="$t('i18n_pipeline_option_diff')" :help="$t('i18n_pipeline_option_diff_help')">
+              <a-switch v-model:checked="options.checkRepositoryDiff" data-testid="pipeline-option-diff" />
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :xs="24" :md="12">
+                <a-form-item
+                  :label="$t('i18n_pipeline_option_diff_include')"
+                  :help="
+                    options.checkRepositoryDiff
+                      ? $t('i18n_diff_include_desc')
+                      : $t('i18n_pipeline_option_diff_path_disabled')
+                  "
+                >
+                  <a-input
+                    v-model:value="options.diffIncludePath"
+                    :disabled="!options.checkRepositoryDiff"
+                    placeholder="/modules/**"
+                  />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="12">
+                <a-form-item
+                  :label="$t('i18n_pipeline_option_diff_exclude')"
+                  :help="
+                    options.checkRepositoryDiff
+                      ? $t('i18n_diff_exclude_desc')
+                      : $t('i18n_pipeline_option_diff_path_disabled')
+                  "
+                >
+                  <a-input
+                    v-model:value="options.diffExcludePath"
+                    :disabled="!options.checkRepositoryDiff"
+                    placeholder="/**/*.md"
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+
+            <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_retention') }}</a-divider>
+            <a-form-item
+              :label="$t('i18n_pipeline_option_save_file')"
+              :help="$t('i18n_pipeline_option_save_file_help')"
+            >
+              <a-switch v-model:checked="options.saveBuildFile" data-testid="pipeline-option-save-file" />
+            </a-form-item>
+            <a-row :gutter="16">
+              <a-col :xs="24" :md="8">
+                <a-form-item :label="$t('i18n_pipeline_option_keep_day')">
+                  <a-input-number v-model:value="options.resultKeepDay" :min="0" class="option-number" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="8">
+                <a-form-item :label="$t('i18n_pipeline_option_keep_count')">
+                  <a-input-number v-model:value="options.resultKeepCount" :min="0" class="option-number" />
+                </a-form-item>
+              </a-col>
+              <a-col :xs="24" :md="8">
+                <a-form-item :label="$t('i18n_pipeline_option_max_history')">
+                  <a-input-number v-model:value="options.maxHistoryCount" :min="0" class="option-number" />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <div class="field-tip option-tip">{{ $t('i18n_pipeline_option_retention_zero') }}</div>
+          </adaptive-form>
+        </a-card>
+      </div>
+
+      <!-- 步骤 4：事件通知（Hooks） -->
+      <div v-show="!yamlMode && stepsCurrent === 3" data-testid="pipeline-step-hooks">
+        <a-alert
+          v-if="hookIssues().length"
+          type="warning"
+          show-icon
+          class="ref-invalid-hook"
+          data-testid="pipeline-hook-ref-invalid"
+          :message="$t('i18n_pipeline_ref_hook_missing')"
+          :description="refIssueText(hookIssues())"
+        />
       <a-card :title="$t('i18n_pipeline_hooks_title')" size="small" class="block hooks-card">
         <div class="card-hint">{{ $t('i18n_pipeline_hooks_tip') }}</div>
 
@@ -880,6 +1097,18 @@
 
       </div>
 
+      <!-- YAML 配置：与编排视图同源，改 YAML 等于改画布与表单，保存时由服务端按 YAML 编译定义 -->
+      <div v-if="yamlMode" class="step-pane" data-testid="pipeline-yaml-pane">
+        <PipelineYamlEditor
+          v-model:content="yamlText"
+          :repos="repos"
+          :notice="yamlRegenerated"
+          @parsed="onYamlParsed"
+          @refresh="regenerateYaml(true)"
+          @input="onYamlInput"
+        />
+      </div>
+
     </a-spin>
 
   </div>
@@ -887,7 +1116,16 @@
 
 <script>
 import { message, Empty } from 'ant-design-vue'
-import { getPipelineGet, savePipeline, getPipelineGroupAll, pipelineHookEventCodes } from '@/api/pipeline'
+import {
+  getPipelineGet,
+  savePipeline,
+  getPipelineGroupAll,
+  getPipelineRefIntegrity,
+  pipelineHookEventCodes,
+  pipelineYamlLoad,
+  pipelineYamlParse,
+  pipelineYamlDump
+} from '@/api/pipeline'
 import { getRepositoryList } from '@/api/repository'
 import { getBuildNodeList, getBranchList, releaseMethodMap } from '@/api/build-info'
 import { getSshListAll } from '@/api/ssh'
@@ -898,6 +1136,7 @@ import { dockerAllTag } from '@/api/docker-api'
 import { dockerSwarmListAll } from '@/api/docker-swarm'
 import axios from '@/api/config'
 import PipelineCanvas from './PipelineCanvas.vue'
+import PipelineYamlEditor from './PipelineYamlEditor.vue'
 import AdaptiveForm from '@/components/adaptiveForm/index.vue'
 
 let seed = 0
@@ -961,7 +1200,7 @@ const createHookWebhook = () => ({
 
 export default {
   name: 'PipelineEdit',
-  components: { PipelineCanvas, AdaptiveForm },
+  components: { PipelineCanvas, PipelineYamlEditor, AdaptiveForm },
   props: {
     id: { type: String, default: '' },
     // 当前步骤（与父级抽屉 footer 的「上一步 / 下一步」双向同步）
@@ -973,6 +1212,18 @@ export default {
       Empty,
       loading: false,
       saving: false,
+      // 运行选项（optionsJson）：默认全关，与旧数据行为一致
+      options: {
+        autoBuildCron: '',
+        checkRepositoryDiff: false,
+        diffIncludePath: '',
+        diffExcludePath: '',
+        cacheBuild: false,
+        saveBuildFile: true,
+        resultKeepDay: 0,
+        resultKeepCount: 0,
+        maxHistoryCount: 0
+      },
       configCollapsed: false,
       stepsCurrent: this.editSteps || 0,
       // 右侧「阶段配置」宽度（百分比）：可拖拽分割线调整并记住；窄屏可缩到 26%，双击分割线复位
@@ -981,11 +1232,22 @@ export default {
       canvasCollapsed: false,
       stepsItems: [
         { title: this.$t('i18n_pipeline_source_title') },
-        // 阶段编排放中间、事件通知放最后：事件通知是「配置完流程之后」的收尾动作
         { title: this.$t('i18n_pipeline_stage_title') },
+        // 运行选项是流水线级开关（定时/缓存/差异/保留），与「事件通知」是两件事：
+        // 放在事件通知之前单列一步，避免被当成通知的一部分而漏配
+        { title: this.$t('i18n_pipeline_options_title') },
+        // 事件通知放最后：流程配好后的收尾动作（钩子是「运行结束后做什么」，不是流水线配置）
         { title: this.$t('i18n_pipeline_hooks_title') }
       ],
       form: { id: '', name: '', groupName: '' },
+      // 配置方式：visual＝编排（画布 + 分步表单）| yaml＝以 YAML 原文为准（保存时由服务端编译成定义）
+      viewMode: 'visual',
+      yamlText: '',
+      yamlLoading: false,
+      // yamlText 是按哪一份编排状态生成的：编排侧一改动（指纹变化）就不再复用它，避免"切过去看到旧配置"
+      yamlBaseFingerprint: '',
+      // 刚从编排重新生成过 YAML（覆盖了旧文本/注释）时给一次提示
+      yamlRegenerated: false,
       // 分组候选项（虚拟逻辑分组：后端按当前工作空间去重返回，不是独立管理的分组数据）
       groupList: [],
       sources: [],
@@ -1003,6 +1265,8 @@ export default {
       swarmList: [],
       branchCache: {},
       branchLoading: {},
+      // 失效引用（服务端体检结果）：用来把「点进去才报无效仓库」变成进入即可定位的标红提示
+      refIssues: [],
       projectMap: {},
       // 事件通知（Hooks）：按类型分组维护，序列化时合并为一个数组
       hooks: { scripts: [], webhooks: [] },
@@ -1018,8 +1282,23 @@ export default {
       }
       return { flex: '0 0 auto', width: this.configWidth + '%' }
     },
+    yamlMode() {
+      return this.viewMode === 'yaml'
+    },
+    viewModeOptions() {
+      return [
+        { label: this.$t('i18n_pipeline_view_visual'), value: 'visual' },
+        { label: this.$t('i18n_pipeline_view_yaml'), value: 'yaml' }
+      ]
+    },
+    viewModeTip() {
+      return this.yamlMode ? this.$t('i18n_pipeline_yaml_mode_tip') : this.$t('i18n_pipeline_visual_mode_tip')
+    },
     current() {
       return this.stages[this.selectedIndex] || {}
+    },
+    invalidStageList() {
+      return this.stages.filter((stage) => !this.stageValid(stage))
     },
     repoOptions() {
       return this.repos.map((repo) => ({
@@ -1168,6 +1447,7 @@ export default {
     this.loadGroupList()
     if (this.id) {
       this.loadDetail()
+      this.loadRefIssues()
     }
   },
   watch: {
@@ -1261,6 +1541,11 @@ export default {
             this.sources = this.parseSources(data.sourcesJson)
             this.stages = this.parseStages(data.stagesJson)
             this.hooks = this.parseHooks(data.hooksJson)
+            this.options = this.parseOptions(data.optionsJson)
+            // 存过 YAML 原文说明这条流水线以 YAML 为准：打开即进 YAML 视图
+            this.yamlText = data.yamlText || ''
+            this.viewMode = data.yamlText ? 'yaml' : 'visual'
+            this.yamlBaseFingerprint = this.yamlText ? this.payloadFingerprint(this.currentPayload()) : ''
             this.selectedIndex = this.stages.length ? 0 : -1
             // 节点/项目、分支等联动数据：回显时补齐
             this.sources.forEach((source) => {
@@ -1281,6 +1566,32 @@ export default {
         .finally(() => {
           this.loading = false
         })
+    },
+    // 引用体检：存在性判断统一在服务端（口径与删除端一致），界面只负责把失效位置标出来
+    loadRefIssues() {
+      getPipelineRefIntegrity()
+        .then((res) => {
+          if (res.code === 200) {
+            this.refIssues = (res.data && res.data[this.id]) || []
+          }
+        })
+        .catch(() => {})
+    },
+    refIssuesOf(scope, locator) {
+      return this.refIssues.filter((item) => item.scope === scope && (!locator || item.locator === locator))
+    },
+    sourceIssues(id) {
+      return this.refIssuesOf('source', id)
+    },
+    stageIssues(id) {
+      return this.refIssuesOf('stage', id)
+    },
+    hookIssues() {
+      return this.refIssuesOf('hook')
+    },
+    // 失效提示文案：按「类型 + 位置」拼给用户，告诉他去改哪一处
+    refIssueText(items) {
+      return (items || []).map((item) => item.where + ' → ' + item.id).join('；')
     },
     // 分组候选项：与在线构建编辑页一致，失败不阻断编辑（下拉仍可手工输入新分组）
     loadGroupList() {
@@ -1338,8 +1649,11 @@ export default {
     loadBranches(repoId, force) {
       if (!repoId) return
       const repo = this.repos.find((item) => item.id === repoId)
+      // 仓库已不在列表里：不再请求分支接口（否则只会拿到「无效的仓库信息」这种无解报错），
+      // 失效原因与出路由本页顶部的失效引用提示统一说明
+      if (!repo) return
       // SVN 仓库没有分支/标签接口，按在线构建同口径只对 GIT（repoType=0）拉取
-      if (repo && repo.repoType !== 0) return
+      if (repo.repoType !== 0) return
       if (!force && this.branchCache[repoId]) return
       this.branchLoading = { ...this.branchLoading, [repoId]: true }
       getBranchList({ repositoryId: repoId })
@@ -1432,6 +1746,28 @@ export default {
       })
       return options
     },
+    // 运行选项回显：空/脏 JSON 一律回落默认（与后端 PipelineOptions.parse 同口径）
+    parseOptions(json) {
+      const defaults = {
+        autoBuildCron: '',
+        checkRepositoryDiff: false,
+        diffIncludePath: '',
+        diffExcludePath: '',
+        cacheBuild: false,
+        saveBuildFile: true,
+        resultKeepDay: 0,
+        resultKeepCount: 0,
+        maxHistoryCount: 0
+      }
+      if (!json) return defaults
+      try {
+        const data = typeof json === 'string' ? JSON.parse(json) : json
+        return Object.assign(defaults, data || {})
+      } catch (e) {
+        return defaults
+      }
+    },
+
     parseHooks(json) {
       let list = []
       try {
@@ -1588,6 +1924,11 @@ export default {
             : Number(extra.fileStorageKeepDay)
         target.aliasCode = extra.aliasCode || ''
       }
+      target.versionSnapshot = !!extra.versionSnapshot
+      target.versionKeepCount =
+        extra.versionKeepCount === undefined || extra.versionKeepCount === null || extra.versionKeepCount === ''
+          ? undefined
+          : Number(extra.versionKeepCount)
       target.afterOpt = extra.afterOpt === undefined ? 0 : extra.afterOpt
       target.secondaryDirectory = extra.projectSecondaryDirectory || ''
       target.releasePath = extra.releasePath || ''
@@ -1639,6 +1980,8 @@ export default {
           nodeId: config.nodeId,
           repoId: config.repoId,
           env: config.env || '',
+          attachEnv: config.attachEnv || '',
+          commandExecMode: config.commandExecMode || 'default',
           refType: 'branch',
           refName: undefined,
           from: config.from,
@@ -1655,12 +1998,26 @@ export default {
     },
     typeLabel(type) {
       const map = {
-        BUILD: this.$t('i18n_pipeline_stage_type_build'),
+        // 新增执行节点只有一个入口：默认开「产出构建产物」，落库类型仍写 BUILD
+        BUILD: this.$t('i18n_pipeline_stage_type_exec'),
+        // 旧命令阶段（历史数据）保留原名，不因改名丢掉用户语义
         COMMAND: this.$t('i18n_pipeline_stage_type_command'),
         RELEASE: this.$t('i18n_pipeline_stage_type_release'),
         NOTIFY: this.$t('i18n_pipeline_stage_type_notify')
       }
       return map[type] || type
+    },
+    /** 执行节点的「产出构建产物」开关：开=BUILD（收集 outputs），关=COMMAND（不收集） */
+    setStageArtifact(stage, checked) {
+      if (!stage) return
+      if (checked) {
+        stage.type = 'BUILD'
+        if (!stage.outputs || !stage.outputs.length) stage.outputs = ['**/*']
+        return
+      }
+      stage.type = 'COMMAND'
+      // 关掉产物就清空匹配规则：留着会被服务端按产物语义收集，和开关显示的状态不一致
+      stage.outputs = []
     },
     nextStageId() {
       let index = this.stages.length + 1
@@ -1718,6 +2075,13 @@ export default {
       this.selectedIndex = this.stages.length - 1
       if (this.configCollapsed) this.configCollapsed = false
     },
+    /** 点提示里的标签定位到该阶段（画布选中 + 展开配置） */
+    locateStage(stage) {
+      const index = this.stages.indexOf(stage)
+      if (index < 0) return
+      this.selectedIndex = index
+      this.configCollapsed = false
+    },
     removeStage(index) {
       this.stages.splice(index, 1)
       if (this.selectedIndex >= this.stages.length) this.selectedIndex = this.stages.length - 1
@@ -1752,9 +2116,15 @@ export default {
       // 切换发布方式时清掉文件中心专属配置，避免残留值被带到新方式
       target.fileStorageKeepDay = undefined
       target.aliasCode = ''
+      // 版本快照只对「节点分发 / 项目 / SSH 项目」可用（ADR-0027），切到其它方式必须清掉
+      if (![1, 2, 7].includes(target.method)) {
+        target.versionSnapshot = false
+        target.versionKeepCount = undefined
+      }
     },
     stageValid(stage) {
       if (!stage || !stage.id || !stage.name) return false
+      // 执行节点（构建产物 / 仅命令）共用一份校验：两者配置面相同，不再按类型分叉
       if (stage.type === 'BUILD' || stage.type === 'COMMAND') {
         if (!stage.run) return false
         if (stage.executor === 'node' && (!stage.nodeId || !stage.repoId)) return false
@@ -1779,10 +2149,15 @@ export default {
     stageInvalidReason(stage) {
       if (!stage.id || !stage.name) return this.$t('i18n_pipeline_stage_invalid_basic')
       if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && !stage.run) return this.$t('i18n_pipeline_stage_invalid_command')
-      if (stage.type === 'BUILD' && stage.executor === 'node' && (!stage.nodeId || !stage.repoId)) {
+      // 与服务端 PipelineStageValidator 同规则：两种执行类型都要校验节点/镜像
+      if (
+        (stage.type === 'BUILD' || stage.type === 'COMMAND') &&
+        stage.executor === 'node' &&
+        (!stage.nodeId || !stage.repoId)
+      ) {
         return this.$t('i18n_pipeline_stage_invalid_node')
       }
-      if (stage.type === 'BUILD' && stage.executor === 'container' && !stage.image) {
+      if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && stage.executor === 'container' && !stage.image) {
         return this.$t('i18n_pipeline_stage_invalid_image')
       }
       if (stage.type === 'RELEASE' && (!stage.targets || !stage.targets.length)) return this.$t('i18n_pipeline_stage_invalid_target')
@@ -1840,11 +2215,25 @@ export default {
         }
         extra.aliasCode = target.aliasCode || ''
       }
+      // 版本快照只对「节点分发 / 项目 / SSH 项目」产生版本落点，其余方式不下发（服务端也会再校验）
+      if ([1, 2, 7].includes(target.method) && target.versionSnapshot) {
+        extra.versionSnapshot = true
+        if (target.versionKeepCount !== undefined && target.versionKeepCount !== null && target.versionKeepCount !== '') {
+          extra.versionKeepCount = Math.floor(Number(target.versionKeepCount))
+        }
+      }
       return result
     },
     buildStageConfig(stage) {
       if (stage.type === 'BUILD' || stage.type === 'COMMAND') {
-        const config = { executor: stage.executor, cwd: stage.cwd, run: stage.run, env: stage.env }
+        const config = {
+          executor: stage.executor,
+          cwd: stage.cwd,
+          run: stage.run,
+          env: stage.env,
+          attachEnv: stage.attachEnv,
+          commandExecMode: stage.commandExecMode || 'default'
+        }
         if (stage.executor === 'container') {
           config.image = stage.image
         }
@@ -1854,7 +2243,9 @@ export default {
           config.ref = this.composeRef(stage)
           config.resultDirFile = stage.resultDirFile || '/'
         }
-        if (stage.type === 'BUILD') {
+        // 旧数据里 COMMAND 可能带过 outputs（YAML/接口写入）：保留原值，避免保存时静默丢字段；
+        // 新数据由「产出构建产物」开关控制，关闭时 outputs 会被显式清空
+        if (stage.type === 'BUILD' || (stage.outputs && stage.outputs.length)) {
           config.outputs = stage.outputs || []
         }
         return config
@@ -1874,39 +2265,10 @@ export default {
       }
       return {}
     },
-    handleSave() {
-      if (!this.form.name) {
-        this.setStep(0)
-        message.warning(this.$t('i18n_pipeline_name_required'))
-        return
-      }
-      if (!this.stages.length) {
-        this.setStep(1)
-        message.warning(this.$t('i18n_pipeline_stage_required'))
-        return
-      }
-      const invalid = this.stages.find((stage) => !this.stageValid(stage))
-      if (invalid) {
-        this.setStep(1)
-        message.error(this.$t('i18n_pipeline_stage_invalid') + '：' + (invalid.name || invalid.id) + ' - ' + this.stageInvalidReason(invalid))
-        this.selectedIndex = this.stages.indexOf(invalid)
-        this.configCollapsed = false
-        return
-      }
-      const ids = this.stages.map((stage) => stage.id)
-      const duplicated = ids.filter((id, index) => ids.indexOf(id) !== index)
-      if (duplicated.length) {
-        this.setStep(1)
-        message.error(this.$t('i18n_pipeline_stage_key_duplicate') + '：' + duplicated.join(','))
-        return
-      }
-      // 事件通知与阶段校验分开：行内标红之外，保存前再指明具体第几行
-      const hookError = this.firstHookError()
-      if (hookError) {
-        this.setStep(2)
-        message.error(hookError)
-        return
-      }
+    /**
+     * 当前编辑态 → 四段 JSON（编排视图保存、YAML 视图首次生成、导出共用同一份组装逻辑）
+     */
+    currentPayload() {
       const sourcesJson = JSON.stringify(
         this.sources
           .filter((source) => source.id && source.repoId)
@@ -1930,15 +2292,255 @@ export default {
         }))
       )
       const hooksJson = JSON.stringify(this.serializeHooks())
+      const optionsJson = JSON.stringify(this.options)
+      return { sourcesJson, stagesJson, hooksJson, optionsJson }
+    },
+    onViewModeChange(value) {
+      if (value === 'yaml') {
+        this.enterYamlMode()
+      } else {
+        this.backToVisual()
+      }
+    },
+    /**
+     * 进入 YAML：存过原文用原文（注释与排版不丢），新流水线按当前编辑态生成一份预览
+     */
+    /**
+     * 编排状态的指纹：四段 JSON 拼起来的轻量摘要（只用于判断"编排侧有没有改过"）
+     */
+    payloadFingerprint(payload) {
+      const text = [payload.sourcesJson, payload.stagesJson, payload.hooksJson, payload.optionsJson].join('|')
+      let hash = 0
+      for (let i = 0; i < text.length; i++) {
+        hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0
+      }
+      return hash + ':' + text.length
+    },
+    /**
+     * 进入 YAML 视图（双向同步的"编排 → YAML"方向）
+     * <p>
+     * 编排侧没改过就沿用已有文本（保住注释与排版）；改过就必须重新生成，
+     * 否则用户在编排里改的配置一切到 YAML 就"看不见了"。
+     * </p>
+     */
+    enterYamlMode() {
+      const payload = this.currentPayload()
+      const fingerprint = this.payloadFingerprint(payload)
+      if (this.yamlText && this.yamlBaseFingerprint === fingerprint) {
+        return
+      }
+      // 这一支才可能覆盖旧文本：记下来决定是否提示"已被覆盖"（新建流水线首次进 YAML 没有旧文本）
+      const hadYamlText = !!this.yamlText
+      // 还没拿到过文本、且库里存过原文：优先用库里的（注释与排版是用户写的那份）
+      if (!this.yamlText && this.form.id) {
+        this.yamlLoading = true
+        pipelineYamlLoad({ id: this.form.id })
+          .then((res) => {
+            if (res.code === 200) {
+              this.yamlText = res.data.yaml || ''
+              this.yamlBaseFingerprint = fingerprint
+            } else {
+              message.error(res.msg)
+            }
+          })
+          .finally(() => {
+            this.yamlLoading = false
+          })
+        return
+      }
+      this.regenerateYaml(hadYamlText)
+    },
+    /**
+     * 按当前编排重新生成 YAML（手动点「按当前编排重新生成」也走这里）
+     *
+     * @param {boolean} tip 是否提示"已覆盖刚才的文本"
+     */
+    regenerateYaml(tip) {
+      const payload = this.currentPayload()
+      const fingerprint = this.payloadFingerprint(payload)
+      this.yamlLoading = true
+      pipelineYamlDump({
+        name: this.form.name,
+        sourcesJson: payload.sourcesJson,
+        stagesJson: payload.stagesJson,
+        hooksJson: payload.hooksJson,
+        optionsJson: payload.optionsJson
+      })
+        .then((res) => {
+          if (res.code === 200) {
+            this.yamlText = res.data.yaml || ''
+            this.yamlBaseFingerprint = fingerprint
+            this.yamlRegenerated = !!tip
+          } else {
+            message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          this.yamlLoading = false
+        })
+    },
+    /**
+     * 切回编排：必须先把 YAML 解析成定义，否则画布与表单显示的是旧配置（改完切回来发现改动没了）
+     */
+    backToVisual() {
+      if (!this.yamlText || !this.yamlText.trim()) {
+        this.viewMode = 'visual'
+        return
+      }
+      pipelineYamlParse({ yaml: this.yamlText }).then((res) => {
+        if (res.code === 200) {
+          this.onYamlParsed(res.data)
+          this.viewMode = 'visual'
+        } else {
+          this.viewMode = 'yaml'
+          message.error(this.$t('i18n_pipeline_yaml_switch_blocked'))
+        }
+      })
+    },
+    /**
+     * 把解析结果回填到画布与表单（与打开详情时同一套解析方法）
+     */
+    onYamlParsed(data) {
+      if (!data) return
+      // 文本与编排此刻一致：记下这份指纹，切回 YAML 时沿用用户写的原文（不重新生成格式化）
+      this.yamlRegenerated = false
+      this.sources = this.parseSources(data.sourcesJson)
+      this.stages = this.parseStages(data.stagesJson)
+      this.hooks = this.parseHooks(data.hooksJson)
+      this.options = this.parseOptions(data.optionsJson)
+      if (this.selectedIndex >= this.stages.length) {
+        this.selectedIndex = this.stages.length ? 0 : -1
+      }
+      this.sources.forEach((source) => {
+        if (source.repoId) this.loadBranches(source.repoId)
+      })
+      this.stages.forEach((stage) => {
+        if (stage.repoId) this.loadBranches(stage.repoId)
+        if (stage.type === 'RELEASE') {
+          ;(stage.targets || []).forEach((target) => {
+            if (target.method === 2 && target.nodeId) this.loadProjects(target)
+          })
+        }
+      })
+      this.yamlBaseFingerprint = this.payloadFingerprint(this.currentPayload())
+    },
+    /**
+     * YAML 内容被编辑：旧文本已被改动，"刚重新生成"的提示失效
+     */
+    onYamlInput() {
+      this.yamlRegenerated = false
+    },
+    /**
+     * 以 YAML 为准保存：解析 → 校验 → 同一个保存接口（服务端也会按 YAML 再编译一次）
+     */
+    saveYaml() {
+      if (!this.yamlText || !this.yamlText.trim()) {
+        message.warning(this.$t('i18n_pipeline_yaml_empty_tip'))
+        return
+      }
+      this.saving = true
+      this.$emit('saving-change', true)
+      pipelineYamlParse({ yaml: this.yamlText })
+        .then((res) => {
+          if (res.code !== 200) {
+            message.error(res.msg)
+            return null
+          }
+          this.onYamlParsed(res.data)
+          return savePipeline({
+            id: this.form.id,
+            name: this.form.name,
+            group: this.form.groupName,
+            sourcesJson: res.data.sourcesJson,
+            stagesJson: res.data.stagesJson,
+            hooksJson: res.data.hooksJson,
+            optionsJson: res.data.optionsJson,
+            yamlText: this.yamlText
+          })
+        })
+        .then((res) => {
+          if (!res) return
+          if (res.code === 200) {
+            message.success(this.$t('i18n_pipeline_save_success'))
+            this.$emit('saved')
+            this.$emit('close')
+          } else {
+            message.error(res.msg)
+          }
+        })
+        .finally(() => {
+          this.saving = false
+          this.$emit('saving-change', false)
+        })
+    },
+    handleSave() {
+      if (!this.form.name) {
+        this.setStep(0)
+        message.warning(this.$t('i18n_pipeline_name_required'))
+        return
+      }
+      // YAML 模式：以文本为准，先让服务端解析校验（与运行期同一份实现），再走同一个保存接口
+      if (this.yamlMode) {
+        this.saveYaml()
+        return
+      }
+      // 仓库源不完整时直接指出第几行：以前是把没有仓库的源静默过滤掉再保存，
+      // 用户保存成功后才发现「源没了」——静默丢配置比报错更难排查
+      const incompleteSourceIndex = this.sources.findIndex((source) => !source.repoId)
+      if (incompleteSourceIndex > -1) {
+        this.setStep(0)
+        message.error(this.$t('i18n_pipeline_source_incomplete', { index: incompleteSourceIndex + 1 }))
+        return
+      }
+      if (!this.stages.length) {
+        this.setStep(1)
+        message.warning(this.$t('i18n_pipeline_stage_required'))
+        return
+      }
+      const invalid = this.stages.find((stage) => !this.stageValid(stage))
+      if (invalid) {
+        this.setStep(1)
+        message.error(this.$t('i18n_pipeline_stage_invalid') + '：' + (invalid.name || invalid.id) + ' - ' + this.stageInvalidReason(invalid))
+        this.selectedIndex = this.stages.indexOf(invalid)
+        this.configCollapsed = false
+        return
+      }
+      const ids = this.stages.map((stage) => stage.id)
+      const duplicated = ids.filter((id, index) => ids.indexOf(id) !== index)
+      if (duplicated.length) {
+        this.setStep(1)
+        message.error(this.$t('i18n_pipeline_stage_key_duplicate') + '：' + duplicated.join(','))
+        return
+      }
+      // 与服务端同一条规则（i18n.pipeline_exec_stage_required）：至少一个启用的执行阶段（构建产物或仅命令）
+      const hasExecStage = this.stages.some(
+        (stage) => stage.enabled && (stage.type === 'BUILD' || stage.type === 'COMMAND')
+      )
+      if (!hasExecStage) {
+        this.setStep(1)
+        message.error(this.$t('i18n_pipeline_build_stage_required'))
+        return
+      }
+      // 事件通知与阶段校验分开：行内标红之外，保存前再指明具体第几行
+      const hookError = this.firstHookError()
+      if (hookError) {
+        this.setStep(3)
+        message.error(hookError)
+        return
+      }
+      const payload = this.currentPayload()
       this.saving = true
       this.$emit('saving-change', true)
       savePipeline({
         id: this.form.id,
         name: this.form.name,
         group: this.form.groupName,
-        sourcesJson,
-        stagesJson,
-        hooksJson
+        sourcesJson: payload.sourcesJson,
+        stagesJson: payload.stagesJson,
+        hooksJson: payload.hooksJson,
+        optionsJson: payload.optionsJson,
+        // 编排视图保存即「以编排为准」：显式传空，让服务端清掉旧的 YAML 原文
+        yamlText: ''
       })
         .then((res) => {
           if (res.code === 200) {
@@ -1965,6 +2567,23 @@ export default {
 .block {
   margin-top: 8px;
 }
+/* 失效引用：红色系取自主题 token，避免暗色主题下写死浅色底 */
+.ref-invalid-alert {
+  margin: 8px 0;
+}
+.ref-invalid-stage {
+  margin-bottom: 8px;
+}
+.ref-invalid-tip {
+  margin: 4px 0 8px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--jp-color-error-text);
+  background: var(--jp-color-error-bg);
+  border: 1px solid var(--jp-color-error-border);
+}
 .block-tip {
   margin-bottom: 8px;
 }
@@ -1986,6 +2605,21 @@ export default {
   color: var(--jp-color-text-tertiary);
   font-size: 12px;
   margin: -4px 0 8px;
+}
+/* 运行选项：分组分割线收紧（卡片内一行一组字段），数值框不跟着列宽拉长 */
+.options-card :deep(.ant-divider) {
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+.options-form :deep(.ant-form-item) {
+  margin-bottom: 14px;
+}
+.option-number {
+  width: 100%;
+  max-width: 200px;
+}
+.option-tip {
+  margin-top: -6px;
 }
 .source-card {
   border: 1px solid var(--jp-color-border-secondary);
@@ -2084,6 +2718,11 @@ export default {
 .stage-warning {
   margin-top: 8px;
 }
+/* 阶段不完整提示里的标签：点击定位到具体阶段 */
+.invalid-stage-tag {
+  cursor: pointer;
+  margin-bottom: 4px;
+}
 .pipeline-editor {
   /* 高度交给抽屉：editor 占满 body，各步骤内用 flex 分配，不再用 100vh-420px 这类魔法数字 */
   display: flex;
@@ -2169,6 +2808,18 @@ export default {
 }
 .stage-splitter:hover .stage-splitter-bar {
   background: var(--jp-color-primary);
+}
+.config-view-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  flex-wrap: wrap;
+}
+.view-tip {
+  color: var(--jp-color-text-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 .editor-steps {
   /* 步骤条与下方区块留出呼吸感，并随主题色 */

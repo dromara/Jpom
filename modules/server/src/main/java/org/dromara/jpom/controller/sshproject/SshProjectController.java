@@ -28,6 +28,8 @@ import org.dromara.jpom.common.validator.ValidatorRule;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.DslYmlDto;
 import org.dromara.jpom.model.data.SshProjectModel;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.model.sshproject.SshProjectExecuteResult;
 import org.dromara.jpom.model.sshproject.SshProjectStatus;
 import org.dromara.jpom.model.sshproject.SshProjectTemplate;
@@ -72,17 +74,20 @@ public class SshProjectController extends BaseServerController {
     private final SshProjectLogService sshProjectLogService;
     private final SshProjectVersionService sshProjectVersionService;
     private final TriggerUrlAssembler triggerUrlAssembler;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public SshProjectController(SshProjectService sshProjectService,
                                 SshProjectTemplateService sshProjectTemplateService,
                                 SshProjectLogService sshProjectLogService,
                                 SshProjectVersionService sshProjectVersionService,
-                                TriggerUrlAssembler triggerUrlAssembler) {
+                                TriggerUrlAssembler triggerUrlAssembler,
+                                PipelineReferenceFinder pipelineReferenceFinder) {
         this.sshProjectService = sshProjectService;
         this.sshProjectTemplateService = sshProjectTemplateService;
         this.sshProjectLogService = sshProjectLogService;
         this.sshProjectVersionService = sshProjectVersionService;
         this.triggerUrlAssembler = triggerUrlAssembler;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
     /**
@@ -150,6 +155,8 @@ public class SshProjectController extends BaseServerController {
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<String> delete(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.ssh_project_not_exist.5d18") String id,
                                        HttpServletRequest request) {
+        // 流水线发布目标（method=SSH 项目）
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.SSH_PROJECT, id, request);
         sshProjectService.deleteItem(id, request);
         return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
     }

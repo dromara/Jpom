@@ -25,13 +25,18 @@ import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.pipeline.PipelineRunner;
 import org.dromara.jpom.pipeline.model.PipelineDefinition;
+import org.dromara.jpom.pipeline.model.PipelineOptions;
+import org.dromara.jpom.util.StringUtil;
+import cn.hutool.cron.pattern.CronPattern;
 import org.dromara.jpom.pipeline.model.PipelineInfoModel;
-import org.dromara.jpom.pipeline.model.PipelineValidateException;
 import org.dromara.jpom.pipeline.hook.PipelineEvent;
-import org.dromara.jpom.pipeline.hook.PipelineHookDef;
+import org.dromara.jpom.pipeline.ref.PipelineReference;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.service.PipelineDefinitionGuard;
 import org.dromara.jpom.pipeline.service.PipelineInfoService;
-import org.dromara.jpom.model.script.ScriptModel;
-import org.dromara.jpom.service.script.ScriptServer;
+import org.dromara.jpom.pipeline.yaml.PipelineYamlDocument;
+import org.dromara.jpom.pipeline.yaml.PipelineYamlException;
+import org.dromara.jpom.pipeline.yaml.PipelineYamlService;
 import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import org.dromara.jpom.service.user.TriggerUrls;
 import org.springframework.http.MediaType;
@@ -64,16 +69,22 @@ public class PipelineController extends BaseServerController {
     private final PipelineInfoService pipelineInfoService;
     private final PipelineRunner pipelineRunner;
     private final TriggerUrlAssembler triggerUrlAssembler;
-    private final ScriptServer scriptServer;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
+    private final PipelineDefinitionGuard definitionGuard;
+    private final PipelineYamlService yamlService;
 
     public PipelineController(PipelineInfoService pipelineInfoService,
                               PipelineRunner pipelineRunner,
                               TriggerUrlAssembler triggerUrlAssembler,
-                              ScriptServer scriptServer) {
+                              PipelineReferenceFinder pipelineReferenceFinder,
+                              PipelineDefinitionGuard definitionGuard,
+                              PipelineYamlService yamlService) {
         this.pipelineInfoService = pipelineInfoService;
         this.pipelineRunner = pipelineRunner;
         this.triggerUrlAssembler = triggerUrlAssembler;
-        this.scriptServer = scriptServer;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
+        this.definitionGuard = definitionGuard;
+        this.yamlService = yamlService;
     }
 
     /**
@@ -142,6 +153,22 @@ public class PipelineController extends BaseServerController {
     }
 
     /**
+     * 引用体检（列表页标记失效引用）
+     * <p>
+     * 单独一个只读接口而不是给列表响应加字段：列表是分页的，本接口一次返回整个工作空间的失效项，
+     * 前端打开列表时调用一次即可把「点进去才报错」变成列表上可见。
+     * </p>
+     *
+     * @param request 请求（工作空间由服务层强制）
+     * @return key=流水线 id，value=失效引用（没有失效的流水线不出现）
+     */
+    @RequestMapping(value = "/ref_integrity", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST)
+    public IJsonMessage<Map<String, List<PipelineReference>>> refIntegrity(HttpServletRequest request) {
+        return JsonMessage.success("", pipelineReferenceFinder.issuesAll(request));
+    }
+
+    /**
      * 分组列表（虚拟逻辑分组）
      * <p>
      * 与在线构建 {@code /build/list_group_all}、SSH、FTP、仓库、项目同一套语义：返回当前工作空间已存在的分组名，
@@ -190,31 +217,49 @@ public class PipelineController extends BaseServerController {
                                   @ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.pipeline_name_required.5b7c") String name,
                                   String group,
                                   String sourcesJson,
-                                  @ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.pipeline_stage_required.4c18") String stagesJson,
+                                  String stagesJson,
                                   String hooksJson,
+                                  String optionsJson,
+                                  String yamlText,
                                   HttpServletRequest request) {
-        // 服务端必须完整校验：前端禁用/隐藏只是交互提示，直接调接口仍可绕过；校验异常带 i18n key，这里翻译成用户可读文案
-        PipelineDefinition definition = PipelineDefinition.of(sourcesJson, stagesJson, hooksJson);
-        try {
-            definition.check();
-        } catch (PipelineValidateException e) {
-            throw new IllegalArgumentException(I18nMessageUtil.get(e.getKey()) + StrUtil.nullToEmpty(e.getDetail()), e);
-        }
-        // 事件脚本存在性：保存时拦住，避免运行到 notify 事件才发现脚本已被删除
-        for (PipelineHookDef hook : definition.getHooks()) {
-            if (hook == null || !"script".equals(hook.getType())) {
-                continue;
+        // 两种配置方式共用一次保存：传了 YAML 就以 YAML 为准，服务端重新编译成定义；
+        // 客户端同时提交的 JSON 只当界面回显用，不让「文本与 JSON 两份内容」有机会不一致
+        PipelineDefinition definition;
+        PipelineOptions options;
+        if (StrUtil.isNotBlank(yamlText)) {
+            PipelineYamlDocument document;
+            try {
+                document = yamlService.parse(yamlText);
+            } catch (PipelineYamlException e) {
+                throw new IllegalArgumentException(yamlService.messageOf(e), e);
             }
-            ScriptModel scriptModel = scriptServer.getByKey(hook.getScriptId(), request);
-            Assert.notNull(scriptModel, StrUtil.format(I18nMessageUtil.get("i18n.pipeline_hook_script_not_exists.8c02"),
-                hook.getScriptId()));
+            definition = document.definition();
+            options = document.getOptions() == null ? new PipelineOptions() : document.getOptions();
+        } else {
+            definition = PipelineDefinition.of(sourcesJson, stagesJson, hooksJson);
+            // 运行选项：整段 JSON 由前端提交，服务端只做合法化与定时表达式校验（脏数据按默认全关处理）
+            options = PipelineOptions.parse(optionsJson);
         }
+        // 结构必填、事件脚本存在性、引用存在性：与 YAML 预览走同一个入口，规则不复制
+        definitionGuard.check(definition, request);
         PipelineInfoModel model = new PipelineInfoModel();
         model.setName(name);
         model.setGroupName(group);
         model.setSourcesJson(JSON.toJSONString(definition.getSources()));
         model.setStagesJson(JSON.toJSONString(definition.getStages()));
         model.setHooksJson(JSON.toJSONString(definition.getHooks()));
+        // 以 YAML 为准时保留原文（注释与排版不丢）；传空表示回到编排/表单为准，下次按定义重新生成
+        model.setYamlText(StrUtil.isBlank(yamlText) ? StrUtil.EMPTY : yamlText);
+        String cron = StringUtil.parseCron(options.cron());
+        if (StrUtil.isNotEmpty(cron)) {
+            try {
+                new CronPattern(cron);
+            } catch (Exception e) {
+                throw new IllegalArgumentException(I18nMessageUtil.get("i18n.pipeline_cron_invalid.7c01"), e);
+            }
+        }
+        options.setAutoBuildCron(cron);
+        model.setOptionsJson(JSON.toJSONString(options));
         model.setSchemaVersion(PipelineDefinition.CURRENT_SCHEMA_VERSION);
         if (StrUtil.isEmpty(id)) {
             model.setWorkspaceId(getWorkspaceId());
@@ -294,6 +339,6 @@ public class PipelineController extends BaseServerController {
         PipelineInfoModel item = pipelineInfoService.getByKey(id, request);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         pipelineInfoService.delByKey(id, request);
-        return JsonMessage.success("删除成功");
+        return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
     }
 }

@@ -39,6 +39,8 @@ import org.dromara.jpom.common.validator.ValidatorItem;
 import org.dromara.jpom.controller.build.repository.ImportRepoUtil;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.RepositoryModel;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.model.enums.GitProtocolEnum;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
@@ -77,11 +79,14 @@ public class RepositoryController extends BaseServerController {
 
     private final RepositoryService repositoryService;
     private final BuildInfoService buildInfoService;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public RepositoryController(RepositoryService repositoryService,
-                                BuildInfoService buildInfoService) {
+                                BuildInfoService buildInfoService,
+                                PipelineReferenceFinder pipelineReferenceFinder) {
         this.repositoryService = repositoryService;
         this.buildInfoService = buildInfoService;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
     /**
@@ -544,6 +549,8 @@ public class RepositoryController extends BaseServerController {
         entity.set("repositoryId", id);
         boolean exists = buildInfoService.exists(entity);
         Assert.state(!exists, I18nMessageUtil.get("i18n.current_repository_associated_with_build.4b6e"));
+        // 流水线同样引用仓库（仓库源、节点构建阶段），删掉会留下无法在界面上修正的悬空 id
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.REPOSITORY, id, request);
         RepositoryModel keyAndGlobal = repositoryService.getByKeyAndGlobal(id, request);
         repositoryService.delByKey(keyAndGlobal.getId());
         File rsaFile = BuildUtil.getRepositoryRsaFile(id + ServerConst.ID_RSA);

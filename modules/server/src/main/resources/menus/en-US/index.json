@@ -73,6 +73,10 @@
         "id": "sshList"
       },
       {
+        "title": "SSH Tunnel",
+        "id": "sshTunnelList"
+      },
+      {
         "title": "Command Management",
         "id": "commandList"
       },

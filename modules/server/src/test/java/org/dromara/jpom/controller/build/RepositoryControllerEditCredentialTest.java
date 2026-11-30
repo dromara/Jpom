@@ -13,6 +13,7 @@ import org.dromara.jpom.TestI18nSupport;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.service.dblog.BuildInfoService;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
 import org.dromara.jpom.service.dblog.RepositoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,8 @@ public class RepositoryControllerEditCredentialTest {
     public void setUp() {
         TestI18nSupport.init();
         repositoryService = mock(RepositoryService.class);
-        controller = new RepositoryController(repositoryService, mock(BuildInfoService.class));
+        controller = new RepositoryController(repositoryService, mock(BuildInfoService.class),
+            mock(PipelineReferenceFinder.class));
         request = new MockHttpServletRequest();
     }
 

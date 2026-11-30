@@ -91,3 +91,68 @@ func TestJobLogTruncateAndDecode(t *testing.T) {
 		t.Errorf("GBK 解码异常: %q", events[1].Line)
 	}
 }
+
+// TestJobLogBurstKeepsSubscriber 覆盖构建日志瞬时洪峰：突发 2000 行不应把正常订阅者
+// 判成慢消费者（2026-11-28 群反馈的真实场景：Xcode 构建输出把 256 帧缓冲打满）。
+func TestJobLogBurstKeepsSubscriber(t *testing.T) {
+	jobLog, err := NewJobLog(filepath.Join(t.TempDir(), "#burst.log"), "UTF-8")
+	if err != nil {
+		t.Fatalf("NewJobLog: %v", err)
+	}
+	defer func() { _ = jobLog.Close() }()
+
+	_, live, cancel := jobLog.Subscribe(0)
+	defer cancel()
+	for i := 0; i < 2000; i++ {
+		jobLog.Log(StageExecuteCommand, "write-file /tmp/build/obj")
+	}
+	if buffered := len(live); buffered != 2000 {
+		t.Fatalf("洪峰后订阅缓冲只剩 %d 帧（期望 2000），订阅者被误摘除", buffered)
+	}
+	select {
+	case _, ok := <-live:
+		if !ok {
+			t.Fatal("洪峰后订阅者被摘除（channel 已关闭）")
+		}
+	default:
+		t.Fatal("订阅通道为空")
+	}
+}
+
+// TestJobLogSlowConsumerDropped 覆盖真正的慢消费者：超过发送缓冲后仍被摘除（防止构建进程
+// 被不读的订阅者拖死），订阅方按已收 seq 续订即可补到 exit 终态。
+func TestJobLogSlowConsumerDropped(t *testing.T) {
+	jobLog, err := NewJobLog(filepath.Join(t.TempDir(), "#slow.log"), "UTF-8")
+	if err != nil {
+		t.Fatalf("NewJobLog: %v", err)
+	}
+	defer func() { _ = jobLog.Close() }()
+
+	_, live, cancel := jobLog.Subscribe(0)
+	defer cancel()
+	for i := 0; i < subscriberBuffer+8; i++ {
+		jobLog.Log(StageExecuteCommand, "chunk")
+	}
+	drained := 0
+	for range live {
+		drained++
+	}
+	if drained != subscriberBuffer {
+		t.Fatalf("摘除位置异常：%d（期望 %d）", drained, subscriberBuffer)
+	}
+
+	jobLog.Exit(0, StateSuccess, "")
+	backlog, _, cancelReplay := jobLog.Subscribe(drained)
+	defer cancelReplay()
+	// 摘除后继续产生的事件都还在环形缓冲里：续订从已收 seq 之后补发，末帧必须是 exit。
+	if len(backlog) == 0 {
+		t.Fatal("续订没有补到任何事件")
+	}
+	last := backlog[len(backlog)-1]
+	if last.Type != TypeExit || last.State != StateSuccess {
+		t.Fatalf("续订末帧应为 exit 终态: %+v", last)
+	}
+	if backlog[0].Seq != drained+1 {
+		t.Fatalf("补发起点异常: %d（期望 %d）", backlog[0].Seq, drained+1)
+	}
+}

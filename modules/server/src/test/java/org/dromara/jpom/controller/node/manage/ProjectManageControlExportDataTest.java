@@ -18,6 +18,7 @@ import org.dromara.jpom.service.monitor.MonitorService;
 import org.dromara.jpom.service.node.ProjectInfoCacheService;
 import org.dromara.jpom.service.outgiving.LogReadServer;
 import org.dromara.jpom.service.outgiving.OutGivingServer;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
 import org.dromara.jpom.service.system.WhitelistDirectoryService;
 import org.dromara.jpom.system.ServerConfig;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,7 +64,8 @@ public class ProjectManageControlExportDataTest {
             projectInfoCacheService,
             mock(DbBuildHistoryLogService.class),
             mock(ServerConfig.class),
-            mock(WhitelistDirectoryService.class));
+            mock(WhitelistDirectoryService.class),
+            mock(PipelineReferenceFinder.class));
     }
 
     private long countWorkspaceKeys(Map<String, String> paramMap) {

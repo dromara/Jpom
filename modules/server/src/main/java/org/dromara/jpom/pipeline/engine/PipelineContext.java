@@ -14,6 +14,8 @@ import lombok.Getter;
 import lombok.Setter;
 import org.dromara.jpom.pipeline.model.PipelineSource;
 
+import org.dromara.jpom.util.LogRecorder;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -74,6 +76,10 @@ public class PipelineContext {
      * 日志出口
      */
     private PipelineLog log = PipelineLog.NOOP;
+    /**
+     * 运行日志写入器（发布 / 节点构建等既有组件直接复用同一文件；不参与序列化）
+     */
+    private transient LogRecorder logRecorder;
     /**
      * 操作人（审计/通知用）
      */

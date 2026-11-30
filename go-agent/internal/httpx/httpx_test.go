@@ -68,14 +68,17 @@ func TestAuthorizationAndEnvelope(t *testing.T) {
 		t.Fatalf("success envelope = %+v", msg)
 	}
 
-	// unknown route -> JSON 500 body with the request path in data (Java fallback page)
+	// unknown route -> HTTP 404 + JSON body code=404 with the request path in data
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/nope", nil))
 	if err := json.Unmarshal(rec.Body.Bytes(), &msg); err != nil {
 		t.Fatalf("unknown route must still be JSON: %v", err)
 	}
-	if msg.Code != 500 {
+	if msg.Code != http.StatusNotFound {
 		t.Fatalf("unknown route code = %d", msg.Code)
+	}
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown route HTTP status = %d", rec.Code)
 	}
 	if msg.Data != "/nope" {
 		t.Fatalf("unknown route data = %v", msg.Data)
@@ -172,14 +175,20 @@ func TestRouterMethodNotSupported(t *testing.T) {
 		t.Errorf("unauthorized detail = %v", msg.Data)
 	}
 
-	// 未知路径仍是 500 no_resource_found（Java 404 error controller 语义）。
+	// 未知路径：HTTP 404 + code=404 no_resource_found（与 Java 错误响应同一口径）。
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
 	if err := json.Unmarshal(rec.Body.Bytes(), &msg); err != nil {
 		t.Fatal(err)
 	}
-	if msg.Code != 500 {
+	if msg.Code != http.StatusNotFound {
 		t.Fatalf("unknown path = %+v", msg)
+	}
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown path HTTP status = %d, want 404", rec.Code)
+	}
+	if detail, _ := msg.Data.(string); detail != "/nope" {
+		t.Errorf("unknown path data = %v", msg.Data)
 	}
 }
 

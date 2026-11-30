@@ -51,7 +51,7 @@ public class PipelineRunnerTriggerUserContextTest {
      * 依赖故意为 null：只借 start() 的前半段验证上下文绑定顺序，异常在本用例中被忽略。
      */
     private PipelineRunner runnerWithoutDependencies() {
-        return new PipelineRunner(null, null, null, null, null, null, null, null, null);
+        return new PipelineRunner(null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private void tryStart(PipelineRunner runner, UserModel user) {

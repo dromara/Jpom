@@ -78,6 +78,29 @@ public class BuildStageExecutorTest {
     }
 
     @Test
+    public void emptyOutputsCollectsNoArtifact() throws Exception {
+        File dataDir = FileUtil.mkdir(FileUtil.getTmpDirPath() + "/jpom-pipeline-test-" + System.nanoTime());
+        PipelineWorkspace workspace = new PipelineWorkspace(dataDir);
+        File runDir = workspace.workspace("p1", 1);
+        FileUtil.writeUtf8String("txt", new File(runDir, "target/readme.txt"));
+        BuildStageExecutor executor = new BuildStageExecutor((workDir, env, script, sink, processSink) -> 0, workspace);
+
+        // 命令阶段（无 outputs）：不建产物目录、不登记产物、不写 PIPELINE_STAGE_*_ARTIFACT
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("run", "mvn test");
+        PipelineStageDef stage = stage(config);
+        stage.setType(PipelineStageType.COMMAND);
+        PipelineContext context = context(runDir);
+        StageResult result = executor.execute(stage, context);
+
+        Assertions.assertEquals(StageResult.Status.SUCCESS, result.getStatus(), result.getMessage());
+        Assertions.assertTrue(context.getStageArtifacts().isEmpty(), "空 outputs 不应登记产物：" + context.getStageArtifacts());
+        Assertions.assertFalse(context.getVariables().containsKey("PIPELINE_STAGE_B1_ARTIFACT"));
+        Assertions.assertFalse(FileUtil.file(dataDir, "pipeline", "artifacts", "p1", "1", "b1").exists(),
+            "空 outputs 不应创建产物目录");
+    }
+
+    @Test
     public void nonZeroExitFailsByDefaultButCanBeTolerated() throws Exception {
         File dataDir = FileUtil.mkdir(FileUtil.getTmpDirPath() + "/jpom-pipeline-test-" + System.nanoTime());
         PipelineWorkspace workspace = new PipelineWorkspace(dataDir);

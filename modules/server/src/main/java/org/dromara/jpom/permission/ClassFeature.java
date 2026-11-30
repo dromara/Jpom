@@ -45,6 +45,7 @@ import org.dromara.jpom.service.node.script.NodeScriptServer;
 import org.dromara.jpom.service.node.ssh.CommandExecLogService;
 import org.dromara.jpom.service.node.ssh.SshCommandService;
 import org.dromara.jpom.service.node.ssh.SshService;
+import org.dromara.jpom.service.sshtunnel.SshTunnelService;
 import org.dromara.jpom.service.outgiving.DbOutGivingLogService;
 import org.dromara.jpom.service.outgiving.LogReadServer;
 import org.dromara.jpom.service.outgiving.OutGivingServer;
@@ -78,6 +79,10 @@ public enum ClassFeature {
     SSH_TERMINAL_SESSION(() -> I18nMessageUtil.get("i18n.ssh_terminal_session.1864"), SshTerminalSessionService.class),
     SSH_COMMAND(() -> I18nMessageUtil.get("i18n.ssh_command_management.c40a"), SshCommandService.class),
     SSH_COMMAND_LOG(() -> I18nMessageUtil.get("i18n.ssh_command_log.7fd1"), CommandExecLogService.class),
+    /**
+     * SSH 隧道（端口转发）：与 SSH 资产分开授权——可以只给某人隧道权限而不给资产编辑权限
+     */
+    SSH_TUNNEL(() -> I18nMessageUtil.get("i18n.ssh_tunnel_management.edb6"), SshTunnelService.class),
     FTP(() -> I18nMessageUtil.get("i18n.ftp_management.cb91"), FtpService.class),
     FTP_FILE(() -> I18nMessageUtil.get("i18n.ftp_file_manager.c52e"), FtpService.class),
     OUTGIVING(() -> I18nMessageUtil.get("i18n.distribute_management.3a2d"), OutGivingServer.class),

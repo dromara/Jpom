@@ -55,6 +55,12 @@ DEFAULT_TESTS=(
 	BaseDbServiceForcedFilterTest
 	ProjectManageControlExportDataTest
 	RepositoryControllerWorkspaceTest
+	# 流水线引用完整性：删除被引用实体前拦截 + 保存时校验引用存在（2026-11-27 悬空仓库导致编辑页报「无效的仓库信息」）
+	PipelineReferenceFinderTest
+	# 流水线 YAML 配置读写：键表/别名/行列定位/导出导入自洽（2026-11-27 流水线 YAML 配置面）
+	PipelineYamlCodecTest
+	# 节点构建日志流：断流续传 + 终态对账 + 看门狗退出（2026-11-28 群反馈「节点构建一直停在构建中」）
+	RemoteBuildSessionTest
 	# 构建「获取分支」必须用 fill=false 取仓库凭证（2.11.13 起仓库密码/私钥被脱敏导致 git 认证失败的守卫）
 	BuildInfoControllerBranchListTest
 	# 构建扩展数据解析：空/非法 extraData 不得变成 500 空指针（#126 复测发现）
@@ -93,6 +99,10 @@ DEFAULT_TESTS=(
 	TunnelRequestBodyTest
 	# 严格构建：中间命令失败立即中断（仅严格 + sh 注入 set -e/pipefail，Gitee ICW9KZ）
 	BuildExecuteManageScriptTest
+	# 构建节点派发配额：机器资产「构建并发上限」真正生效（2026-11-27 群反馈「两处都配、只有一处生效」）
+	BuildNodeDispatchQueueTest
+	# 版本快照支持矩阵：SSH/FTP/Docker/本地命令/文件中心 不产生版本（2026-11-27 群反馈「SSH 发布看不到版本」）
+	BuildVersionServiceReleaseScopeTest
 	# 节点在线升级：引擎判定（engine/旧 Go 端 jarFile 兜底）、Go 升级容器解析、下载地址推导、版本/降级/最低兼容
 	AgentPackageResolverTest
 	# 在线升级发布包解析：tar.gz/.tgz 提取 lib jar（tar.gz 优先、回退 zip 的下载地址推导），zip/jar 历史行为不回退
@@ -170,6 +180,31 @@ DEFAULT_TESTS=(
 	# 文件中心发布方式注册（码值 8 只追加）与事件钩子配置校验（未知事件/非法地址必须在保存时拦下）
 	FileStorageReleaseTargetTest
 	PipelineDefinitionHooksTest
+	# 流水线补齐在线构建等价能力（2026-11）：变量/选项/差异构建/产物收口/保留策略
+	PipelineVariableResolverTest
+	PipelineOptionsTest
+	PipelineDiffGuardTest
+	PipelineArtifactStoreTest
+	PipelineRunRetentionTest
+	PipelineRunModeTest
+	PipelineArtifactResolverTest
+	PipelineVersionFacadeTest
+	PipelineWorkspaceReuseTest
+	# 流水线分阶段日志：区间索引与字节游标读取、运行日志记录器、阶段索引边界（2026-11-28 阶段日志与执行节点合并）
+	PipelineRunLogTest
+	PipelineStageLogIndexTest
+	PipelineLogReaderRangeTest
+	# SSH 隧道（端口转发）：参数校验/端口探测、SOCKS5 报文、保存时的资产归属覆盖与端口冲突（2026-11-30）
+	SshTunnelChecksTest
+	Socks5ProtocolTest
+	SshTunnelModelTest
+	SshTunnelServiceSaveTest
+	# 错误响应使用真实 HTTP 状态码：未匹配路径 404、响应体 code 与状态码同口径（2026-11-30）
+	MyErrorControllerTest
+	# 节点构建生命周期：阶段失败/抛异常也必须归还派发配额与事件流连接（2026-11-30 复核修复）
+	PipelineNodeBuildRunnerLifecycleTest
+	# 国际化取文降级：MessageSource 解析失败不得把进程毒成 NoClassDefFoundError（2026-11-30 复核修复）
+	I18nMessageUtilFallbackTest
 )
 
 MVN_BIN=${MVN:-mvn}

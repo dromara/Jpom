@@ -137,6 +137,8 @@ jpom:
     pool-wait-queue: 10
     # 日志显示 压缩折叠显示进度比例 范围 1-100
     log-reduce-progress-ratio: 5
+    # 构建节点派发配额的排队上限（分钟）：机器资产「构建并发上限」占满后等待多久再判失败，0 表示不排队
+    node-wait-minutes: 30
   fileStorage:
     # 文件中心存储路径
     save-pah:

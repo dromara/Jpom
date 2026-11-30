@@ -17,6 +17,7 @@ import org.dromara.jpom.model.data.SshProjectModel;
 import org.dromara.jpom.model.sshproject.SshProjectExecuteResult;
 import org.dromara.jpom.model.sshproject.SshProjectStatus;
 import org.dromara.jpom.model.sshproject.SshProjectTemplate;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
 import org.dromara.jpom.service.sshproject.SshProjectLogService;
 import org.dromara.jpom.service.sshproject.SshProjectService;
 import org.dromara.jpom.service.sshproject.SshProjectTemplateService;
@@ -77,7 +78,7 @@ public class SshProjectControllerTest {
         sshProjectVersionService = mock(SshProjectVersionService.class);
         mockMvc = MockMvcBuilders.standaloneSetup(new SshProjectController(sshProjectService, sshProjectTemplateService,
             mock(SshProjectLogService.class), sshProjectVersionService,
-            mock(TriggerUrlAssembler.class))).build();
+            mock(TriggerUrlAssembler.class), mock(PipelineReferenceFinder.class))).build();
     }
 
     @Test

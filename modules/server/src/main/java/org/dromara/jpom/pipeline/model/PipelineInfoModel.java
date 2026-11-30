@@ -58,6 +58,21 @@ public class PipelineInfoModel extends BaseWorkspaceModel {
      */
     private String hooksJson;
     /**
+     * YAML 配置原文（以 YAML 为准时保存，注释与排版一并保留）
+     * <p>
+     * 为空表示以编排/表单为准：此时 YAML 由 {@code sourcesJson/stagesJson/hooksJson} 按需生成，
+     * 不落库，避免同一份配置在库里存两份而互相漂移。
+     * </p>
+     */
+    private String yamlText;
+
+    /**
+     * 运行选项（差异构建 / 定时 / 缓存 / 保留策略；空表示全部关闭，与升级前行为一致）
+     *
+     * @see PipelineOptions
+     */
+    private String optionsJson;
+    /**
      * 结构版本（后续升级按版本兼容读取）
      */
     private Integer schemaVersion;
@@ -91,6 +106,15 @@ public class PipelineInfoModel extends BaseWorkspaceModel {
      *
      * @return 定义（永不返回 null）
      */
+    /**
+     * 运行选项（空/脏数据一律返回默认值，不抛异常）
+     *
+     * @return 选项对象
+     */
+    public PipelineOptions options() {
+        return PipelineOptions.parse(this.optionsJson);
+    }
+
     public PipelineDefinition definition() {
         // 事件钩子必须一起解析：只传源与阶段会让钩子永远为空（运行期事件不会触发）
         return PipelineDefinition.of(this.sourcesJson, this.stagesJson, this.hooksJson);

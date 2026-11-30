@@ -10,6 +10,7 @@
 
 import axios, { loadRouterBase } from './config'
 import { statusMap, statusColor } from './build-info'
+import { NO_NOTIFY_KEY } from '@/utils/const'
 
 /**
  * 流水线列表（分页，与在线构建列表同一套参数：page/limit/%name%/status/order_field）
@@ -53,6 +54,66 @@ export function savePipeline(params) {
   return axios({
     url: '/pipeline/save',
     method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 取流水线的 YAML 文本
+ * <p>
+ * 存过原文返回原文（注释与排版不丢），没存过按当前定义生成一份只读预览：
+ * 第一次打开 YAML 视图不该看到空白。响应 data：{yaml, fromStore}。
+ * </p>
+ */
+export function pipelineYamlLoad(params) {
+  return axios({
+    url: '/pipeline/yaml/load',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 解析并校验 YAML（保存前的预检，也用于从 YAML 切回编排视图）
+ * <p>
+ * 校验规则与保存完全同源；成功返回 sourcesJson/stagesJson/hooksJson/optionsJson，
+ * 可直接交给 /pipeline/save。
+ * </p>
+ */
+export function pipelineYamlParse(params) {
+  return axios({
+    url: '/pipeline/yaml/parse',
+    method: 'post',
+    // 校验失败的文案由调用方就地展示（含行号与位置），不再弹全局错误通知：
+    // 同一件事弹两遍会挡住用户正在改的那段文本
+    headers: { [NO_NOTIFY_KEY]: 'no' },
+    data: params
+  })
+}
+
+/**
+ * 把当前编辑态转成 YAML 文本（不落库）
+ */
+export function pipelineYamlDump(params) {
+  return axios({
+    url: '/pipeline/yaml/dump',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 从仓库读取配置文件（默认 pipeline.yml）
+ * <p>
+ * 只读取文本，由用户确认后保存：仓库里改一行不应让线上配置悄悄变化。
+ * </p>
+ */
+export function pipelineYamlPull(params) {
+  return axios({
+    url: '/pipeline/yaml/pull',
+    method: 'post',
+    // 失败原因要在导入弹窗里就地说明（仓库/文件/解析各有不同），不叠加全局通知
+    headers: { [NO_NOTIFY_KEY]: 'no' },
     data: params
   })
 }
@@ -117,7 +178,31 @@ export function getPipelineRuns(params) {
 }
 
 /**
- * 运行日志（增量：从 line 行开始取，与在线构建 get-now-log 同一套读取器）
+ * 运行的分阶段信息（阶段列表 + 索引是否可用）
+ * <p>
+ * 响应 data：{indexAvailable, logFileSize, stages:[{stageId,stageName,stageType,system,order,
+ * status,message,startTime,endTime,duration,byteStart,byteEnd}]}。
+ * indexAvailable=false 表示这是没有分阶段索引的旧运行：阶段信息从运行记录的 stagesResult 回落，
+ * 不带字节区间（前端据此把阶段项置灰，只保留「全部日志」）。
+ * </p>
+ */
+export function getPipelineRunStages(params) {
+  return axios({
+    url: '/pipeline/run/stage-list',
+    method: 'post',
+    // 旧服务端没有这个接口：失败要就地降级为「全部日志」，不叠加全局错误通知
+    headers: { [NO_NOTIFY_KEY]: 'no' },
+    data: params
+  })
+}
+
+/**
+ * 运行日志（增量读取，与在线构建 get-now-log 同一套读取器）
+ * <p>
+ * 参数：runId 必填；可选 stageId（只看该阶段）、byte（字节游标）、line（旧行号游标）。
+ * 传 stageId/byte 时按字节区间读，响应在原有字段上多出 stageId/byte/nextByte/stageEnd/indexAvailable；
+ * 不传时保持旧的行号分页行为，响应里的 line 是下一次起始行号。
+ * </p>
  */
 export function getPipelineRunLog(params) {
   return axios({
@@ -128,11 +213,104 @@ export function getPipelineRunLog(params) {
 }
 
 /**
- * 下载运行日志
+ * 下载运行日志（整次运行）
  */
 export function downloadPipelineRunLog(runId) {
   return loadRouterBase('/pipeline/run/download-log', {
     runId: runId
+  })
+}
+
+/**
+ * 下载单个阶段的日志
+ * <p>
+ * 服务端只输出该阶段的字节区间，文件名带上阶段标识；排障时不必先下整包再自己搜。
+ * </p>
+ */
+export function downloadPipelineStageLog(runId, stageId) {
+  // 只拼真实存在的参数：undefined 会被序列化成字符串 "undefined"，服务端会当成不存在的阶段
+  const params: Record<string, string> = { runId: runId }
+  if (stageId) params.stageId = stageId
+  return loadRouterBase('/pipeline/run/download-log', params)
+}
+
+/**
+ * 下载运行产物（有产物时才展示入口；服务端支持 Range 断点续传）
+ */
+export function downloadPipelineArtifact(runId, stageId) {
+  // 只把真实存在的参数拼进 URL：loadRouterBase 会把 undefined 序列化成字符串 "undefined"，
+  // 服务端会当成一个不存在的阶段目录 → 明明有产物却报「该运行没有可下载的产物」
+  const params: Record<string, string> = { runId: runId }
+  if (stageId) params.stageId = stageId
+  return loadRouterBase('/pipeline/run/download-artifact', params)
+}
+
+/**
+ * 按上次产物重新发布（不重新构建）
+ */
+export function reReleasePipelineRun(params) {
+  return axios({
+    url: '/pipeline/run/re-release',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 删除运行记录（含日志与产物，单条或逗号批量）
+ */
+export function deletePipelineRun(params) {
+  return axios({
+    url: '/pipeline/run/delete',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 版本快照列表（复用在线构建的版本接口结构）
+ */
+export function getPipelineRunVersions(params) {
+  return axios({
+    url: '/pipeline/run/version-list',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 快速回滚到该运行的版本
+ */
+export function rollbackPipelineRunVersion(params) {
+  return axios({
+    url: '/pipeline/run/rollback-version',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 保留策略预览（将清理多少条运行 / 裁剪多少产物）
+ */
+export function pipelineRetentionPreview(params) {
+  return axios({
+    url: '/pipeline/run/retention-preview',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 引用体检：本工作空间里存在失效引用（仓库/节点/项目/SSH/脚本库/脚本已被删除）的流水线
+ * <p>
+ * 单独一个只读接口：列表打开时调一次即可把「点进去才报错」变成列表可见；
+ * 返回 key=流水线 id，value=[{kind,id,where,scope,locator}]，scope+locator 用于编辑页定位具体位置。
+ * </p>
+ */
+export function getPipelineRefIntegrity() {
+  return axios({
+    url: '/pipeline/ref_integrity',
+    method: 'post'
   })
 }
 
