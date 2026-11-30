@@ -61,6 +61,10 @@ public final class PipelineStageValidator {
      * 通知阶段没有脚本
      */
     public static final String KEY_NOTIFY_REQUIRED = "i18n.pipeline_stage_notify_required.4f27";
+    /**
+     * 审批阶段暂未开放（有枚举值、没有执行器）
+     */
+    public static final String KEY_APPROVAL_UNSUPPORTED = "i18n.pipeline_stage_approval_unsupported.7c03";
 
     private PipelineStageValidator() {
     }
@@ -84,6 +88,9 @@ public final class PipelineStageValidator {
             checkCommand(stage, config);
         } else if (type == PipelineStageType.RELEASE) {
             checkTargets(stage, config);
+        } else if (type == PipelineStageType.APPROVAL) {
+            // 有枚举值没有执行器：放进来只会在运行到该阶段时失败，保存阶段就拦住
+            throw new PipelineValidateException(KEY_APPROVAL_UNSUPPORTED, label(stage));
         } else if (type == PipelineStageType.NOTIFY) {
             if (CollUtil.isEmpty(asList(config.get("scripts")))) {
                 throw new PipelineValidateException(KEY_NOTIFY_REQUIRED, label(stage));

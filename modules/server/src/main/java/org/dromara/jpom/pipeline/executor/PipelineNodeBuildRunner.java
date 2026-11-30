@@ -69,7 +69,8 @@ public class PipelineNodeBuildRunner {
             return I18nMessageUtil.get("i18n.pipeline_node_build_repo_deleted.8e32") + repositoryId;
         }
         BuildInfoModel buildInfoModel = new BuildInfoModel();
-        buildInfoModel.setId(context.getPipelineId());
+        // 构建 id 加阶段后缀：节点产物落在 build/<pipelineId>-<stageId>/ 下，多个节点构建阶段不会互相覆盖
+        buildInfoModel.setId(buildModelId(context.getPipelineId(), stageId));
         buildInfoModel.setName(context.getPipelineName());
         buildInfoModel.setWorkspaceId(context.getWorkspaceId());
         buildInfoModel.setBuildId(context.getRunNumber());
@@ -100,7 +101,9 @@ public class PipelineNodeBuildRunner {
             .environmentMapBuilder(environmentMapBuilder)
             .build();
         String jobId = context.getPipelineId() + "-" + context.getRunNumber() + "-" + stageId;
-        LogRecorder logRecorder = BuildUtil.emptyLogRecorder();
+        // 节点侧输出（RemoteBuildRunner 写的）直接进运行日志；没有运行日志时回落到空记录器
+        LogRecorder logRecorder = context.getLogRecorder() == null ? BuildUtil.emptyLogRecorder() : context.getLogRecorder();
+        log.info("节点构建开始：阶段 " + stageId + "，节点 " + nodeId + "，仓库 " + repositoryId);
         final String[] stageError = {null};
         BuildRunnerOwner owner = new BuildRunnerOwner() {
             @Override
@@ -126,20 +129,52 @@ public class PipelineNodeBuildRunner {
         if (stageError[0] == null) {
             stageError[0] = runner.packageFile();
         }
-        log.info("节点构建结束：" + (stageError[0] == null ? "成功" : stageError[0]));
+        // 只补阶段自己的开始/结束行；节点侧逐行输出已由 RemoteBuildRunner 写进同一个记录器，不重复转发
+        log.info("节点构建结束：阶段 " + stageId + "，节点 " + nodeId + "，仓库 " + repositoryId
+            + "，" + (stageError[0] == null ? "成功" : stageError[0]));
         context.setStageCancel(null);
         return stageError[0];
     }
 
     /**
      * 节点构建产物目录（产物会下载到这个目录下）
+     * <p>
+     * 目录按阶段隔离：合成构建 id 与 {@link #run} 里的一致，多个节点构建阶段各自一份。
+     * </p>
      *
      * @param pipelineId 流水线
      * @param runNumber  运行号
-     * @return 目录
+     * @param stageId    阶段
+     * @return 目录（构建号为 0 时无产物目录，返回 null）
      */
-    public File artifactRoot(String pipelineId, int runNumber) {
-        return BuildUtil.getHistoryPackageFile(pipelineId, runNumber, StrUtil.SLASH);
+    public File artifactRoot(String pipelineId, int runNumber, String stageId) {
+        return BuildUtil.getHistoryPackageFile(buildModelId(pipelineId, stageId), runNumber, StrUtil.SLASH);
+    }
+
+    /**
+     * 合成构建 id：流水线 + 阶段后缀（阶段 id 只保留 {@code [A-Za-z0-9_-]}，其余换 {@code _}）
+     *
+     * @param pipelineId 流水线
+     * @param stageId    阶段
+     * @return 构建 id
+     */
+    private static String buildModelId(String pipelineId, String stageId) {
+        return StrUtil.nullToEmpty(pipelineId) + "-" + safeStageId(stageId);
+    }
+
+    /**
+     * 阶段 id 安全化（id 会进构建产物路径）
+     */
+    private static String safeStageId(String stageId) {
+        String text = StrUtil.nullToEmpty(stageId);
+        StringBuilder builder = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                || c == '_' || c == '-';
+            builder.append(safe ? c : '_');
+        }
+        return builder.toString();
     }
 
     /**

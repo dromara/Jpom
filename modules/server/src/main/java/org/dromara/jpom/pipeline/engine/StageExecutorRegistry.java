@@ -37,9 +37,22 @@ public final class StageExecutorRegistry {
      * @param executor 执行器
      */
     public static synchronized void register(StageExecutor executor) {
-        StageExecutor exists = EXECUTORS.put(executor.type(), executor);
+        register(executor.type(), executor);
+    }
+
+    /**
+     * 按类型注册执行器（同一实例可注册到多个类型：构建/命令共用一套执行逻辑）
+     *
+     * @param type     阶段类型
+     * @param executor 执行器
+     */
+    public static synchronized void register(PipelineStageType type, StageExecutor executor) {
+        if (type == null || executor == null) {
+            throw new IllegalArgumentException("阶段类型与执行器不能为空");
+        }
+        StageExecutor exists = EXECUTORS.put(type, executor);
         if (exists != null) {
-            throw new IllegalStateException("阶段类型重复注册：" + executor.type());
+            throw new IllegalStateException("阶段类型重复注册：" + type);
         }
     }
 

@@ -34,6 +34,8 @@ import org.dromara.jpom.pipeline.engine.PipelineDiffGuard;
 import org.dromara.jpom.pipeline.engine.PipelineRunRetention;
 import org.dromara.jpom.pipeline.engine.PipelineEngine;
 import org.dromara.jpom.pipeline.engine.PipelineLog;
+import org.dromara.jpom.pipeline.engine.PipelineRunLog;
+import org.dromara.jpom.pipeline.engine.PipelineStageLogIndex;
 import org.dromara.jpom.pipeline.model.PipelineOptions;
 import org.dromara.jpom.pipeline.engine.PipelineRunResult;
 import org.dromara.jpom.pipeline.engine.PipelineWorkspace;
@@ -50,7 +52,6 @@ import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.pipeline.executor.BuildStageExecutor;
 import org.dromara.jpom.pipeline.executor.PipelineCommandRunnerResolver;
 import org.dromara.jpom.pipeline.executor.PipelineVariableResolver;
-import org.dromara.jpom.pipeline.executor.CommandStageExecutor;
 import org.dromara.jpom.pipeline.executor.NotifyStageExecutor;
 import org.dromara.jpom.pipeline.executor.PipelineContainerBuildRunner;
 import org.dromara.jpom.pipeline.executor.PipelineNodeBuildRunner;
@@ -347,17 +348,8 @@ public class PipelineRunner {
         // 运行线程没有请求上下文：发布目标（文件中心等）与脚本执行记录都要按「用户/工作空间」写库，
         // 不设置会直接报「没有对应的用户」。系统触发用 UserModel.EMPTY（等价于系统管理员）。
         BaseServerController.resetInfo(user == null ? UserModel.EMPTY : user);
-        PipelineLog pipelineLog = new PipelineLog() {
-            @Override
-            public void info(String message) {
-                logRecorder.system(message);
-            }
-
-            @Override
-            public void error(String message) {
-                logRecorder.systemError(message);
-            }
-        };
+        // 运行日志 + 阶段索引：所有阶段输出都经同一个锁写入，阶段边界按字节记录
+        PipelineRunLog pipelineLog = new PipelineRunLog(logRecorder, workspace.stageIndexFile(pipelineId, runNumber));
         PipelineContext context = new PipelineContext();
         contextRef.set(context);
         context.setPipelineId(pipelineId);
@@ -370,6 +362,7 @@ public class PipelineRunner {
         boolean reuseWorkspace = item.options().reuseWorkspace();
         context.setWorkspaceDir(workspace.workspace(pipelineId, runNumber, reuseWorkspace));
         context.setLog(pipelineLog);
+        context.setLogRecorder(logRecorder);
         // 工作空间环境变量 + 内置变量 + BUILD_* 兼容别名：四个阶段共用同一份（阶段配置仍最优先）
         this.variableResolver.inject(context, item, definition);
         context.setProcessObserver(process -> {
@@ -387,9 +380,12 @@ public class PipelineRunner {
         String finalMsg = "failed";
         PipelineRunResult result = null;
         try {
+            // 准备段无条件开启：即使启动前就取消，本次运行也要有可读的阶段区间与索引
+            pipelineLog.beginSystem(PipelineStageLogIndex.SYSTEM_PREPARE, "运行准备");
             if (ExecutionRegistry.isCancelRequested(pipelineId)) {
                 finalStatus = BuildStatus.Cancel;
                 finalMsg = "cancelled before start";
+                pipelineLog.endSystem(PipelineStageLogIndex.SYSTEM_PREPARE, StageResult.Status.CANCELLED.name(), finalMsg);
             } else {
                 this.fireEvent(hooks, context, PipelineEvent.RUN_START, BuildStatus.Ing.getCode(),
                     run.getStatusMsg(), run.getTriggerType(), null, null, context.getProcessObserver(), eventRecords);
@@ -431,21 +427,25 @@ public class PipelineRunner {
                 run.setCommitsJson(JSON.toJSONString(commits));
                 boolean skipBuild = mode.syncSources() && this.skipByDiff(item, commits, run, workspace, pipelineId, runNumber,
                     definition, logRecorder);
+                pipelineLog.endSystem(PipelineStageLogIndex.SYSTEM_PREPARE, StageResult.Status.SUCCESS.name(),
+                    skipBuild ? PipelineVariableResolver.message("i18n.pipeline_build_skipped_no_change.7a31", "代码无变更，跳过本次构建") : null);
                 if (skipBuild) {
                     finalStatus = BuildStatus.Success;
                     finalMsg = PipelineVariableResolver.message("i18n.pipeline_build_skipped_no_change.7a31",
                         "代码无变更，跳过本次构建");
                 } else
-                result = engine.run(mode.runBuildStages() ? definition : withoutBuildStages(definition), context,
+                result = engine.run(mode.runBuildStages() ? definition : withoutExecStages(definition), context,
                     () -> ExecutionRegistry.isCancelRequested(pipelineId),
                     new PipelineEngine.StageListener() {
                         @Override
                         public void onStageStart(PipelineStageDef stage) {
+                            pipelineLog.stageStart(stage);
                             PipelineRunner.this.fireStageEvent(hooks, context, PipelineEvent.STAGE_START, run, stage, null, eventRecords);
                         }
 
                         @Override
                         public void onStageEnd(PipelineStageDef stage, StageResult stageResult) {
+                            pipelineLog.stageEnd(stage, stageResult);
                             PipelineEvent event = toStageEvent(stageResult);
                             PipelineRunner.this.fireStageEvent(hooks, context, event, run, stage, stageResult, eventRecords);
                         }
@@ -484,10 +484,14 @@ public class PipelineRunner {
             }
         } catch (Exception e) {
             log.error("流水线运行异常：{}", pipelineId, e);
+            // 收尾段从异常行开始：末尾日志不能落在所有阶段区间之外
+            pipelineLog.beginSystem("__finish", "运行收尾");
             logRecorder.systemError("运行异常：" + e.getMessage());
             finalStatus = BuildStatus.Error;
             finalMsg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         } finally {
+            // 收尾段：终态事件与结束行都写在这一段里，保证整文件被阶段区间铺满（幂等：异常路径可能已开启）
+            pipelineLog.beginSystem("__finish", "运行收尾");
             // 终态事件在关闭日志之前触发（否则结果写不进运行日志）：取消后不再登记进程，
             // 避免用户「停止」把收尾通知脚本一起杀掉
             PipelineEvent terminalEvent = finalStatus == BuildStatus.Success ? PipelineEvent.RUN_SUCCESS
@@ -505,12 +509,27 @@ public class PipelineRunner {
                 run.setStagesResult(JSON.toJSONString(result.getStages()));
             }
             run.setEndTime(System.currentTimeMillis());
+            // 流水线可能在运行期间被删除（历史数据/并发操作）：删除后不再补写索引与日志，避免孤儿文件
+            boolean pipelineAlive = pipelineInfoService.getByKey(pipelineId) != null;
+            if (pipelineAlive) {
+                // 保留策略与产物开关：只在本流水线自身历史内裁剪，且由「本次运行结束」这一用户动作触发。
+                // 必须在收尾段结束之前执行：它的清理说明也要落在某个阶段区间里，不能写在所有区间之外。
+                this.applyRetention(item, run, logRecorder);
+                pipelineLog.endSystem("__finish",
+                    finalStatus == BuildStatus.Success ? "SUCCESS" : finalStatus == BuildStatus.Cancel ? "CANCELLED" : "FAILED",
+                    finalMsg);
+                // 先收尾日志与索引（未结束的段记中断），再取文件大小：两者必须一致
+                pipelineLog.finish();
+            } else {
+                pipelineLog.discard();
+                log.info("pipeline[{}] deleted during run, skip log/index finalize", pipelineId);
+            }
             run.setLogFileSize(logRecorder.size());
-            pipelineRunService.finish(run, finalStatus, finalMsg, run.getStagesResult(),
-                eventRecords.isEmpty() ? null : JSON.toJSONString(eventRecords));
-            pipelineInfoService.updateRunStatus(pipelineId, finalStatus.getCode(), run.getStatusMsg(), run.getId());
-            // 保留策略与产物开关：只在本流水线自身历史内裁剪，且由「本次运行结束」这一用户动作触发
-            this.applyRetention(item, run, logRecorder);
+            if (pipelineAlive) {
+                pipelineRunService.finish(run, finalStatus, finalMsg, run.getStagesResult(),
+                    eventRecords.isEmpty() ? null : JSON.toJSONString(eventRecords));
+                pipelineInfoService.updateRunStatus(pipelineId, finalStatus.getCode(), run.getStatusMsg(), run.getId());
+            }
             if (reuseWorkspace) {
                 // 复用目录不能按运行删除：下一轮还要接着用（保留策略只裁产物与记录）
                 log.info("pipeline[{}] reuse workspace enabled, keep shared dir", pipelineId);
@@ -547,13 +566,15 @@ public class PipelineRunner {
      * @param definition 原定义
      * @return 过滤后的定义
      */
-    private PipelineDefinition withoutBuildStages(PipelineDefinition definition) {
+    private PipelineDefinition withoutExecStages(PipelineDefinition definition) {
         PipelineDefinition copy = new PipelineDefinition();
         copy.setSources(definition.getSources());
         copy.setHooks(definition.getHooks());
         List<PipelineStageDef> stages = new ArrayList<>();
         for (PipelineStageDef stage : definition.getStages()) {
-            if (stage != null && stage.getType() != PipelineStageType.BUILD) {
+            // 重新发布不重建：构建与命令阶段都跳过，只保留发布/通知
+            if (stage != null && stage.getType() != PipelineStageType.BUILD
+                && stage.getType() != PipelineStageType.COMMAND) {
                 stages.add(stage);
             }
         }
@@ -755,10 +776,11 @@ public class PipelineRunner {
             return;
         }
         PipelineWorkspace workspace = new PipelineWorkspace(new File(JpomApplication.getInstance().getDataPath()));
-        DefaultPipelineCommandRunner commandRunner = new DefaultPipelineCommandRunner();
-        StageExecutorRegistry.register(new BuildStageExecutor(commandRunnerResolver::resolve, workspace,
-            containerBuildRunner, nodeBuildRunner, variableResolver));
-        StageExecutorRegistry.register(new CommandStageExecutor(commandRunner, workspace, containerBuildRunner, nodeBuildRunner));
+        // 构建与命令共用一个执行器实例：两者配置面只差产物，产物由 outputs 是否为空决定
+        BuildStageExecutor execExecutor = new BuildStageExecutor(commandRunnerResolver::resolve, workspace,
+            containerBuildRunner, nodeBuildRunner, variableResolver);
+        StageExecutorRegistry.register(PipelineStageType.BUILD, execExecutor);
+        StageExecutorRegistry.register(PipelineStageType.COMMAND, execExecutor);
         StageExecutorRegistry.register(new ReleaseStageExecutor(releaseInvoker));
         StageExecutorRegistry.register(new NotifyStageExecutor(notifier));
     }

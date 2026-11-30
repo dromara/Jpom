@@ -81,6 +81,12 @@ public class PipelineRunService extends BaseWorkspaceService<PipelineRunModel> i
                 FileUtil.del(logFile);
                 removed = true;
             }
+            // 阶段索引是日志的派生数据：删日志必须一起删，避免留下指向不存在区间的索引
+            File stageIndexFile = workspace.stageIndexFile(pipelineId, runNumber);
+            if (FileUtil.isFile(stageIndexFile)) {
+                FileUtil.del(stageIndexFile);
+                removed = true;
+            }
             if (PipelineArtifactStore.create().deleteRun(pipelineId, runNumber)) {
                 removed = true;
             }
@@ -124,6 +130,32 @@ public class PipelineRunService extends BaseWorkspaceService<PipelineRunModel> i
         where.setPipelineId(pipelineId);
         List<PipelineRunModel> list = this.listByBean(where);
         return list == null ? new ArrayList<>() : list;
+    }
+
+    /**
+     * 该流水线是否有活跃运行（运行中 / 发布中 / 排队 / 取消中）
+     * <p>
+     * 删除流水线前必须拦住：运行线程仍在写日志与索引，删完会被它重新创建出孤儿文件。
+     * </p>
+     *
+     * @param pipelineId 流水线 ID
+     * @return true 表示仍有活跃运行
+     */
+    public boolean hasActiveRun(String pipelineId) {
+        if (StrUtil.isBlank(pipelineId)) {
+            return false;
+        }
+        int[] active = new int[]{BuildStatus.Ing.getCode(), BuildStatus.PubIng.getCode(),
+            BuildStatus.WaitExec.getCode(), BuildStatus.CancelRequested.getCode()};
+        for (int status : active) {
+            PipelineRunModel where = new PipelineRunModel();
+            where.setPipelineId(pipelineId);
+            where.setStatus(status);
+            if (CollUtil.isNotEmpty(this.listByBean(where))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public PipelineRunModel getRunningRun(String pipelineId) {

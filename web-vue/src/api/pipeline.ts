@@ -178,7 +178,31 @@ export function getPipelineRuns(params) {
 }
 
 /**
- * 运行日志（增量：从 line 行开始取，与在线构建 get-now-log 同一套读取器）
+ * 运行的分阶段信息（阶段列表 + 索引是否可用）
+ * <p>
+ * 响应 data：{indexAvailable, logFileSize, stages:[{stageId,stageName,stageType,system,order,
+ * status,message,startTime,endTime,duration,byteStart,byteEnd}]}。
+ * indexAvailable=false 表示这是没有分阶段索引的旧运行：阶段信息从运行记录的 stagesResult 回落，
+ * 不带字节区间（前端据此把阶段项置灰，只保留「全部日志」）。
+ * </p>
+ */
+export function getPipelineRunStages(params) {
+  return axios({
+    url: '/pipeline/run/stage-list',
+    method: 'post',
+    // 旧服务端没有这个接口：失败要就地降级为「全部日志」，不叠加全局错误通知
+    headers: { [NO_NOTIFY_KEY]: 'no' },
+    data: params
+  })
+}
+
+/**
+ * 运行日志（增量读取，与在线构建 get-now-log 同一套读取器）
+ * <p>
+ * 参数：runId 必填；可选 stageId（只看该阶段）、byte（字节游标）、line（旧行号游标）。
+ * 传 stageId/byte 时按字节区间读，响应在原有字段上多出 stageId/byte/nextByte/stageEnd/indexAvailable；
+ * 不传时保持旧的行号分页行为，响应里的 line 是下一次起始行号。
+ * </p>
  */
 export function getPipelineRunLog(params) {
   return axios({
@@ -189,12 +213,25 @@ export function getPipelineRunLog(params) {
 }
 
 /**
- * 下载运行日志
+ * 下载运行日志（整次运行）
  */
 export function downloadPipelineRunLog(runId) {
   return loadRouterBase('/pipeline/run/download-log', {
     runId: runId
   })
+}
+
+/**
+ * 下载单个阶段的日志
+ * <p>
+ * 服务端只输出该阶段的字节区间，文件名带上阶段标识；排障时不必先下整包再自己搜。
+ * </p>
+ */
+export function downloadPipelineStageLog(runId, stageId) {
+  // 只拼真实存在的参数：undefined 会被序列化成字符串 "undefined"，服务端会当成不存在的阶段
+  const params: Record<string, string> = { runId: runId }
+  if (stageId) params.stageId = stageId
+  return loadRouterBase('/pipeline/run/download-log', params)
 }
 
 /**

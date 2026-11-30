@@ -13,9 +13,12 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.ServletUtil;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
+import org.dromara.jpom.JpomApplication;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.validator.ValidatorItem;
@@ -31,6 +34,8 @@ import org.dromara.jpom.pipeline.model.PipelineRunModel;
 import org.dromara.jpom.pipeline.engine.PipelineArtifactStore;
 import org.dromara.jpom.pipeline.engine.PipelineLogReader;
 import org.dromara.jpom.pipeline.engine.PipelineRunRetention;
+import org.dromara.jpom.pipeline.engine.PipelineStageLogIndex;
+import org.dromara.jpom.pipeline.engine.PipelineWorkspace;
 import org.dromara.jpom.pipeline.model.PipelineOptions;
 import org.dromara.jpom.pipeline.service.PipelineInfoService;
 import org.dromara.jpom.pipeline.service.PipelineRunService;
@@ -40,6 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
@@ -121,10 +127,52 @@ public class PipelineRunController extends BaseServerController {
     }
 
     /**
-     * 读取运行日志（增量：从 line 行开始取，与在线构建 {@code get-now-log} 同一套读取器）
+     * 阶段列表（运行日志的阶段栏）
+     * <p>
+     * 阶段在日志文件里是字节区间，索引（{@code <runNumber>.stages}）只是派生数据：缺索引的旧运行
+     * 从 {@code stagesResult} 回落，只给状态与时间、不给区间，前端据此把阶段项置为不可切换。
+     * </p>
      *
-     * @param runId 运行记录 ID
-     * @param line  起始行号（1 开始）
+     * @param runId   运行记录 ID
+     * @param request 请求
+     * @return 阶段列表
+     */
+    @RequestMapping(value = "/stage-list", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST)
+    public IJsonMessage<JSONObject> stageList(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.no_data.1ac0") String runId,
+                                              HttpServletRequest request) {
+        PipelineRunModel run = pipelineRunService.getByKey(runId, request);
+        Assert.notNull(run, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
+        File logFile = pipelineRunner.logFile(run.getPipelineId(), run.getRunNumber());
+        long fileSize = FileUtil.isFile(logFile) ? logFile.length() : 0L;
+        List<PipelineStageLogIndex.Segment> segments = this.segments(run, fileSize);
+        boolean indexAvailable = !segments.isEmpty();
+        JSONObject data = new JSONObject();
+        data.put("indexAvailable", indexAvailable);
+        data.put("logFileSize", fileSize);
+        data.put("stages", indexAvailable ? this.segmentList(segments) : this.fallbackStages(run));
+        return JsonMessage.success("", data);
+    }
+
+    /**
+     * 读取运行日志
+     * <p>
+     * 三种模式，按入参选择，互不改变彼此的既有行为：
+     * </p>
+     * <ol>
+     *   <li>{@code stageId}：只读该阶段的字节区间（索引里查，不拼路径）；</li>
+     *   <li>{@code byte}：按字节游标读全文件区间（长日志轮询不再从文件头逐行丢弃）；</li>
+     *   <li>都不传：保持旧 {@code line} 行号分页。</li>
+     * </ol>
+     * <p>
+     * 只返回完整行：末尾半行留到下次读取，{@code nextByte} 是「最后一条完整行之后」，前端原样回传即可续读。
+     * {@code byte} 越界（旧游标 / 文件被截断）重置到区间起点，并在响应里回传实际起点。
+     * </p>
+     *
+     * @param runId   运行记录 ID
+     * @param line    起始行号（1 开始，旧模式）
+     * @param stageId 阶段 ID（可选）
+     * @param cursor  字节游标（可选，请求参数名 {@code byte}）
      * @param request 请求
      * @return 日志片段与运行状态
      */
@@ -132,6 +180,8 @@ public class PipelineRunController extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<JSONObject> runLog(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.no_data.1ac0") String runId,
                                            Integer line,
+                                           String stageId,
+                                           @RequestParam(name = "byte", required = false) Long cursor,
                                            HttpServletRequest request) {
         PipelineRunModel run = pipelineRunService.getByKey(runId, request);
         Assert.notNull(run, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
@@ -139,8 +189,39 @@ public class PipelineRunController extends BaseServerController {
         if (!FileUtil.isFile(logFile)) {
             return new JsonMessage<>(300, I18nMessageUtil.get("i18n.log_file_does_not_exist.f6c6"));
         }
-        // 分页读取（每页 1000 行）：按行号推进，前端翻页直到 hasMore=false，保证「完整日志」；
-        // 只读到窗口末尾（见 PipelineLogReader），长日志下不再每次整文件读入内存。
+        long fileSize = logFile.length();
+        List<PipelineStageLogIndex.Segment> segments = this.segments(run, fileSize);
+        boolean indexAvailable = !segments.isEmpty();
+        stageId = this.normalizeStageId(stageId);
+        if (StrUtil.isNotEmpty(stageId)) {
+            PipelineStageLogIndex.Segment segment = PipelineStageLogIndex.find(segments, stageId);
+            if (segment == null) {
+                return new JsonMessage<>(400, I18nMessageUtil.get("i18n.pipeline_stage_log_stage_missing.7c02"));
+            }
+            long start = this.clamp(cursor, segment.getByteStart(), segment.getByteEnd());
+            PipelineLogReader.RangeWindow window = this.readRange(logFile, start, segment.getByteEnd());
+            JSONObject data = this.baseLog(run, logFile, window.getLines());
+            data.put("stageId", stageId);
+            data.put("byte", start);
+            data.put("nextByte", window.getNextByte());
+            data.put("stageEnd", window.getByteEnd());
+            data.put("hasMore", window.isHasMore());
+            data.put("indexAvailable", indexAvailable);
+            return JsonMessage.success("", data);
+        }
+        if (cursor != null) {
+            long start = this.clamp(cursor, 0, fileSize);
+            PipelineLogReader.RangeWindow window = this.readRange(logFile, start, fileSize);
+            JSONObject data = this.baseLog(run, logFile, window.getLines());
+            data.put("stageId", null);
+            data.put("byte", start);
+            data.put("nextByte", window.getNextByte());
+            data.put("stageEnd", window.getByteEnd());
+            data.put("hasMore", window.isHasMore());
+            data.put("indexAvailable", indexAvailable);
+            return JsonMessage.success("", data);
+        }
+        // 旧模式：分页读取（每页 1000 行）：按行号推进，前端翻页直到 hasMore=false，保证「完整日志」
         int start = line == null || line < 1 ? 1 : line;
         PipelineLogReader.Window window;
         try {
@@ -148,37 +229,107 @@ public class PipelineRunController extends BaseServerController {
         } catch (IOException e) {
             throw new IllegalStateException(I18nMessageUtil.get("i18n.log_file_does_not_exist.f6c6"), e);
         }
-        JSONObject data = new JSONObject();
-        data.put("dataLines", window.getLines());
+        JSONObject data = this.baseLog(run, logFile, window.getLines());
         data.put("line", start + window.getLines().size());
         data.put("getLine", start);
         data.put("totalLine", window.getTotalLines());
         data.put("hasMore", window.isHasMore());
-        data.put("run", this.isRunning(run.getStatus()));
-        data.put("status", run.getStatus());
-        data.put("statusMsg", run.getStatusMsg());
-        data.put("runNumber", run.getRunNumber());
-        data.put("logFileSize", logFile.length());
+        data.put("stageId", null);
+        data.put("byte", null);
+        data.put("nextByte", null);
+        data.put("stageEnd", fileSize);
+        data.put("indexAvailable", indexAvailable);
         return JsonMessage.success("", data);
     }
 
     /**
-     * 下载运行日志
+     * 下载运行日志（可按阶段）
+     * <p>
+     * 不带 {@code stageId} 时行为与旧版一致（整文件）；带 {@code stageId} 时按索引里的字节区间流式输出，
+     * 排障不必为了一个阶段下载整次运行。阶段不存在/无索引返回 404 JSON，给出明确原因而不是空文件。
+     * </p>
      *
      * @param runId    运行记录 ID
+     * @param stageId  阶段 ID（可选）
      * @param request  请求
      * @param response 响应
      */
     @RequestMapping(value = "/download-log", method = RequestMethod.GET)
     @Feature(method = MethodFeature.DOWNLOAD)
     public void downloadLog(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.no_data.1ac0") String runId,
+                            String stageId,
                             HttpServletRequest request, HttpServletResponse response) {
         PipelineRunModel run = pipelineRunService.getByKey(runId, request);
         Assert.notNull(run, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         File logFile = pipelineRunner.logFile(run.getPipelineId(), run.getRunNumber());
-        if (FileUtil.isFile(logFile)) {
-            ServletUtil.write(response, logFile);
+        stageId = this.normalizeStageId(stageId);
+        if (StrUtil.isEmpty(stageId)) {
+            if (FileUtil.isFile(logFile)) {
+                ServletUtil.write(response, logFile);
+            }
+            return;
         }
+        long fileSize = FileUtil.isFile(logFile) ? logFile.length() : 0L;
+        List<PipelineStageLogIndex.Segment> segments = this.segments(run, fileSize);
+        if (segments.isEmpty()) {
+            this.writeJsonError(response, "i18n.pipeline_stage_log_no_index.7c01");
+            return;
+        }
+        PipelineStageLogIndex.Segment segment = PipelineStageLogIndex.find(segments, stageId);
+        if (segment == null) {
+            this.writeJsonError(response, "i18n.pipeline_stage_log_stage_missing.7c02");
+            return;
+        }
+        String fileName = run.getPipelineId() + "-" + run.getRunNumber() + "-" + stageId + ".log";
+        this.writeLogRange(response, logFile, segment.getByteStart(), segment.getByteEnd(), fileName);
+    }
+
+    /**
+     * 写出日志文件的一段字节（流式，不整文件读入内存）
+     *
+     * @param response 响应
+     * @param file     日志文件
+     * @param start    起始字节（含）
+     * @param end      结束字节（不含）
+     * @param fileName 下载文件名
+     */
+    private void writeLogRange(HttpServletResponse response, File file, long start, long end, String fileName) {
+        long fileSize = file.length();
+        long begin = Math.max(0, Math.min(start, fileSize));
+        long stop = Math.max(begin, Math.min(end, fileSize));
+        try {
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + URLEncoder.encode(fileName, "UTF-8") + "\"");
+            response.setContentType("text/plain;charset=UTF-8");
+            response.setContentLengthLong(stop - begin);
+            try (RandomAccessFile raf = new RandomAccessFile(file, "r");
+                 OutputStream out = response.getOutputStream()) {
+                raf.seek(begin);
+                byte[] buffer = new byte[8192];
+                long remaining = stop - begin;
+                while (remaining > 0) {
+                    int read = raf.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                    if (read < 0) {
+                        break;
+                    }
+                    out.write(buffer, 0, read);
+                    remaining -= read;
+                }
+                out.flush();
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * 以 JSON 形式返回错误（下载接口的失败不能是空响应：前端无法区分「没有这一阶段」与「网络失败」）
+     *
+     * @param response 响应
+     * @param i18nKey  提示 key
+     */
+    private void writeJsonError(HttpServletResponse response, String i18nKey) {
+        ServletUtil.write(response, JsonMessage.getString(404, I18nMessageUtil.get(i18nKey)),
+            MediaType.APPLICATION_JSON_VALUE);
     }
 
     /**
@@ -393,6 +544,163 @@ public class PipelineRunController extends BaseServerController {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * 该运行的阶段区间（无索引返回空列表，由调用方决定是否回落 {@code stagesResult}）
+     *
+     * @param run      运行记录
+     * @param fileSize 当前日志文件长度（运行中未闭合段的结束字节取它）
+     * @return 阶段区间
+     */
+    private List<PipelineStageLogIndex.Segment> segments(PipelineRunModel run, long fileSize) {
+        return PipelineStageLogIndex.read(this.stageIndexFile(run), fileSize, this.isRunning(run.getStatus()));
+    }
+
+    /**
+     * 阶段索引文件：路径规则只在 {@link PipelineWorkspace} 里，控制器不拼路径
+     *
+     * @param run 运行记录
+     * @return 索引文件
+     */
+    private File stageIndexFile(PipelineRunModel run) {
+        PipelineWorkspace workspace = new PipelineWorkspace(new File(JpomApplication.getInstance().getDataPath()));
+        return workspace.stageIndexFile(run.getPipelineId(), run.getRunNumber());
+    }
+
+    /**
+     * 字节游标夹紧：{@code null} 或越界（旧游标 / 文件被截断）都重置到区间起点
+     *
+     * @param cursor 请求游标
+     * @param min    区间起点
+     * @param max    区间终点
+     * @return 实际起点
+     */
+    private long clamp(Long cursor, long min, long max) {
+        if (cursor == null || cursor < min || cursor > max) {
+            return min;
+        }
+        return cursor;
+    }
+
+    /**
+     * 区间读取（IO 异常统一转成「日志文件不存在」，与旧实现的提示一致）
+     *
+     * @param file  日志文件
+     * @param start 起始字节
+     * @param end   结束字节
+     * @return 区间窗口
+     */
+    private PipelineLogReader.RangeWindow readRange(File file, long start, long end) {
+        try {
+            return PipelineLogReader.readRange(file, start, end, LOG_PAGE_SIZE);
+        } catch (IOException e) {
+            throw new IllegalStateException(I18nMessageUtil.get("i18n.log_file_does_not_exist.f6c6"), e);
+        }
+    }
+
+    /**
+     * 日志响应的公共字段（三种读取模式共用，避免字段名在分支里漂移）
+     *
+     * @param run     运行记录
+     * @param logFile 日志文件
+     * @param lines   本次读到的行
+     * @return 响应体
+     */
+    private JSONObject baseLog(PipelineRunModel run, File logFile, List<String> lines) {
+        JSONObject data = new JSONObject();
+        data.put("dataLines", lines);
+        data.put("run", this.isRunning(run.getStatus()));
+        data.put("status", run.getStatus());
+        data.put("statusMsg", run.getStatusMsg());
+        data.put("runNumber", run.getRunNumber());
+        data.put("logFileSize", logFile.length());
+        return data;
+    }
+
+    /**
+     * 阶段列表（有索引：含区间、类型、系统段标记）
+     *
+     * @param segments 阶段区间
+     * @return 阶段列表
+     */
+    private List<JSONObject> segmentList(List<PipelineStageLogIndex.Segment> segments) {
+        List<JSONObject> list = new ArrayList<>(segments.size());
+        for (PipelineStageLogIndex.Segment segment : segments) {
+            JSONObject item = new JSONObject();
+            item.put("stageId", segment.getStageId());
+            item.put("stageName", segment.getStageName());
+            item.put("stageType", segment.getStageType());
+            item.put("system", segment.isSystem());
+            item.put("order", segment.getOrder());
+            item.put("status", segment.getStatus());
+            item.put("message", segment.getMessage());
+            item.put("startTime", segment.getStartTime());
+            item.put("endTime", segment.getEndTime());
+            item.put("duration", segment.duration());
+            item.put("byteStart", segment.getByteStart());
+            item.put("byteEnd", segment.getByteEnd());
+            list.add(item);
+        }
+        return list;
+    }
+
+    /**
+     * 阶段列表（无索引的旧运行：从 {@code stagesResult} 回落，只给状态与时间，区间为 0）
+     *
+     * @param run 运行记录
+     * @return 阶段列表（永不为 null）
+     */
+    private List<JSONObject> fallbackStages(PipelineRunModel run) {
+        List<JSONObject> list = new ArrayList<>();
+        String json = run.getStagesResult();
+        if (StrUtil.isBlank(json)) {
+            return list;
+        }
+        JSONArray array;
+        try {
+            array = JSON.parseArray(json);
+        } catch (Exception e) {
+            // 历史数据被手工改坏时按「无阶段」处理，不因为展示失败影响日志读取
+            return list;
+        }
+        if (array == null) {
+            return list;
+        }
+        for (int i = 0; i < array.size(); i++) {
+            JSONObject stage = array.getJSONObject(i);
+            if (stage == null) {
+                continue;
+            }
+            Long startTime = stage.getLong("startTime");
+            Long endTime = stage.getLong("endTime");
+            JSONObject item = new JSONObject();
+            item.put("stageId", stage.getString("stageId"));
+            item.put("stageName", stage.getString("stageName"));
+            item.put("status", stage.getString("status"));
+            item.put("message", stage.getString("message"));
+            item.put("startTime", startTime);
+            item.put("endTime", endTime);
+            item.put("duration", startTime == null || endTime == null ? 0L : Math.max(0L, endTime - startTime));
+            item.put("byteStart", 0L);
+            item.put("byteEnd", 0L);
+            list.add(item);
+        }
+        return list;
+    }
+
+    /**
+     * 归一化阶段 ID：前端 query 拼接常把可选参数写成字符串 {@code "undefined"}/{@code "null"}，
+     * 当成阶段 ID 去查必然查不到（与产物下载同一处理），这里按「未指定」对待
+     *
+     * @param stageId 原始阶段 ID
+     * @return 归一化结果；未指定返回 null
+     */
+    private String normalizeStageId(String stageId) {
+        if (StrUtil.isBlank(stageId) || StrUtil.equalsAnyIgnoreCase(stageId, "undefined", "null")) {
+            return null;
+        }
+        return stageId.trim();
     }
 
     /**

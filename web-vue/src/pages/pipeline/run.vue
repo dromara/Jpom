@@ -58,10 +58,16 @@
           {{ duration(record) }}
         </template>
         <template v-else-if="column.dataIndex === 'stages'">
-          <a-tooltip :title="stageTooltip(record)">
+          <a-tooltip placement="top">
+            <template #title>
+              <div v-for="(line, index) in stageTipLines(record)" :key="index">{{ line }}</div>
+            </template>
             <a-space :size="4" class="stage-inline">
               <a-tag v-for="stage in parseStages(record)" :key="stage.stageId" :color="stageColor(stage.status)">
                 {{ stage.stageName }}
+                <span v-if="inlineStageDuration(record) && stageDuration(stage)" class="stage-chip-time">
+                  {{ stageDuration(stage) }}
+                </span>
               </a-tag>
             </a-space>
           </a-tooltip>
@@ -375,10 +381,38 @@ export default {
         return []
       }
     },
-    stageTooltip(record) {
-      return this.parseStages(record)
-        .map((stage) => stage.stageName + '：' + stage.status + (stage.message ? ' · ' + stage.message : ''))
-        .join('\n')
+    /**
+     * 阶段 chip 的 tooltip 逐行内容：名称 + 状态 + 耗时 + 失败原因
+     * <p>
+     * 耗时用 stagesResult 里的 startTime/endTime 现算：运行记录里没有单独的阶段耗时字段，
+     * 旧运行（无分阶段索引）也能看到「哪个阶段慢」。
+     * </p>
+     */
+    stageTipLines(record) {
+      return this.parseStages(record).map((stage) => {
+        const parts = [stage.stageName]
+        if (stage.status) parts.push(stage.status)
+        const duration = this.stageDuration(stage)
+        if (duration) parts.push(duration)
+        if (stage.message) parts.push(stage.message)
+        return parts.join(' · ')
+      })
+    },
+    /** 阶段耗时：优先用起止时间，其次用后端已算好的 duration */
+    stageDuration(stage) {
+      if (!stage) return ''
+      if (stage.startTime && stage.endTime) {
+        return this.formatDuration(stage.endTime - stage.startTime)
+      }
+      if (typeof stage.duration === 'number' && stage.duration > 0) {
+        return this.formatDuration(stage.duration)
+      }
+      return ''
+    },
+    /** 阶段数 ≤3 时 chip 里直接带耗时（多阶段时留给 tooltip，避免一行过长） */
+    inlineStageDuration(record) {
+      const list = this.parseStages(record)
+      return list.length > 0 && list.length <= 3
     },
     stageColor(status) {
       if (status === 'SUCCESS') return 'green'
@@ -543,6 +577,11 @@ export default {
 }
 .stage-inline {
   white-space: nowrap;
+}
+.stage-chip-time {
+  margin-left: 4px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
 }
 .event-timeline {
   padding-top: 4px;

@@ -210,10 +210,15 @@
                   </a-button>
                   <template #overlay>
                     <a-menu @click="({ key }) => addStage(key)">
-                      <a-menu-item key="BUILD">{{ $t('i18n_pipeline_stage_type_build') }}</a-menu-item>
-                      <a-menu-item key="COMMAND">{{ $t('i18n_pipeline_stage_type_command') }}</a-menu-item>
-                      <a-menu-item key="RELEASE">{{ $t('i18n_pipeline_stage_type_release') }}</a-menu-item>
-                      <a-menu-item key="NOTIFY">{{ $t('i18n_pipeline_stage_type_notify') }}</a-menu-item>
+                      <a-menu-item key="BUILD" data-testid="pipeline-add-stage-exec">
+                        {{ $t('i18n_pipeline_stage_type_exec') }}
+                      </a-menu-item>
+                      <a-menu-item key="RELEASE" data-testid="pipeline-add-stage-release">
+                        {{ $t('i18n_pipeline_stage_type_release') }}
+                      </a-menu-item>
+                      <a-menu-item key="NOTIFY" data-testid="pipeline-add-stage-notify">
+                        {{ $t('i18n_pipeline_stage_type_notify') }}
+                      </a-menu-item>
                     </a-menu>
                   </template>
                 </a-dropdown>
@@ -319,7 +324,7 @@
                 </a-col>
                 <a-col :span="24">
                   <a-form-item :label="$t('i18n_pipeline_stage_enabled')">
-                    <a-switch v-model:checked="current.enabled" />
+                    <a-switch v-model:checked="current.enabled" data-testid="pipeline-stage-enabled" />
                   </a-form-item>
                 </a-col>
                 <a-col :span="24">
@@ -356,9 +361,19 @@
                 </a-space>
               </a-form-item>
 
-              <!-- 构建 / 命令 -->
+              <!-- 执行（构建产物 / 仅命令）:同一个执行器,是否产出产物由开关决定,数据层仍是 BUILD/COMMAND 两个枚举值 -->
               <template v-if="current.type === 'BUILD' || current.type === 'COMMAND'">
                 <a-divider orientation="left">{{ $t('i18n_17a74824de') }}</a-divider>
+                <a-form-item
+                  :label="$t('i18n_pipeline_stage_artifact_toggle')"
+                  :help="$t('i18n_pipeline_stage_artifact_toggle_help')"
+                >
+                  <a-switch
+                    :checked="current.type === 'BUILD'"
+                    data-testid="pipeline-stage-artifact-toggle"
+                    @change="(checked) => setStageArtifact(current, checked)"
+                  />
+                </a-form-item>
                 <a-form-item :label="$t('i18n_pipeline_executor')">
                   <a-radio-group v-model:value="current.executor">
                     <a-radio value="local">{{ $t('i18n_pipeline_executor_local') }}</a-radio>
@@ -382,6 +397,7 @@
                       option-filter-prop="label"
                       :options="nodeOptions"
                       :placeholder="$t('i18n_pipeline_build_node')"
+                      data-testid="pipeline-stage-node"
                     />
                   </a-form-item>
                   <a-form-item :label="$t('i18n_pipeline_build_repo')">
@@ -392,6 +408,7 @@
                       option-filter-prop="label"
                       :options="repoOptions"
                       :placeholder="$t('i18n_pipeline_repo_placeholder')"
+                      data-testid="pipeline-stage-repo"
                       @change="() => onRepoChange(current)"
                     />
                   </a-form-item>
@@ -410,12 +427,13 @@
                           :options="refOptions(current)"
                           :loading="!!branchLoading[current.repoId]"
                           :placeholder="current.repoId ? $t('i18n_pipeline_ref_placeholder') : $t('i18n_pipeline_ref_need_repo')"
+                          data-testid="pipeline-stage-ref"
                         />
                       </a-col>
                     </a-row>
                   </a-form-item>
                   <a-form-item :label="$t('i18n_c972010694')">
-                    <a-input v-model:value="current.resultDirFile" :placeholder="$t('i18n_pipeline_result_dir_placeholder')" />
+                    <a-input v-model:value="current.resultDirFile" :placeholder="$t('i18n_pipeline_result_dir_placeholder')" data-testid="pipeline-stage-result-dir" />
                   </a-form-item>
                 </template>
                 <a-form-item v-else :label="$t('i18n_pipeline_work_dir')">
@@ -636,6 +654,7 @@
                               :options="{ mode: 'shell' }"
                               height="clamp(120px, 22vh, 260px)"
                               :placeholder="$t('i18n_pipeline_after_command_placeholder')"
+                              :data-testid="'pipeline-target-command-' + ti"
                             />
                           </a-form-item>
                         </template>
@@ -1979,12 +1998,26 @@ export default {
     },
     typeLabel(type) {
       const map = {
-        BUILD: this.$t('i18n_pipeline_stage_type_build'),
+        // 新增执行节点只有一个入口：默认开「产出构建产物」，落库类型仍写 BUILD
+        BUILD: this.$t('i18n_pipeline_stage_type_exec'),
+        // 旧命令阶段（历史数据）保留原名，不因改名丢掉用户语义
         COMMAND: this.$t('i18n_pipeline_stage_type_command'),
         RELEASE: this.$t('i18n_pipeline_stage_type_release'),
         NOTIFY: this.$t('i18n_pipeline_stage_type_notify')
       }
       return map[type] || type
+    },
+    /** 执行节点的「产出构建产物」开关：开=BUILD（收集 outputs），关=COMMAND（不收集） */
+    setStageArtifact(stage, checked) {
+      if (!stage) return
+      if (checked) {
+        stage.type = 'BUILD'
+        if (!stage.outputs || !stage.outputs.length) stage.outputs = ['**/*']
+        return
+      }
+      stage.type = 'COMMAND'
+      // 关掉产物就清空匹配规则：留着会被服务端按产物语义收集，和开关显示的状态不一致
+      stage.outputs = []
     },
     nextStageId() {
       let index = this.stages.length + 1
@@ -2091,6 +2124,7 @@ export default {
     },
     stageValid(stage) {
       if (!stage || !stage.id || !stage.name) return false
+      // 执行节点（构建产物 / 仅命令）共用一份校验：两者配置面相同，不再按类型分叉
       if (stage.type === 'BUILD' || stage.type === 'COMMAND') {
         if (!stage.run) return false
         if (stage.executor === 'node' && (!stage.nodeId || !stage.repoId)) return false
@@ -2115,10 +2149,15 @@ export default {
     stageInvalidReason(stage) {
       if (!stage.id || !stage.name) return this.$t('i18n_pipeline_stage_invalid_basic')
       if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && !stage.run) return this.$t('i18n_pipeline_stage_invalid_command')
-      if (stage.type === 'BUILD' && stage.executor === 'node' && (!stage.nodeId || !stage.repoId)) {
+      // 与服务端 PipelineStageValidator 同规则：两种执行类型都要校验节点/镜像
+      if (
+        (stage.type === 'BUILD' || stage.type === 'COMMAND') &&
+        stage.executor === 'node' &&
+        (!stage.nodeId || !stage.repoId)
+      ) {
         return this.$t('i18n_pipeline_stage_invalid_node')
       }
-      if (stage.type === 'BUILD' && stage.executor === 'container' && !stage.image) {
+      if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && stage.executor === 'container' && !stage.image) {
         return this.$t('i18n_pipeline_stage_invalid_image')
       }
       if (stage.type === 'RELEASE' && (!stage.targets || !stage.targets.length)) return this.$t('i18n_pipeline_stage_invalid_target')
@@ -2204,7 +2243,9 @@ export default {
           config.ref = this.composeRef(stage)
           config.resultDirFile = stage.resultDirFile || '/'
         }
-        if (stage.type === 'BUILD') {
+        // 旧数据里 COMMAND 可能带过 outputs（YAML/接口写入）：保留原值，避免保存时静默丢字段；
+        // 新数据由「产出构建产物」开关控制，关闭时 outputs 会被显式清空
+        if (stage.type === 'BUILD' || (stage.outputs && stage.outputs.length)) {
           config.outputs = stage.outputs || []
         }
         return config
@@ -2471,8 +2512,11 @@ export default {
         message.error(this.$t('i18n_pipeline_stage_key_duplicate') + '：' + duplicated.join(','))
         return
       }
-      // 与服务端同一条规则（i18n.pipeline_build_stage_required）：没有启用的构建阶段就没有产物可发布
-      if (!this.stages.some((stage) => stage.enabled && stage.type === 'BUILD')) {
+      // 与服务端同一条规则（i18n.pipeline_exec_stage_required）：至少一个启用的执行阶段（构建产物或仅命令）
+      const hasExecStage = this.stages.some(
+        (stage) => stage.enabled && (stage.type === 'BUILD' || stage.type === 'COMMAND')
+      )
+      if (!hasExecStage) {
         this.setStep(1)
         message.error(this.$t('i18n_pipeline_build_stage_required'))
         return

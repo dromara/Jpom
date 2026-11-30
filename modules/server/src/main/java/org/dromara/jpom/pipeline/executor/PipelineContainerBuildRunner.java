@@ -90,7 +90,8 @@ public class PipelineContainerBuildRunner {
         String containerName = "jpom-pipeline-build-" + System.nanoTime();
         map.put("dockerName", containerName);
         // 插件内部会用 logRecorder.info(...) 输出容器日志；传 null 会直接 NPE（实测）
-        map.put("logRecorder", BuildUtil.emptyLogRecorder());
+        map.put("logRecorder", context != null && context.getLogRecorder() != null
+            ? context.getLogRecorder() : BuildUtil.emptyLogRecorder());
         map.put("logConsumer", logSink);
         List<String> copy = ObjectUtil.defaultIfNull(dockerYmlDsl.getCopy(), new ArrayList<>());
         copy.add(FileUtil.getAbsolutePath(workDir) + StrUtil.COLON + workingDir + StrUtil.COLON + "true");

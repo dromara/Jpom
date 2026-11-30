@@ -18,6 +18,7 @@ import cn.keepbx.jpom.cron.ICron;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.cron.CronUtils;
+import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.dialect.DialectUtil;
 import org.dromara.jpom.pipeline.PipelineRunner;
@@ -61,10 +62,14 @@ public class PipelineInfoService extends BaseWorkspaceService<PipelineInfoModel>
      */
     @Override
     public int delByKey(String keyValue, HttpServletRequest request) {
+        // 运行线程仍在写日志/索引：先拒绝删除，否则删完会被重新写出孤儿文件
+        PipelineRunService runService = SpringUtil.getBean(PipelineRunService.class);
+        if (runService.hasActiveRun(keyValue)) {
+            throw new IllegalArgumentException(I18nMessageUtil.get("i18n.pipeline_delete_running.7c07"));
+        }
         int count = super.delByKey(keyValue, request);
         CronUtils.remove("pipeline:" + keyValue);
         try {
-            PipelineRunService runService = SpringUtil.getBean(PipelineRunService.class);
             List<PipelineRunModel> runs = runService.listByPipeline(keyValue);
             for (PipelineRunModel run : runs) {
                 runService.deleteRunData(run);

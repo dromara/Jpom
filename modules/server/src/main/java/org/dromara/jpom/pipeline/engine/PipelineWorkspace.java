@@ -220,6 +220,18 @@ public final class PipelineWorkspace {
     }
 
     /**
+     * 运行日志的阶段索引文件（派生数据：只记录阶段区间，丢了不影响日志本身）
+     *
+     * @param pipelineId 流水线
+     * @param runNumber  运行编号
+     * @return 文件（父目录已创建）
+     */
+    public File stageIndexFile(String pipelineId, int runNumber) {
+        File dir = FileUtil.mkdir(FileUtil.file(root, "log", safe(pipelineId)));
+        return FileUtil.file(dir, runNumber + ".stages");
+    }
+
+    /**
      * 列出本次运行所有源的挂载目录（诊断/日志用）
      *
      * @param pipelineId 流水线

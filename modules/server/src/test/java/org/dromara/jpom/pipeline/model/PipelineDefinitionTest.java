@@ -34,6 +34,15 @@ public class PipelineDefinitionTest {
         return source;
     }
 
+    private PipelineStageDef commandStage(String id) {
+        PipelineStageDef stage = new PipelineStageDef();
+        stage.setId(id);
+        stage.setName("check");
+        stage.setType(PipelineStageType.COMMAND);
+        stage.getConfig().put("run", "mvn test");
+        return stage;
+    }
+
     private PipelineStageDef buildStage(String id) {
         PipelineStageDef stage = new PipelineStageDef();
         stage.setId(id);
@@ -83,15 +92,38 @@ public class PipelineDefinitionTest {
     }
 
     @Test
-    public void definitionWithoutEnabledBuildStageRejected() {
+    public void definitionWithoutEnabledExecStageRejected() {
         PipelineStageDef disabled = buildStage("b1");
         disabled.setEnabled(false);
-        Assertions.assertThrows(PipelineValidateException.class, () ->
+        PipelineValidateException error = Assertions.assertThrows(PipelineValidateException.class, () ->
             definition(new PipelineSource[]{source("srv", "repo-a")},
                 new PipelineStageDef[]{disabled}).check());
-        Assertions.assertThrows(PipelineValidateException.class, () ->
+        Assertions.assertEquals("i18n.pipeline_exec_stage_required.7c04", error.getKey());
+        // 一个阶段都没有时更早报「至少一个阶段」
+        PipelineValidateException empty = Assertions.assertThrows(PipelineValidateException.class, () ->
             definition(new PipelineSource[]{source("srv", "repo-a")},
                 new PipelineStageDef[]{}).check());
+        Assertions.assertEquals("i18n.pipeline_stage_required.4c18", empty.getKey());
+    }
+
+    @Test
+    public void commandOnlyDefinitionPasses() {
+        // 纯命令流水线（只做测试/检查、不产出产物）也是合法定义
+        definition(new PipelineSource[]{source("srv", "repo-a")},
+            new PipelineStageDef[]{commandStage("c1")}).check();
+    }
+
+    @Test
+    public void approvalStageRejected() {
+        PipelineStageDef approval = new PipelineStageDef();
+        approval.setId("ap1");
+        approval.setName("审批");
+        approval.setType(PipelineStageType.APPROVAL);
+        PipelineValidateException error = Assertions.assertThrows(PipelineValidateException.class, () ->
+            definition(new PipelineSource[]{source("srv", "repo-a")},
+                new PipelineStageDef[]{buildStage("b1"), approval}).check());
+        Assertions.assertEquals("i18n.pipeline_stage_approval_unsupported.7c03", error.getKey());
+        Assertions.assertTrue(error.getDetail().contains("ap1"), error.getDetail());
     }
 
     @Test

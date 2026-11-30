@@ -153,15 +153,18 @@ public class BuildStageExecutor implements StageExecutor {
         if (code != 0 && failOnNonZero) {
             return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED, "命令退出码 " + code, startTime);
         }
-        // 收集产物
+        // 收集产物：只有声明了 outputs 才建目录并登记。命令阶段（不产出产物）留空，
+        // 避免空目录被当成产物交给发布阶段
         List<String> outputs = toStringList(config.get("outputs"));
-        File artifactDir = this.workspace.artifactDir(context.getPipelineId(), context.getRunNumber(), stage.getId());
         int copied = 0;
-        for (String pattern : outputs) {
-            copied += this.copyMatched(workDir, pattern, artifactDir, context.getLog());
+        if (CollUtil.isNotEmpty(outputs)) {
+            File artifactDir = this.workspace.artifactDir(context.getPipelineId(), context.getRunNumber(), stage.getId());
+            for (String pattern : outputs) {
+                copied += this.copyMatched(workDir, pattern, artifactDir, context.getLog());
+            }
+            context.putArtifact(stage.getId(), FileUtil.getAbsolutePath(artifactDir));
+            context.putVariable("PIPELINE_STAGE_" + stage.getId().toUpperCase() + "_ARTIFACT", FileUtil.getAbsolutePath(artifactDir));
         }
-        context.putArtifact(stage.getId(), FileUtil.getAbsolutePath(artifactDir));
-        context.putVariable("PIPELINE_STAGE_" + stage.getId().toUpperCase() + "_ARTIFACT", FileUtil.getAbsolutePath(artifactDir));
         String message = "退出码 " + code + "，产物 " + copied + " 个";
         return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.SUCCESS, message, startTime);
     }
@@ -224,15 +227,24 @@ public class BuildStageExecutor implements StageExecutor {
         }
         // 产物目录：与在线构建的「构建产物目录」同义（Ant 规则），留空表示打包整个工作区
         String resultDirFile = StrUtil.emptyToDefault((String) config.get("resultDirFile"), StrUtil.SLASH);
+        // 节点构建在远端执行，服务端读不到仓库里的 .env 文件：明确告知已忽略，避免「配了却没生效」的静默
+        if (StrUtil.isNotBlank((String) config.get("attachEnv"))) {
+            context.getLog().info("节点构建在远端执行，attachEnv 不生效，已忽略：" + config.get("attachEnv"));
+        }
         try {
             String error = this.nodeBuildRunner.run(context, stage.getId(), nodeId, repoId, ref, script, resultDirFile,
                 parseEnvLines((String) config.get("env")), context.getLog());
             if (error != null) {
                 return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.FAILED, error, startTime);
             }
-            String artifactPath = FileUtil.getAbsolutePath(
-                this.nodeBuildRunner.artifactRoot(context.getPipelineId(), context.getRunNumber()));
-            context.putArtifact(stage.getId(), artifactPath);
+            // 产物目录按阶段隔离（节点产物下载到合成的「流水线-阶段」构建目录下），
+            // 再复制到统一的阶段产物目录：产物下载/保留策略只认 artifacts/<pid>/<run>/<stageId>
+            File artifactRoot = this.nodeBuildRunner.artifactRoot(context.getPipelineId(), context.getRunNumber(), stage.getId());
+            if (artifactRoot != null) {
+                File stageArtifactDir = this.workspace.artifactDir(context.getPipelineId(), context.getRunNumber(), stage.getId());
+                FileUtil.copyContent(artifactRoot, stageArtifactDir, true);
+                context.putArtifact(stage.getId(), FileUtil.getAbsolutePath(stageArtifactDir));
+            }
             return StageResult.of(stage.getId(), stage.getName(), StageResult.Status.SUCCESS,
                 "节点构建完成：" + nodeId, startTime);
         } catch (Exception e) {

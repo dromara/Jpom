@@ -174,8 +174,11 @@ public class PipelineDefinition {
             // 阶段必填项与前端编辑页同一套规则：前端阻止保存的配置，接口也必须拒绝
             PipelineStageValidator.check(stage);
         }
-        if (stages.stream().noneMatch(stage -> stage.enabled() && stage.getType() == PipelineStageType.BUILD)) {
-            throw new PipelineValidateException("i18n.pipeline_build_stage_required.3e7a", null);
+        // 至少要有一个执行阶段（构建或命令）：只做测试/检查的纯命令流水线也要能保存。
+        // 审批阶段由 PipelineStageValidator 拒绝（有枚举值、没有执行器）。
+        if (stages.stream().noneMatch(stage -> stage.enabled()
+            && (stage.getType() == PipelineStageType.BUILD || stage.getType() == PipelineStageType.COMMAND))) {
+            throw new PipelineValidateException("i18n.pipeline_exec_stage_required.7c04", null);
         }
         this.checkHooks();
     }

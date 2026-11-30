@@ -143,6 +143,23 @@ public class PipelineStageValidatorTest {
     }
 
     @Test
+    public void commandStagePassesWithoutOutputs() {
+        // 命令阶段不产出产物：只要求命令，不要求 outputs
+        PipelineStageDef stage = stage("cmd", PipelineStageType.COMMAND);
+        stage.getConfig().put("run", "mvn -B test");
+        PipelineStageValidator.check(stage);
+    }
+
+    @Test
+    public void approvalStageRejected() {
+        PipelineStageDef stage = stage("approval", PipelineStageType.APPROVAL);
+        PipelineValidateException error = Assertions.assertThrows(PipelineValidateException.class,
+            () -> PipelineStageValidator.check(stage));
+        Assertions.assertEquals("i18n.pipeline_stage_approval_unsupported.7c03", error.getKey());
+        Assertions.assertTrue(error.getDetail().contains("approval"), "错误信息必须能定位到阶段：" + error.getDetail());
+    }
+
+    @Test
     public void notifyStageRequiresScript() {
         PipelineStageDef stage = stage("notify", PipelineStageType.NOTIFY);
         assertKey(PipelineStageValidator.KEY_NOTIFY_REQUIRED, () -> PipelineStageValidator.check(stage));

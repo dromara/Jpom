@@ -190,6 +190,10 @@ DEFAULT_TESTS=(
 	PipelineArtifactResolverTest
 	PipelineVersionFacadeTest
 	PipelineWorkspaceReuseTest
+	# 流水线分阶段日志：区间索引与字节游标读取、运行日志记录器、阶段索引边界（2026-11-28 阶段日志与执行节点合并）
+	PipelineRunLogTest
+	PipelineStageLogIndexTest
+	PipelineLogReaderRangeTest
 )
 
 MVN_BIN=${MVN:-mvn}
