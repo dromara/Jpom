@@ -94,6 +94,11 @@ const children = [
     component: () => import('../pages/ssh/session-list.vue')
   },
   {
+    path: '/ssh/tunnel',
+    name: 'ssh-tunnel-list',
+    component: () => import('../pages/ssh/tunnel.vue')
+  },
+  {
     path: '/ftp',
     name: 'node-ftp',
     component: () => import('../pages/ftp/ftp.vue')

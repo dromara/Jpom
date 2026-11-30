@@ -37,6 +37,7 @@ import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.SshTerminalExecuteLogService;
 import org.dromara.jpom.service.node.ssh.SshService;
+import org.dromara.jpom.service.sshtunnel.SshTunnelService;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,17 +66,20 @@ public class SshController extends BaseServerController {
     private final BuildInfoService buildInfoService;
     private final MachineSshServer machineSshServer;
     private final PipelineReferenceFinder pipelineReferenceFinder;
+    private final SshTunnelService sshTunnelService;
 
     public SshController(SshService sshService,
                          SshTerminalExecuteLogService sshTerminalExecuteLogService,
                          BuildInfoService buildInfoService,
                          MachineSshServer machineSshServer,
-                         PipelineReferenceFinder pipelineReferenceFinder) {
+                         PipelineReferenceFinder pipelineReferenceFinder,
+                         SshTunnelService sshTunnelService) {
         this.sshService = sshService;
         this.sshTerminalExecuteLogService = sshTerminalExecuteLogService;
         this.buildInfoService = buildInfoService;
         this.machineSshServer = machineSshServer;
         this.pipelineReferenceFinder = pipelineReferenceFinder;
+        this.sshTunnelService = sshTunnelService;
     }
 
 
@@ -178,6 +182,9 @@ public class SshController extends BaseServerController {
         // 判断是否绑定节点
         List<NodeModel> nodeBySshId = nodeService.getNodeBySshId(id);
         Assert.state(CollUtil.isEmpty(nodeBySshId), I18nMessageUtil.get("i18n.ssh_bound_to_node_message.7b64"));
+        // 隧道引用了这条 SSH 记录：先删隧道（否则转发端口会挂在一个不存在的配置上）
+        int tunnelCount = sshTunnelService.countBySshId(id);
+        Assert.state(tunnelCount <= 0, StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_ssh_bound.b109"), tunnelCount));
 
         sshService.delByKey(id, request);
         //
@@ -196,6 +203,9 @@ public class SshController extends BaseServerController {
         // 判断是否绑定节点
         List<NodeModel> nodeBySshId = nodeService.getNodeBySshId(id);
         Assert.state(CollUtil.isEmpty(nodeBySshId), I18nMessageUtil.get("i18n.ssh_bound_to_node_message.7b64"));
+        // 隧道引用了这条 SSH 记录：先删隧道（否则转发端口会挂在一个不存在的配置上）
+        int tunnelCount = sshTunnelService.countBySshId(id);
+        Assert.state(tunnelCount <= 0, StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_ssh_bound.b109"), tunnelCount));
 
         sshService.delByKey(id);
         //
