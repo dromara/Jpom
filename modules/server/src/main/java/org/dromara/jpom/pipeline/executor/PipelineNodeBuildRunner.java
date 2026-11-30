@@ -12,6 +12,7 @@ package org.dromara.jpom.pipeline.executor;
 import org.dromara.jpom.pipeline.engine.PipelineLog;
 import cn.hutool.core.util.StrUtil;
 import org.dromara.jpom.build.BuildExtraModule;
+import org.dromara.jpom.build.BuildRunner;
 import org.dromara.jpom.build.BuildRunnerOwner;
 import org.dromara.jpom.build.BuildUtil;
 import org.dromara.jpom.build.RemoteBuildRunner;
@@ -116,24 +117,82 @@ public class PipelineNodeBuildRunner {
                 // 流水线产物目录由阶段自己管理，不需要改写构建历史
             }
         };
-        RemoteBuildRunner runner = new RemoteBuildRunner(owner, taskData, extra, logRecorder, jobId, nodeId);
+        BuildRunner runner = this.createRunner(owner, taskData, extra, logRecorder, jobId, nodeId);
         // 节点构建没有本地进程：把「取消」注册给运行上下文，取消时下发到节点并等回执
         context.setStageCancel(reason -> runner.cancel(reason));
-        stageError[0] = runner.startReady();
-        if (stageError[0] == null) {
-            stageError[0] = runner.pull();
-        }
-        if (stageError[0] == null) {
-            stageError[0] = runner.executeCommand();
-        }
-        if (stageError[0] == null) {
-            stageError[0] = runner.packageFile();
+        // 与在线构建同一口径（BuildRunner#close 约定由编排层调用）：
+        // 派发配额与事件流连接必须在任何路径归还，否则一次流水线节点构建就把机器配额永久占住，
+        // 该机器后续构建（在线构建与流水线）会一直排队到超时。
+        try {
+            stageError[0] = runAndClose(runner);
+        } finally {
+            // 阶段抛异常时也必须摘掉取消回调：否则运行结束后还可能向已关闭的执行器下发取消，
+            // 与「执行 + 通知」阶段的收尾口径一致（PipelineContainerBuildRunner 同样在 finally 里清）。
+            context.setStageCancel(null);
         }
         // 只补阶段自己的开始/结束行；节点侧逐行输出已由 RemoteBuildRunner 写进同一个记录器，不重复转发
         log.info("节点构建结束：阶段 " + stageId + "，节点 " + nodeId + "，仓库 " + repositoryId
             + "，" + (stageError[0] == null ? "成功" : stageError[0]));
-        context.setStageCancel(null);
         return stageError[0];
+    }
+
+    /**
+     * 创建节点构建执行器（唯一装配点）
+     * <p>
+     * 单独抽出来有两个用途：新增执行器实现只改这里；单测可覆盖它注入假执行器，从而直接验证
+     * {@link #run} 的收尾契约（任何路径都 close），而不是只验证被调用的静态方法。
+     * </p>
+     *
+     * @param owner         构建编排对象（提供脚本与产物目录回调）
+     * @param taskData      本次构建数据
+     * @param extra         构建扩展配置
+     * @param logRecorder   日志出口
+     * @param jobId         节点侧 jobId
+     * @param nodeId        构建节点 id
+     * @return 执行器
+     */
+    BuildRunner createRunner(BuildRunnerOwner owner, TaskData taskData, BuildExtraModule extra,
+                             LogRecorder logRecorder, String jobId, String nodeId) {
+        return new RemoteBuildRunner(owner, taskData, extra, logRecorder, jobId, nodeId);
+    }
+
+    /**
+     * 执行节点构建并在**任何路径**归还执行器占用的资源（派发配额、事件流连接）
+     * <p>
+     * {@link BuildRunner#close()} 按约定由编排层调用（在线构建侧是 {@code BuildExecuteManage#finishRun} 的 finally）。
+     * 这里是流水线节点构建的唯一收尾点：正常结束、阶段返回错误、阶段抛异常三条路径都必须归还，否则一次构建就把
+     * 机器配额永久占住，该机器后续构建会一直排队到超时。
+     * </p>
+     *
+     * @param runner 节点构建执行器
+     * @return 第一个非空错误；全成功返回 null
+     */
+    static String runAndClose(BuildRunner runner) {
+        try {
+            return runStages(runner);
+        } finally {
+            runner.close();
+        }
+    }
+
+    /**
+     * 依次执行节点构建的四个阶段（准备 / 拉源码 / 执行 / 收产物），返回第一个错误
+     *
+     * @param runner 节点构建执行器
+     * @return 第一个非空错误；全成功返回 null
+     */
+    static String runStages(BuildRunner runner) {
+        String error = runner.startReady();
+        if (error == null) {
+            error = runner.pull();
+        }
+        if (error == null) {
+            error = runner.executeCommand();
+        }
+        if (error == null) {
+            error = runner.packageFile();
+        }
+        return error;
     }
 
     /**

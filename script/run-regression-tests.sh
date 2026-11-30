@@ -201,6 +201,10 @@ DEFAULT_TESTS=(
 	SshTunnelServiceSaveTest
 	# 错误响应使用真实 HTTP 状态码：未匹配路径 404、响应体 code 与状态码同口径（2026-11-30）
 	MyErrorControllerTest
+	# 节点构建生命周期：阶段失败/抛异常也必须归还派发配额与事件流连接（2026-11-30 复核修复）
+	PipelineNodeBuildRunnerLifecycleTest
+	# 国际化取文降级：MessageSource 解析失败不得把进程毒成 NoClassDefFoundError（2026-11-30 复核修复）
+	I18nMessageUtilFallbackTest
 )
 
 MVN_BIN=${MVN:-mvn}
