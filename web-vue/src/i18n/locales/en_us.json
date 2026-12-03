@@ -3448,5 +3448,7 @@
   "i18n_66d89ff03e": "My repositories",
   "i18n_4faf744ea0": "Shared with me",
   "i18n_12daa4e02f": "Source workspace",
-  "i18n_7c014972ca": "Read-only reference, maintained by the source workspace"
+  "i18n_7c014972ca": "Read-only reference, maintained by the source workspace",
+  "i18n_c523a6ed00": "Failed to load share targets, close the dialog and retry",
+  "i18n_f87b7cbaf1": "Only system administrators can configure cross-workspace sharing"
 }
