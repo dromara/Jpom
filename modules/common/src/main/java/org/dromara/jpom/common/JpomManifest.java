@@ -31,6 +31,7 @@ import org.dromara.jpom.JpomApplication;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.system.JpomRuntimeException;
 import org.dromara.jpom.util.CommandUtil;
+import org.dromara.jpom.util.ProcessIsolation;
 import org.dromara.jpom.util.JsonFileUtil;
 import org.dromara.jpom.util.PlatformUtil;
 import org.springframework.util.Assert;
@@ -112,6 +113,17 @@ public class JpomManifest {
      * 安装id
      */
     private String installId;
+    /**
+     * 所在 systemd 单元（如 {@code jpom-agent.service}）。
+     * <p>同机多插件端若落在同一单元，升级其中一个会按 {@code KillMode=control-group} 把另一个一并终止；
+     * 服务端据此做同机比对并在在线升级页给出提示。未由 systemd 单元托管时为空串。</p>
+     */
+    private final String serviceUnit = ProcessIsolation.serviceUnit();
+    /**
+     * 主机标识摘要（machine-id 的 sha1 前 12 位），用于识别「同一台主机上的多个插件端」。
+     * <p>只上报摘要不上报原值。读不到（Windows/受限容器）时为空串。</p>
+     */
+    private final String hostId = ProcessIsolation.hostId();
 
     private static JpomManifest buildJpomManifest() {
         JpomManifest jpomManifest = new JpomManifest();
@@ -317,6 +329,14 @@ public class JpomManifest {
 
     public String getOsName() {
         return osName;
+    }
+
+    public String getServiceUnit() {
+        return serviceUnit;
+    }
+
+    public String getHostId() {
+        return hostId;
     }
 
     public String getInstallId() {

@@ -35,6 +35,7 @@ import org.dromara.jpom.common.forward.NodeForward;
 import org.dromara.jpom.common.forward.NodeUrl;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.update.AgentEngine;
+import org.dromara.jpom.common.update.AgentIsolationDiagnostics;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.configuration.NodeConfig;
 import org.dromara.jpom.cron.CronUtils;
@@ -63,6 +64,7 @@ import org.springframework.util.Assert;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -494,6 +496,10 @@ public class MachineNodeServer extends BaseDbService<MachineNodeModel> implement
                     machineNodeModel.setOsName(jsonObject1.getString("osName"));
                     machineNodeModel.setJpomUptime(jsonObject1.getLong("upTime"));
                     machineNodeModel.setInstallId(jsonObject1.getString("installId"));
+                    // 托管事实：老版本插件端没有这两个键（getString 返回 null，落库为 NULL = 未上报），
+                    // 新版本未由单元托管时为 ""，两者在诊断里含义不同，不能被空值合并
+                    machineNodeModel.setJpomServiceUnit(jsonObject1.getString("serviceUnit"));
+                    machineNodeModel.setJpomHostId(jsonObject1.getString("hostId"));
                 });
             machineNodeModel.setJpomProjectCount(jsonObject.getIntValue("projectCount"));
             machineNodeModel.setJpomScriptCount(jsonObject.getIntValue("scriptCount"));
@@ -578,6 +584,29 @@ public class MachineNodeServer extends BaseDbService<MachineNodeModel> implement
      * 节点状态：检测超时（超过指定心跳周期没有刷新检测结果）
      */
     public static final int STATUS_CHECK_TIMEOUT = 5;
+
+    /**
+     * 同单元连带风险（机器 id -> 结论）
+     *
+     * <p>比对必须跨页：同一台机器上的两个插件端可能落在不同页，只看当前页会漏判。
+     * 判定逻辑在 {@link AgentIsolationDiagnostics}（纯函数、有单测），本方法只负责取事实。</p>
+     *
+     * @return 命中的风险；没有命中返回空 Map
+     */
+    public Map<String, AgentIsolationDiagnostics.SharedUnit> isolationWarnings() {
+        // 走实体层查询全表：分页接口的 limit 不能用 Integer.MAX_VALUE（数据库层会按该值预分配数组，
+        // 机器数一多直接触发 OutOfMemoryError: Requested array size exceeds VM limit）
+        List<MachineNodeModel> all = this.entityToBeanList(this.queryList(Entity.create()), false);
+        if (CollUtil.isEmpty(all)) {
+            return Collections.emptyMap();
+        }
+        List<AgentIsolationDiagnostics.Fact> facts = new ArrayList<>(all.size());
+        for (MachineNodeModel model : all) {
+            facts.add(new AgentIsolationDiagnostics.Fact(model.getId(), model.getName(),
+                model.getJpomHostId(), model.getJpomServiceUnit()));
+        }
+        return AgentIsolationDiagnostics.analyze(facts);
+    }
 
     /**
      * 折算节点状态：长时间没有刷新检测结果时，不能继续沿用"正常"
@@ -763,6 +792,12 @@ public class MachineNodeServer extends BaseDbService<MachineNodeModel> implement
             JSONObject info = this.queryInfo(machineNodeModel);
             AgentEngine agentEngine = AgentPackageResolver.resolveEngine(info);
             machineNodeModel.setJpomEngine(agentEngine.getName());
+            // 托管事实同样在保存时取一次：页面上的同单元提示不必等下一次心跳
+            JSONObject infoManifest = info == null ? null : info.getJSONObject("manifest");
+            if (infoManifest != null) {
+                machineNodeModel.setJpomServiceUnit(infoManifest.getString("serviceUnit"));
+                machineNodeModel.setJpomHostId(infoManifest.getString("hostId"));
+            }
             // 开启构建能力前校验引擎与能力：只有 Go 插件端（/info 声明 capabilities 含 build）才能承担构建
             if (machineNodeModel.getBuildEnabled() != null && machineNodeModel.getBuildEnabled() == 1) {
                 Assert.state(machineNodeModel.getBuildMaxConcurrency() == null || machineNodeModel.getBuildMaxConcurrency() > 0,

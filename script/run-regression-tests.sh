@@ -222,6 +222,10 @@ DEFAULT_TESTS=(
 	AgentEngineDetectTest
 	# SSH 凭据失效后的失败退避/熔断：连续失败达阈值暂停自动监控、成功即清零、强制重试跳过下一轮（2026-12-03 群反馈）
 	ConnectFailureGuardTest
+	# 插件端托管事实解析：cgroup v1/v2、会话作用域/容器根、machine-id 只上报摘要（2026-12-03 复查遗留）
+	ProcessIsolationTest
+	# 同机多插件端落在同一 systemd 单元的连带风险：双侧告警、跨主机/跨单元/未上报不误报（2026-12-03 复查遗留）
+	AgentIsolationDiagnosticsTest
 )
 
 MVN_BIN=${MVN:-mvn}

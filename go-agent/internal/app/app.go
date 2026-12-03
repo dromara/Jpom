@@ -335,6 +335,9 @@ func (a *App) UserAgent() string {
 // string (pid/upTime), the package timestamp is "yyyy-MM-dd HH:mm:ss" and
 // debug means "version == dev".
 func (a *App) Manifest() map[string]any {
+	// 托管事实（systemd 单元 / 主机标识）：Server 据此识别「同机多插件端落在同一单元」的连带升级风险。
+	// 与 Java 插件端 JpomManifest#getServiceUnit/#getHostId 同名同义；旧服务端忽略未知字段。
+	isolation := DetectIsolation()
 	return map[string]any{
 		"version":   a.Version,
 		"timeStamp": a.packageTime(),
@@ -361,6 +364,8 @@ func (a *App) Manifest() map[string]any {
 		// Server 侧 AgentPackageResolver 据此判断节点能否被选为构建节点；老 agent
 		// 没有该字段 → 自动排除，不需要版本号比较。旧字段保持不变（只增）。
 		"capabilities": []string{"build"},
+		"serviceUnit":  isolation.ServiceUnit,
+		"hostId":       isolation.HostID,
 	}
 }
 

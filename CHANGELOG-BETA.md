@@ -7,6 +7,9 @@
 1. 【server】修复 下载升级包没有超时：改分片（Range）下载，每片独立超时与重试、支持断点续传、失败提示带原因
 2. 【server】【web-vue】修复 下载升级包失败无任何提示（错误被注释）、按钮无 loading，现明确显示原因
 3. 【server】优化 分片下载成功后清理分片目录，残留分片按 TTL（默认 24 小时）自动清理，不留碎片
+4. 【agent】【agent-go】新增 插件端 /info 上报所在 systemd 单元与主机标识，供同机连带风险识别
+5. 【server】【web-vue】新增 在线升级页对同 systemd 单元的节点给出警示，升级前确认被连带的对端
+6. 【agent-go】修复 在线升级只换二进制不换 `bin/AgentGo.sh`，命令守卫与 cgroup 自检停在旧版本
 
 ### ⚠️ 升级说明
 
@@ -16,6 +19,19 @@
    配置项：`jpom.download.chunk-size-kb`（分片大小，默认 4096）、`jpom.download.chunk-timeout-seconds`（单片读空闲超时，默认 120）、`jpom.download.connect-timeout-seconds`（默认 15）、`jpom.download.retry-delay-seconds`（默认 2）、`jpom.download.part-ttl-hours`（碎片保留，默认 24）。
    说明：超时是「读空闲超时」——慢但连续的下载不受总时长限制；只有长时间没有数据才会中断并重试该分片。
    失败时提示会带下载地址（已脱敏）、耗时与超时配置；仍失败可在「在线升级 → 所有节点」用「上传升级包」规避下载中心。
+2. **同机多插件端必须各用独立 systemd 单元**：同一台机器上装两个插件端（不论 Java/Go）时，被另一个插件端
+   （或它的节点脚本）拉起的进程会落进对方的单元，对方升级/重启时 systemd 按 `KillMode=control-group` 连带终止它，
+   且没有守护就永久离线。本轮起：升级页对「与其它插件端共用同一单元」的节点显示红色「同单元风险」标记，
+   点「更新」时确认框会点名将被连带终止的对端；该提示依赖插件端上报托管事实，**老版本插件端不显示**（未知状态不臆测），
+   升级插件端后自动出现。排查/修复：在机器上执行 `systemctl status <单元>` 看 cgroup 里是否只有本插件端；
+   拆分方式为「独立目录 + 独立端口 + 独立单元」：`sudo bash bin/install-service.sh --base <安装目录> --engine <java|go> --instance <N> --user <运行用户>`。
+3. **不再允许在节点脚本/机器自由脚本里启动插件端**（本轮之前已有此行为，此前未在升级说明写明）：脚本执行环境注入
+   `JPOM_SCRIPT_EXEC=1`，`Agent.sh`/`AgentGo.sh` 的 `start` 会直接 `exit 3` 并说明原因。
+   存量的「用节点脚本装插件端」做法升级后会启动失败，请改用上面的 `install-service.sh` 建立单元；临时放行可设
+   `JPOM_ALLOW_AGENT_IN_SCRIPT=1`（不推荐，仍会被连带终止）。
+4. **Go 在线升级包现在携带启动脚本**：升级后会替换 `bin/AgentGo.sh` 与 `bin/install-service.sh`（旧脚本备份在
+   `bin/oldJars`），脚本摘要与 `agent.json.files` 不一致时整包拒绝、不做半替换。
+   Java 插件端的启动脚本仍随安装包发布（在线升级只替换 jar），需要更新脚本时用完整安装包覆盖 `bin/`。
 
 ------
 

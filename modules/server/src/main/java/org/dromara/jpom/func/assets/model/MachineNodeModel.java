@@ -154,6 +154,20 @@ public class MachineNodeModel extends BaseGroupNameModel implements INodeInfo {
     private String jpomEngine;
 
     /**
+     * 插件端所在的 systemd 单元（如 {@code jpom-agent.service}），心跳采集自 {@code /info} manifest。
+     * <p>空串表示「插件端已上报、但没有由 systemd 单元托管」；null 表示「老版本插件端未上报」。
+     * 与 {@link #jpomHostId} 一起用于识别同机多插件端落在同一单元的连带升级风险。</p>
+     */
+    private String jpomServiceUnit;
+
+    /**
+     * 插件端上报的主机标识摘要（machine-id 的 sha1 前 12 位）。
+     * <p>同机比对必须区分主机：不同机器上的单元名一模一样（都是 {@code jpom-agent.service}）。
+     * null/空表示未上报或无法判定（Windows、受限容器），此时不做同单元提示。</p>
+     */
+    private String jpomHostId;
+
+    /**
      * 传输方式。0 服务器拉取，1 节点机器推送
      * <p>
      * 注意：这是「状态采集方式」，不是通讯通道；通讯方式见 {@link #connectMode}。

@@ -3450,5 +3450,7 @@
   "i18n_12daa4e02f": "Source workspace",
   "i18n_7c014972ca": "Read-only reference, maintained by the source workspace",
   "i18n_c523a6ed00": "Failed to load share targets, close the dialog and retry",
-  "i18n_f87b7cbaf1": "Only system administrators can configure cross-workspace sharing"
+  "i18n_f87b7cbaf1": "Only system administrators can configure cross-workspace sharing",
+  "i18n_8b1f2c4d": "Shared unit",
+  "i18n_3e7d5a92": "The following agents share a systemd unit with another agent; upgrading them will terminate the other one:"
 }
