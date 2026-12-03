@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import javax.servlet.http.HttpServletRequest;
 
 /**
  * 仓库共享可见性、共享目标与列表短路的行为级测试
@@ -70,7 +71,7 @@ class RepositoryAccessServiceTest {
 
     @Test
     void getVisibleFallsBackToSharedRepository() {
-        javax.servlet.http.HttpServletRequest request = Mockito.mock(javax.servlet.http.HttpServletRequest.class);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         Mockito.when(repositoryService.getCheckUserWorkspace(request)).thenReturn("ws-b");
         Mockito.when(repositoryService.getByKey("r3", request, true)).thenReturn(null);
         Mockito.when(workspaceShareService.isShared(RepositoryShareable.SHARE_TYPE, "r3", "ws-b")).thenReturn(true);
@@ -95,7 +96,7 @@ class RepositoryAccessServiceTest {
 
     @Test
     void sharedListShortCircuitsWhenNothingShared() {
-        javax.servlet.http.HttpServletRequest request = Mockito.mock(javax.servlet.http.HttpServletRequest.class);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         Mockito.when(repositoryService.getCheckUserWorkspace(request)).thenReturn("ws-b");
         Mockito.when(repositoryService.parsePage(Mockito.anyMap())).thenReturn(new Page(1, 10));
         Mockito.when(workspaceShareService.sharedIds(RepositoryShareable.SHARE_TYPE, "ws-b"))
@@ -109,7 +110,7 @@ class RepositoryAccessServiceTest {
 
     @Test
     void sharedListUsesSharedIdsOnly() {
-        javax.servlet.http.HttpServletRequest request = Mockito.mock(javax.servlet.http.HttpServletRequest.class);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         Mockito.when(repositoryService.getCheckUserWorkspace(request)).thenReturn("ws-b");
         Mockito.when(repositoryService.parsePage(Mockito.anyMap())).thenReturn(new Page(1, 10));
         Mockito.when(workspaceShareService.sharedIds(RepositoryShareable.SHARE_TYPE, "ws-b"))
@@ -125,7 +126,7 @@ class RepositoryAccessServiceTest {
 
     @Test
     void getVisibleKeepsWorkspaceConditionAndRawCredentials() {
-        javax.servlet.http.HttpServletRequest request = Mockito.mock(javax.servlet.http.HttpServletRequest.class);
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
         RepositoryModel own = repository("r1", "ws-b");
         Mockito.when(repositoryService.getByKey("r1", request, false)).thenReturn(own);
         Assertions.assertSame(own, accessService.getVisible("r1", request, false));

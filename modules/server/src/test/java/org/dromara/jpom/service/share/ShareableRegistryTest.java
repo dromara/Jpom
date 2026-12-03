@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
+import javax.servlet.http.HttpServletRequest;
 
 /**
  * 适配器注册表：未知类型与不支持共享的类型必须拒绝
@@ -47,7 +48,7 @@ class ShareableRegistryTest {
             }
 
             @Override
-            public void assertOwner(String resourceId, javax.servlet.http.HttpServletRequest request) {
+            public void assertOwner(String resourceId, HttpServletRequest request) {
             }
         };
         ShareableRegistry registry = new ShareableRegistry(Collections.singletonList(disabled));

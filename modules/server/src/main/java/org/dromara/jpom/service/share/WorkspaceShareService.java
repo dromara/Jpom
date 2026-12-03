@@ -21,6 +21,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.HashMap;
 
 /**
  * 跨工作空间共享关系服务
@@ -112,8 +114,8 @@ public class WorkspaceShareService extends BaseDbService<ResourceShareModel> {
      * @param resourceIds  资源 id
      * @return 映射
      */
-    public java.util.Map<String, String> ownerWorkspaceMap(String resourceType, Collection<String> resourceIds) {
-        java.util.Map<String, String> map = new java.util.HashMap<>(Math.max(16, resourceIds.size() * 2));
+    public Map<String, String> ownerWorkspaceMap(String resourceType, Collection<String> resourceIds) {
+        Map<String, String> map = new HashMap<>(Math.max(16, resourceIds.size() * 2));
         if (StrUtil.isEmpty(resourceType) || CollUtil.isEmpty(resourceIds)) {
             return map;
         }
