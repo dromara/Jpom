@@ -9,8 +9,9 @@
  */
 package org.dromara.jpom.common.update;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * SSH 资产监控脚本探测到的插件端引擎归一化回归。
@@ -24,36 +25,36 @@ public class AgentEngineDetectTest {
 
     @Test
     public void testGoOnly() {
-        Assert.assertEquals("go", AgentEngine.normalizeDetected("go", 3323061));
+        assertEquals("go", AgentEngine.normalizeDetected("go", 3323061));
     }
 
     @Test
     public void testJavaOnly() {
-        Assert.assertEquals("java", AgentEngine.normalizeDetected("java", 2782606));
+        assertEquals("java", AgentEngine.normalizeDetected("java", 2782606));
     }
 
     @Test
     public void testBothEnginesKeepJavaFirst() {
-        Assert.assertEquals("java,go", AgentEngine.normalizeDetected("go,java", 1));
-        Assert.assertEquals("java,go", AgentEngine.normalizeDetected("java,go", 1));
+        assertEquals("java,go", AgentEngine.normalizeDetected("go,java", 1));
+        assertEquals("java,go", AgentEngine.normalizeDetected("java,go", 1));
     }
 
     @Test
     public void testCaseAndBlankNormalized() {
-        Assert.assertEquals("go", AgentEngine.normalizeDetected(" GO ", 1));
-        Assert.assertEquals("java,go", AgentEngine.normalizeDetected("Java , GO", 1));
+        assertEquals("go", AgentEngine.normalizeDetected(" GO ", 1));
+        assertEquals("java,go", AgentEngine.normalizeDetected("Java , GO", 1));
     }
 
     @Test
     public void testNoPidMeansNotDetected() {
-        Assert.assertEquals("", AgentEngine.normalizeDetected("java,go", 0));
-        Assert.assertEquals("", AgentEngine.normalizeDetected("java,go", null));
-        Assert.assertEquals("", AgentEngine.normalizeDetected("", 12));
-        Assert.assertEquals("", AgentEngine.normalizeDetected(null, 12));
+        assertEquals("", AgentEngine.normalizeDetected("java,go", 0));
+        assertEquals("", AgentEngine.normalizeDetected("java,go", null));
+        assertEquals("", AgentEngine.normalizeDetected("", 12));
+        assertEquals("", AgentEngine.normalizeDetected(null, 12));
     }
 
     @Test
     public void testUnknownValueIgnored() {
-        Assert.assertEquals("", AgentEngine.normalizeDetected("python", 12));
+        assertEquals("", AgentEngine.normalizeDetected("python", 12));
     }
 }
