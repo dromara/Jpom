@@ -130,6 +130,12 @@ public class SshTunnelAutoStartTask implements ILoadEvent, IAsyncLoad, Task {
             sshTunnelService.updateStatus(item.getId(), SshTunnelStatus.RUNNING, "", null, true);
         } catch (Exception e) {
             log.warn("auto start ssh tunnel fail: {} {}", item.getId(), item.getName(), e);
+            if (!ConnectFailureGuard.isCredentialFailure(e)) {
+                // 只有凭据失效才计入退避：目标机重启、网络抖动、转发端口被占用属于环境问题，
+                // 计入会在几分钟内把自动拉起永久停掉（与监控同一口径）
+                sshTunnelService.updateStatus(item.getId(), SshTunnelStatus.ERROR, e.getMessage(), null, false);
+                return;
+            }
             ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey);
             String message = e.getMessage();
             if (state != null && state.paused()) {

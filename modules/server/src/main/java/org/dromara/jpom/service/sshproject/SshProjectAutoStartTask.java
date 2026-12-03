@@ -98,6 +98,12 @@ public class SshProjectAutoStartTask implements ILoadEvent, IAsyncLoad, Task {
                 sshProjectService.execute(project, ConsoleCommandOp.start.name(), null);
                 connectFailureGuard.recordSuccess(guardKey);
             } catch (Exception e) {
+                if (!ConnectFailureGuard.isCredentialFailure(e)) {
+                    // 只有凭据失效才计入退避（与 SSH 资产监控、隧道自动拉起同一口径），
+                    // 主机不可达/执行超时等环境问题只记录，不累计
+                    log.warn("auto start ssh project fail (not credential): {} {}", project.getId(), project.getName(), e);
+                    continue;
+                }
                 ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey);
                 log.warn("auto start ssh project fail: {} {}, fail {} times, stopped={}",
                     project.getId(), project.getName(), state == null ? 0 : state.getFailCount(), state != null && state.isStopped(), e);
