@@ -13,6 +13,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
 import org.dromara.jpom.model.data.ResourceShareModel;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.service.h2db.BaseDbService;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +33,7 @@ import java.util.HashMap;
  *
  * @author jpom
  */
+@Slf4j
 @Service
 public class WorkspaceShareService extends BaseDbService<ResourceShareModel> {
 
@@ -147,13 +149,9 @@ public class WorkspaceShareService extends BaseDbService<ResourceShareModel> {
         Set<String> current = exists.stream()
             .map(ResourceShareModel::getTargetWorkspaceId)
             .collect(Collectors.toSet());
-        for (ResourceShareModel item : exists) {
-            if (!desired.contains(item.getTargetWorkspaceId())) {
-                Entity where = Entity.create();
-                where.set("id", item.getId());
-                this.del(where);
-            }
-        }
+        // 先补新增、再删多余。数据库访问是「一条语句一个连接」，跨语句没有可回滚的事务，
+        // 因此顺序上让失败偏向「多留一行」：多出来的共享行在界面上可见、可撤销，
+        // 少一行则会静默撤掉别人的访问权，属于不可接受的失败方向。
         for (String target : desired) {
             if (current.contains(target)) {
                 continue;
@@ -165,7 +163,36 @@ public class WorkspaceShareService extends BaseDbService<ResourceShareModel> {
             model.setTargetWorkspaceId(target);
             model.setPermission(ResourceShareModel.PERMISSION_READ_ONLY);
             model.setCreateUser(createUser);
+            this.insertShare(model);
+        }
+        for (ResourceShareModel item : exists) {
+            if (!desired.contains(item.getTargetWorkspaceId())) {
+                Entity where = Entity.create();
+                where.set("id", item.getId());
+                this.del(where);
+            }
+        }
+    }
+
+    /**
+     * 写入一行共享关系，撞唯一索引视为「并发写入已存在」
+     * <p>
+     * 两个请求同时授权同一 (资源, 目标空间) 时，后写入的一方会撞表上的唯一索引；共享关系本身是幂等的，
+     * 因此命中唯一冲突后复查一次，确认行已存在就当作成功，其它异常仍然抛出（不能把真正的写失败吞成成功）。
+     * </p>
+     *
+     * @param model 共享关系
+     */
+    private void insertShare(ResourceShareModel model) {
+        try {
             this.insert(model);
+        } catch (RuntimeException e) {
+            boolean exists = this.isShared(model.getResourceType(), model.getResourceId(), model.getTargetWorkspaceId());
+            if (!exists) {
+                throw e;
+            }
+            log.debug("share row already created by concurrent request: {} -> {}",
+                model.getResourceId(), model.getTargetWorkspaceId());
         }
     }
 

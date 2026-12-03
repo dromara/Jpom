@@ -180,7 +180,7 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :disabled="(listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
+                      :disabled="record.shared || (listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
                       @click="sortItemHander(record, index, 'top')"
                       >{{ $t('i18n_3d43ff1199') }}</a-button
                     >
@@ -189,7 +189,7 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :disabled="(listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
+                      :disabled="record.shared || (listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
                       @click="sortItemHander(record, index, 'up')"
                       >{{ $t('i18n_315eacd193') }}</a-button
                     >
@@ -198,7 +198,9 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :disabled="(listQuery.page - 1) * listQuery.limit + (index + 1) === listQuery.total"
+                      :disabled="
+                        record.shared || (listQuery.page - 1) * listQuery.limit + (index + 1) === listQuery.total
+                      "
                       @click="sortItemHander(record, index, 'down')"
                     >
                       {{ $t('i18n_17acd250da') }}
@@ -219,6 +221,7 @@
       :confirm-loading="confirmLoading"
       :title="$t('i18n_ed39deafd8')"
       :mask-closable="false"
+      :ok-button-props="{ disabled: !shareReady }"
       width="60%"
       @ok="handleEditOk"
     >
@@ -417,7 +420,7 @@
         </a-form-item>
 
         <a-form-item
-          v-if="temp.shareable && !temp.global"
+          v-if="temp.shareable && !temp.global && canConfigShare"
           :label="$t('i18n_fe07996c06')"
           name="sharingWorkspaceIds"
           :extra="$t('i18n_7c014972ca')"
@@ -426,9 +429,14 @@
             v-model:value="temp.sharingWorkspaceIds"
             mode="multiple"
             allow-clear
+            :loading="!shareLoaded"
             :options="workspaceOptions()"
             :placeholder="$t('i18n_fe07996c06')"
           />
+        </a-form-item>
+        <!-- 非系统管理员看不到共享选择，但要说明原因：静默隐藏会让人以为是页面出错 -->
+        <a-form-item v-else-if="temp.shareable && !temp.global" :label="$t('i18n_fe07996c06')">
+          <a-alert type="info" show-icon :message="$t('i18n_f87b7cbaf1')" />
         </a-form-item>
 
         <a-form-item :label="$t('i18n_67425c29a5')" name="timeout">
@@ -603,6 +611,8 @@ import {
 import { CHANGE_PAGE, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, parseTime } from '@/utils/const'
 import { getWorkspaceEnvAll, getWorkSpaceListAll } from '@/api/workspace'
 import CustomSelect from '@/components/customSelect'
+import { mapState } from 'pinia'
+import { useUserStore } from '@/stores/user'
 export default {
   components: {
     CustomInput,
@@ -646,6 +656,8 @@ export default {
       },
       total: 0,
       temp: {},
+      // 共享目标是否已回显完成：没加载完不允许提交，否则会把「空」当成「清空共享」
+      shareLoaded: true,
       isSystem: false,
       editVisible: false,
       giteeImportVisible: false,
@@ -811,6 +823,19 @@ export default {
     }
   },
   computed: {
+    ...mapState(useUserStore, ['userInfo']),
+    // 跨空间共享只允许系统管理员配置（与服务端 @SystemPermission 同一口径）
+    canConfigShare() {
+      const userInfo = this.userInfo || {}
+      return !!(userInfo.systemUser || userInfo.superSystemUser)
+    },
+    // 共享回显完成前禁用「确定」：避免打开即保存把既有共享清空
+    shareReady() {
+      if (!this.temp || !this.temp.shareable || !this.temp.id) {
+        return true
+      }
+      return this.shareLoaded
+    },
     // 分页
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
@@ -834,7 +859,10 @@ export default {
   watch: {},
   created() {
     this.loadData()
-    this.loadWorkspaceList()
+    if (this.canConfigShare) {
+      // GET /system/workspace/list_all 需要服务端管理权限：非管理员请求只会拿到「没有服务端管理权限」通知
+      this.loadWorkspaceList()
+    }
     //
     providerInfo().then((response) => {
       if (response.code === 200) {
@@ -918,15 +946,19 @@ export default {
     // },
     // 新增
     handleAdd() {
+      // 归属默认值必须显式给出：不赋值时「全局/当前空间」两个单选都不选中，用户看到的归属是猜的。
+      // 当前空间页面默认「当前空间」，全局仓库页面固定「全局」。
       this.temp = {
         repoType: 0,
         protocol: 0,
         shareable: true,
-        sharingWorkspaceIds: []
+        sharingWorkspaceIds: [],
+        global: !this.global
       }
       if (!this.global) {
-        this.temp = { ...this.temp, workspaceId: 'GLOBAL', global: true, shareable: false }
+        this.temp = { ...this.temp, workspaceId: 'GLOBAL', shareable: false }
       }
+      this.shareLoaded = true
 
       this.editVisible = true
     },
@@ -1012,18 +1044,35 @@ export default {
         sharingWorkspaceIds: [],
         workspaceId: ''
       }
-      if (!isGlobal && !record.shared) {
-        getRepositoryShareTargets({ id: record.id }).then((res) => {
-          if (res.code === 200) {
-            // 回显是异步的：用户可能已经先选了目标，不能被迟到的回显覆盖
-            const current = this.temp.sharingWorkspaceIds || []
-            if (current.length === 0) {
-              this.temp.sharingWorkspaceIds = res.data || []
+      const needShareEcho = !isGlobal && !record.shared && this.canConfigShare
+      this.shareLoaded = !needShareEcho
+      if (needShareEcho) {
+        getRepositoryShareTargets({ id: record.id })
+          .then((res) => {
+            if (res.code === 200) {
+              // 回显是异步的：用户可能已经先选了目标，不能被迟到的回显覆盖
+              const current = this.temp.sharingWorkspaceIds || []
+              if (current.length === 0) {
+                this.temp.sharingWorkspaceIds = res.data || []
+              }
+              this.shareLoaded = true
+            } else {
+              this.shareLoaded = false
+              this.notifyShareEchoFailed()
             }
-          }
-        })
+          })
+          .catch(() => {
+            this.shareLoaded = false
+            this.notifyShareEchoFailed()
+          })
       }
       this.editVisible = true
+    },
+    // 回显失败：明确告知原因，并且保持「确定」禁用，避免用空值覆盖既有共享
+    notifyShareEchoFailed() {
+      $notification.warning({
+        message: this.$t('i18n_c523a6ed00')
+      })
     },
     // 提交节点数据
     handleEditOk() {
@@ -1031,10 +1080,14 @@ export default {
       this.$refs['editForm'].validate().then(() => {
         // 提交数据
         this.confirmLoading = true
-        editRepository({
-          ...this.temp,
-          sharingWorkspaceIds: (this.temp.sharingWorkspaceIds || []).join(',')
-        })
+        const payload = { ...this.temp }
+        if (this.canConfigShare && this.shareLoaded) {
+          payload.sharingWorkspaceIds = (this.temp.sharingWorkspaceIds || []).join(',')
+        } else {
+          // 未加载完成或无权配置时不携带该字段：服务端把「未传」当作本次不涉及共享，而不是清空
+          delete payload.sharingWorkspaceIds
+        }
+        editRepository(payload)
           .then((res) => {
             if (res.code === 200) {
               // 成功

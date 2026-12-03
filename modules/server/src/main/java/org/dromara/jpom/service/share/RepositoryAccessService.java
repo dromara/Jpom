@@ -12,9 +12,12 @@ package org.dromara.jpom.service.share;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.db.sql.Condition;
 import cn.hutool.db.Page;
+import cn.hutool.db.sql.Condition;
+import cn.hutool.db.sql.Direction;
+import cn.hutool.db.sql.Order;
 import cn.hutool.extra.servlet.ServletUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.dialect.DialectUtil;
@@ -34,6 +37,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 仓库可见性与共享操作
@@ -44,19 +48,29 @@ import java.util.Set;
  *
  * @author jpom
  */
+@Slf4j
 @Service
 public class RepositoryAccessService {
+
+    /**
+     * 排序字段白名单：只允许列名形态的字符，取值再用 {@link DialectUtil#wrapField(String)} 包裹，
+     * 保证 {@code order_field} 这类请求参数不会被拼进 SQL
+     */
+    private static final Pattern SORT_FIELD_PATTERN = Pattern.compile("^[A-Za-z0-9_]+$");
 
     private final RepositoryService repositoryService;
     private final WorkspaceShareService workspaceShareService;
     private final WorkspaceService workspaceService;
+    private final ShareableRegistry shareableRegistry;
 
     public RepositoryAccessService(RepositoryService repositoryService,
                                    WorkspaceShareService workspaceShareService,
-                                   WorkspaceService workspaceService) {
+                                   WorkspaceService workspaceService,
+                                   ShareableRegistry shareableRegistry) {
         this.repositoryService = repositoryService;
         this.workspaceShareService = workspaceShareService;
         this.workspaceService = workspaceService;
+        this.shareableRegistry = shareableRegistry;
     }
 
     /**
@@ -120,6 +134,29 @@ public class RepositoryAccessService {
      */
     public RepositoryModel getOwnerRepository(String id, HttpServletRequest request) {
         return repositoryService.getByKeyAndGlobal(id, request);
+    }
+
+    /**
+     * 写操作前断言归属
+     * <p>
+     * 归属当前空间或全局数据放行（全局数据还要看创建人/系统管理员，由资源适配器判定）；
+     * 被共享方给出「只能回来源空间修改」的只读提示；其余情况与「数据不存在」同文案，
+     * 避免调用方用仓库 id 探测其它工作空间是否存在同名数据。
+     * </p>
+     *
+     * @param repositoryId 仓库 id
+     * @param request      请求
+     */
+    public void assertOwnerForWrite(String repositoryId, HttpServletRequest request) {
+        String workspaceId = repositoryService.getCheckUserWorkspace(request);
+        ShareableResource shareable = this.repositoryShareable();
+        String ownerWorkspaceId = shareable.ownerWorkspaceId(repositoryId);
+        boolean owner = StrUtil.equals(ownerWorkspaceId, workspaceId) || Const.WORKSPACE_GLOBAL.equals(ownerWorkspaceId);
+        if (!owner) {
+            Assert.state(!this.isSharedTo(repositoryId, workspaceId), I18nMessageUtil.get("i18n.repository_shared_readonly.2af3"));
+            throw new IllegalArgumentException(I18nMessageUtil.get("i18n.data_does_not_exist.b201"));
+        }
+        shareable.assertOwner(repositoryId, request);
     }
 
     /**
@@ -187,7 +224,11 @@ public class RepositoryAccessService {
      */
     public PageResultDto<RepositoryModel> listSharedTo(HttpServletRequest request) {
         Map<String, String> paramMap = new HashMap<>(ServletUtil.getParamMap(request));
+        // parsePage 会移除排序参数，先取出来，保证「共享给我」的列表和「我的仓库」一样能按列排序
+        String orderField = paramMap.get("order_field");
+        String order = paramMap.get("order");
         Page page = repositoryService.parsePage(paramMap);
+        this.applyOrder(page, orderField, order);
         String workspaceId = repositoryService.getCheckUserWorkspace(request);
         Set<String> ids = workspaceShareService.sharedIds(RepositoryShareable.SHARE_TYPE, workspaceId);
         if (CollUtil.isEmpty(ids)) {
@@ -203,6 +244,44 @@ public class RepositoryAccessService {
         this.eq(where, "repoType", paramMap.get("repoType"));
         this.eq(where, "group", paramMap.get("group"));
         return repositoryService.listPage(where, page, true);
+    }
+
+    /**
+     * 按请求参数设置排序（非法字段只记录并忽略，不把请求参数拼进 SQL）
+     *
+     * @param page       分页
+     * @param orderField 排序字段
+     * @param order      排序方向（{@code ascend}/{@code descend}）
+     */
+    private void applyOrder(Page page, String orderField, String order) {
+        if (StrUtil.isEmpty(orderField)) {
+            return;
+        }
+        String field = safeOrderField(orderField);
+        if (field == null) {
+            log.warn("ignore invalid order field: {}", orderField);
+            return;
+        }
+        page.addOrder(new Order(DialectUtil.wrapField(field),
+            StrUtil.equalsIgnoreCase(order, "ascend") ? Direction.ASC : Direction.DESC));
+    }
+
+    /**
+     * 排序字段白名单校验
+     * <p>
+     * 独立成静态方法：字段名的合法性判断可以脱离 Spring 上下文直接断言，
+     * 生产侧仍由 {@link DialectUtil#wrapField(String)} 完成方言包裹。
+     * </p>
+     *
+     * @param orderField 请求参数里的排序字段
+     * @return 合法返回去后缀后的字段名，非法返回 null
+     */
+    static String safeOrderField(String orderField) {
+        if (StrUtil.isEmpty(orderField)) {
+            return null;
+        }
+        String field = StrUtil.removeAll(orderField, "%");
+        return SORT_FIELD_PATTERN.matcher(field).matches() ? field : null;
     }
 
     /**
@@ -222,6 +301,15 @@ public class RepositoryAccessService {
             names.put(repositoryId, workspaceModel == null ? workspaceId : workspaceModel.getName());
         });
         return names;
+    }
+
+    /**
+     * 资源适配器：归属规则只由适配器解释，本类不直接判断仓库表
+     *
+     * @return 仓库适配器
+     */
+    private ShareableResource repositoryShareable() {
+        return shareableRegistry.require(RepositoryShareable.SHARE_TYPE);
     }
 
     private void like(Entity where, String field, String value) {

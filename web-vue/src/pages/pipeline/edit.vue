@@ -1613,16 +1613,15 @@ export default {
             this.repos = (res.data && res.data.result) || []
           }
         })
-        .then(() =>
-          // 共享给当前空间的仓库同样可被流水线引用：合并进候选项并标注来源
-          getSharedRepositoryList({ page: 1, limit: 100 }).then((res) => {
-            if (res.code === 200) {
-              const shared = ((res.data && res.data.result) || []).map((item) => ({ ...item, shared: true }))
-              const exists = new Set(this.repos.map((item) => item.id))
-              this.repos = this.repos.concat(shared.filter((item) => !exists.has(item.id)))
-            }
-          })
-        )
+        // 共享给当前空间的仓库同样可被流水线引用：合并进候选项并标注来源
+        .then(() => this.loadSharedRepos())
+        .then((shared) => {
+          const exists = new Set(this.repos.map((item) => item.id))
+          this.repos = this.repos.concat(shared.filter((item) => !exists.has(item.id)))
+        })
+        .catch(() => {
+          // 候选项加载失败不阻断编辑：已加载的部分仍可选用，运行期还有服务端可见性校验兜底
+        })
         .finally(() => {
           this.repoLoading = false
         })
@@ -1659,6 +1658,27 @@ export default {
       dockerSwarmListAll().then((res) => {
         if (res.code === 200) this.swarmList = res.data || []
       })
+    },
+    // 共享仓库可能不止一页：按 total 逐页取完再合并，避免固定 limit=100 时后面的仓库在候选里消失。
+    // 单页大小与仓库列表页保持一致（服务端 limit 上限 200），页数上限 50 用于兜住异常返回。
+    async loadSharedRepos() {
+      const pageSize = 100
+      const maxPage = 50
+      const shared = []
+      let total = 0
+      for (let page = 1; page <= maxPage; page++) {
+        const res = await getSharedRepositoryList({ page, limit: pageSize })
+        if (res.code !== 200) {
+          break
+        }
+        const rows = (res.data && res.data.result) || []
+        total = (res.data && res.data.total) || rows.length
+        shared.push(...rows.map((item) => ({ ...item, shared: true })))
+        if (shared.length >= total || rows.length === 0) {
+          break
+        }
+      }
+      return shared
     },
     loadBranches(repoId, force) {
       if (!repoId) return

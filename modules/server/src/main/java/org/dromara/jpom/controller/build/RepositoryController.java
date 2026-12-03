@@ -365,6 +365,13 @@ public class RepositoryController extends BaseServerController {
         // 共享设置由仓库归属方维护。sharingWorkspaceIds 为 null 表示本次不涉及共享（兼容未传该字段的旧客户端），
         // 传空串表示清空。归属以本次保存后的 workspaceId 为准，避免「全局 -> 工作空间」同次保存丢目标。
         boolean global = Const.WORKSPACE_GLOBAL.equals(repositoryModelReq.getWorkspaceId());
+        if (sharingWorkspaceIds != null && !this.canConfigCrossWorkspaceShare()) {
+            // 跨空间共享只允许系统管理员配置：非管理员的请求直接忽略该参数（不当成「清空」），
+            // 否则旧页面/直接调接口会用一次普通保存把别人配好的共享全部撤掉
+            log.info("ignore sharingWorkspaceIds, operator {} is not system administrator, repository {}",
+                this.getUser().getId(), repositoryModelReq.getId());
+            sharingWorkspaceIds = null;
+        }
         if (sharingWorkspaceIds != null || global) {
             RepositoryModel saved = new RepositoryModel();
             saved.setId(repositoryModelReq.getId());
@@ -386,12 +393,22 @@ public class RepositoryController extends BaseServerController {
         if (StrUtil.isEmpty(repositoryId)) {
             return;
         }
-        if (repositoryService.getByKey(repositoryId, request) != null) {
-            return;
-        }
-        String workspaceId = repositoryService.getCheckUserWorkspace(request);
-        boolean shared = repositoryAccessService.isSharedTo(repositoryId, workspaceId);
-        Assert.state(!shared, I18nMessageUtil.get("i18n.repository_shared_readonly.2af3"));
+        // 归属规则统一由仓库共享适配器解释：这里只表达「写操作前必须确认归属」，
+        // 被共享方的只读提示与「数据不存在」都在同一处给出
+        repositoryAccessService.assertOwnerForWrite(repositoryId, request);
+    }
+
+    /**
+     * 是否允许配置跨空间共享
+     * <p>
+     * 与「服务端管理权限」同一口径：系统管理员，或由系统账号派生的超级管理员；
+     * 非管理员在界面上不显示共享字段，服务端也必须忽略其提交的共享目标。
+     * </p>
+     *
+     * @return true 允许
+     */
+    private boolean canConfigCrossWorkspaceShare() {
+        return this.getUser().isSystemUser() || this.getUser().isSuperSystemUser();
     }
 
     /**
@@ -619,6 +636,9 @@ public class RepositoryController extends BaseServerController {
     @PostMapping(value = "/build/repository/delete")
     @Feature(method = MethodFeature.DEL)
     public Object delRepository(@ValidatorItem String id, HttpServletRequest request) {
+        // 先校验归属：不可见时直接按「数据不存在」返回，不能让后续引用检查的报错
+        // 把其它工作空间的流水线名称带出来（知道仓库 id 就能探测他空间的引用情况）
+        RepositoryModel keyAndGlobal = repositoryAccessService.getOwnerRepository(id, request);
         // 判断仓库是否被关联
         Entity entity = Entity.create();
         entity.set("repositoryId", id);
@@ -627,7 +647,6 @@ public class RepositoryController extends BaseServerController {
         // 流水线引用保护必须扫全部工作空间：GLOBAL 仓库可被任意空间引用、共享仓库可被被共享空间引用，
         // 只看当前空间会漏检并留下无法在界面上修正的悬空 repoId
         pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.REPOSITORY, id, null);
-        RepositoryModel keyAndGlobal = repositoryService.getByKeyAndGlobal(id, request);
         repositoryService.delByKey(keyAndGlobal.getId());
         repositoryAccessService.removeShares(id);
         File rsaFile = BuildUtil.getRepositoryRsaFile(id + ServerConst.ID_RSA);

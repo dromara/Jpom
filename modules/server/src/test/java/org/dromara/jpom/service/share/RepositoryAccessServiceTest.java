@@ -10,6 +10,8 @@
 package org.dromara.jpom.service.share;
 
 import cn.hutool.db.Page;
+import cn.hutool.db.sql.Direction;
+import cn.hutool.db.sql.Order;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.model.data.WorkspaceModel;
@@ -24,7 +26,9 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.servlet.http.HttpServletRequest;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
  * 仓库共享可见性、共享目标与列表短路的行为级测试
@@ -43,7 +47,9 @@ class RepositoryAccessServiceTest {
         repositoryService = Mockito.mock(RepositoryService.class);
         workspaceShareService = Mockito.mock(WorkspaceShareService.class);
         workspaceService = Mockito.mock(WorkspaceService.class);
-        accessService = new RepositoryAccessService(repositoryService, workspaceShareService, workspaceService);
+        ShareableRegistry registry = new ShareableRegistry(
+            Collections.singletonList(new RepositoryShareable(repositoryService)));
+        accessService = new RepositoryAccessService(repositoryService, workspaceShareService, workspaceService, registry);
     }
 
     private RepositoryModel repository(String id, String workspaceId) {
@@ -162,5 +168,57 @@ class RepositoryAccessServiceTest {
         Mockito.when(workspaceService.getByKey("ws-a")).thenReturn(workspaceModel);
         Map<String, String> names = accessService.shareOwnerNames(Collections.singletonList("r3"));
         Assertions.assertEquals("空间A", names.get("r3"));
+    }
+
+    @Test
+    void assertOwnerForWriteRoutesThroughShareableAdapter() {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(repositoryService.getCheckUserWorkspace(request)).thenReturn("ws-a");
+        Mockito.when(repositoryService.getByKey("r1", false)).thenReturn(repository("r1", "ws-a"));
+        Mockito.when(repositoryService.getByKeyAndGlobal("r1", request)).thenReturn(repository("r1", "ws-a"));
+        Assertions.assertDoesNotThrow(() -> accessService.assertOwnerForWrite("r1", request));
+        // 归属判定来自共享适配器：放行后仍要由适配器校验全局数据的创建人/管理员
+        Mockito.verify(repositoryService).getByKeyAndGlobal("r1", request);
+    }
+
+    @Test
+    void assertOwnerForWriteRejectsSharedWithReadonlyMessage() {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(repositoryService.getCheckUserWorkspace(request)).thenReturn("ws-b");
+        Mockito.when(repositoryService.getByKey("r3", false)).thenReturn(repository("r3", "ws-a"));
+        Mockito.when(workspaceShareService.isShared(RepositoryShareable.SHARE_TYPE, "r3", "ws-b")).thenReturn(true);
+        IllegalStateException error = Assertions.assertThrows(IllegalStateException.class,
+            () -> accessService.assertOwnerForWrite("r3", request), "被共享方必须只能读");
+        Assertions.assertTrue(error.getMessage().contains("i18n.repository_shared_readonly"),
+            "只读提示要能看懂：" + error.getMessage());
+        Mockito.verify(repositoryService, Mockito.never()).getByKeyAndGlobal("r3", request);
+    }
+
+    @Test
+    void assertOwnerForWriteHidesForeignRepositoryExistence() {
+        HttpServletRequest request = Mockito.mock(HttpServletRequest.class);
+        Mockito.when(repositoryService.getCheckUserWorkspace(request)).thenReturn("ws-b");
+        Mockito.when(repositoryService.getByKey("r4", false)).thenReturn(repository("r4", "ws-a"));
+        Mockito.when(workspaceShareService.isShared(RepositoryShareable.SHARE_TYPE, "r4", "ws-b")).thenReturn(false);
+        IllegalArgumentException error = Assertions.assertThrows(IllegalArgumentException.class,
+            () -> accessService.assertOwnerForWrite("r4", request), "他空间仓库必须按数据不存在处理");
+        Assertions.assertFalse(error.getMessage().contains("r4"), "报错不得回显仓库 id");
+    }
+
+    @Test
+    void safeOrderFieldAcceptsColumnName() {
+        // 共享列表与「我的仓库」同口径支持排序：合法列名原样返回，由方言包裹后进 SQL
+        Assertions.assertEquals("name", RepositoryAccessService.safeOrderField("name"));
+        Assertions.assertEquals("sortValue", RepositoryAccessService.safeOrderField("%sortValue%"));
+        Assertions.assertEquals("modifyTimeMillis", RepositoryAccessService.safeOrderField("modifyTimeMillis"));
+    }
+
+    @Test
+    void safeOrderFieldRejectsInjection() {
+        Assertions.assertNull(RepositoryAccessService.safeOrderField(null), "空值不排序");
+        Assertions.assertNull(RepositoryAccessService.safeOrderField(""), "空串不排序");
+        Assertions.assertNull(RepositoryAccessService.safeOrderField("name;DELETE FROM USER_INFO"), "带分隔符必须拒绝");
+        Assertions.assertNull(RepositoryAccessService.safeOrderField("name desc"), "带空格必须拒绝");
+        Assertions.assertNull(RepositoryAccessService.safeOrderField("(select 1)"), "子查询必须拒绝");
     }
 }
