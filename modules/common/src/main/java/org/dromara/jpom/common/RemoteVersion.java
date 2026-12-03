@@ -155,26 +155,17 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
      * @return 保存的文件
      */
     public static File downloadWithTimeout(String remoteUrl, File saveDir) {
-        // 下载中心走 Cloudflare，大文件连接被 reset 是常态（实测 demo 出网 4 分钟内 reset）：
-        // 传输层失败自动重试一次（403/4xx 不重试），仍失败才抛给调用方走「上传升级包」兜底。
-        DownloadFailedException last = null;
-        for (int attempt = 1; attempt <= DOWNLOAD_MAX_ATTEMPTS; attempt++) {
-            try {
-                return downloadOnce(remoteUrl, saveDir, attempt);
-            } catch (DownloadAuthorizeException e) {
-                throw e;
-            } catch (DownloadFailedException e) {
-                last = e;
-                if (attempt >= DOWNLOAD_MAX_ATTEMPTS) {
-                    break;
-                }
-                int retryDelay = timeoutSeconds(RETRY_DELAY_ENV, DOWNLOAD_RETRY_DELAY_SECONDS, 0, 60);
-                log.warn("download package attempt {}/{} failed, retrying in {}s: {}", attempt, DOWNLOAD_MAX_ATTEMPTS,
-                    retryDelay, e.getMessage());
-                ThreadUtil.sleep(retryDelay * 1000L);
+        // 分片（Range）下载：每片独立超时/重试、支持断点续传，成功后清理分片目录，
+        // 残留分片按 TTL 自动清理（见 HttpRangeDownloader）
+        try {
+            return HttpRangeDownloader.download(remoteUrl, saveDir);
+        } catch (HttpRangeDownloader.DownloadException e) {
+            String message = sanitizeDownloadMessage(e.getMessage());
+            if (e.isAuthorize()) {
+                throw new DownloadAuthorizeException(message);
             }
+            throw new DownloadFailedException(message, e);
         }
-        throw last;
     }
 
     private static File downloadOnce(String remoteUrl, File saveDir, int attempt) {

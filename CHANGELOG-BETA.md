@@ -4,15 +4,17 @@
 
 ### 🐞 解决BUG、优化功能
 
-1. 【server】修复 下载升级包没有超时：连接/读取超时、传输中断自动重试，失败提示带地址与耗时
+1. 【server】修复 下载升级包没有超时：改分片（Range）下载，每片独立超时与重试、支持断点续传、失败提示带原因
 2. 【server】【web-vue】修复 下载升级包失败无任何提示（错误被注释）、按钮无 loading，现明确显示原因
+3. 【server】优化 分片下载成功后清理分片目录，残留分片按 TTL（默认 24 小时）自动清理，不留碎片
 
 ### ⚠️ 升级说明
 
 1. **下载升级包（插件端升级包 / Go 升级容器）现在有超时与重试**：连接超时默认 15 秒、读取超时默认 300 秒，
    传输中断自动重试 1 次；此前底层超时为无限等待，下载中心（Cloudflare）对大文件连接重置时会一直挂住，
    页面表现为「点了没反应」、升级包永远停留在旧版本。
-   配置项：`jpom.download.connect-timeout-seconds`、`jpom.download.read-timeout-seconds`、`jpom.download.retry-delay-seconds`。
+   配置项：`jpom.download.chunk-size-kb`（分片大小，默认 4096）、`jpom.download.chunk-timeout-seconds`（单片读空闲超时，默认 120）、`jpom.download.connect-timeout-seconds`（默认 15）、`jpom.download.retry-delay-seconds`（默认 2）、`jpom.download.part-ttl-hours`（碎片保留，默认 24）。
+   说明：超时是「读空闲超时」——慢但连续的下载不受总时长限制；只有长时间没有数据才会中断并重试该分片。
    失败时提示会带下载地址（已脱敏）、耗时与超时配置；仍失败可在「在线升级 → 所有节点」用「上传升级包」规避下载中心。
 
 ------
