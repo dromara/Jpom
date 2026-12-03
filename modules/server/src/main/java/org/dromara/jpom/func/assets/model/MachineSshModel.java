@@ -72,7 +72,11 @@ public class MachineSshModel extends BaseGroupNameModel implements ISshInfo {
     /**
      * ssh连接状态
      * <p>
-     * 状态{0，无法连接，1 正常，2 禁用监控}
+     * 状态{0 无法连接，1 正常，2 禁用监控（资产所在分组在禁用监控名单中），3 监控已暂停}
+     * <p>
+     * 3 表示连续认证失败后自动监控已被退避收敛暂停/停止：此时只是不再建立连接，
+     * 上一次监控到的 OS、java 版本、插件端进程、docker 等信息仍保留，提示里带失败次数、
+     * 剩余等待秒数与最后错误摘要；人工「立即重试」或修改密码/密钥后回到 0/1。
      */
     private Integer status;
     /**

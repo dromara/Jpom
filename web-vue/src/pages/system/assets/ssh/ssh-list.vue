@@ -240,14 +240,18 @@
                   $t('i18n_e39de3376e')
                 }}</a-button>
                 <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
+                <!-- 只有「无法连接(0)」与「监控已暂停(3)」允许立即重试；禁用监控(2)点了也只会被跳过，改为展示原因 -->
                 <a-button
-                  v-if="record.status !== 1"
+                  v-if="record.status === 0 || record.status === 3"
                   size="small"
                   type="primary"
                   :loading="retryLoadingId === record.id"
                   @click="handleRetryMonitor(record)"
                   >{{ $t('i18n_7f913a4654') }}</a-button
                 >
+                <a-tooltip v-else-if="record.status === 2" :title="record.statusMsg || $t('i18n_46158d0d6e')">
+                  <a-tag color="orange">{{ $t('i18n_46158d0d6e') }}</a-tag>
+                </a-tooltip>
                 <a-button size="small" type="primary" @click="handleViewWorkspaceSsh(record)">{{
                   $t('i18n_1c3cf7f5f0')
                 }}</a-button>
@@ -1036,6 +1040,9 @@ export default {
               $notification.warning({ message: res.data.statusMsg || res.msg })
             }
             this.loadData()
+          } else if (res.code !== 200) {
+            // 频率限制等业务拦截：服务端已给出可读提示，不要静默失败
+            $notification.warning({ message: res.msg })
           }
         })
         .finally(() => {

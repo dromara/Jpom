@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.service.connect;
 
+import com.jcraft.jsch.JSchException;
 import org.dromara.jpom.configuration.AssetsConfig;
 import org.junit.jupiter.api.Test;
 
@@ -170,6 +171,83 @@ public class ConnectFailureGuardTest {
             assertTrue(guard.allowAttempt(KEY), "开关关闭时必须保持旧的重试行为");
         }
         assertNull(guard.state(KEY));
+    }
+
+    /**
+     * 网络类失败（主机不可达 / 连接超时 / 命令执行超时）不属于凭据失效：连续 10 次仍必须允许下一轮重试
+     * <p>
+     * 反证：把「任何异常都计数」的旧实现放回来（判定恒为 true），第 5 次后 {@code allowAttempt} 会变 false，
+     * 本用例立刻失败。
+     */
+    @Test
+    public void testNetworkFailureNeverCounts() {
+        ConnectFailureGuard guard = this.newGuard();
+        Throwable[] networkFailures = {
+            new JSchException("java.net.ConnectException: Connection refused"),
+            new JSchException("timeout: socket is not established"),
+            new JSchException("Session.connect: SocketTimeoutException: connect timed out"),
+            new JSchException("session is down"),
+        };
+        for (int i = 0; i < 10; i++) {
+            Throwable failure = networkFailures[i % networkFailures.length];
+            assertFalse(ConnectFailureGuard.isCredentialFailure(failure), "不应判定为凭据失败：" + failure.getMessage());
+            // 与调用方同一规则：只有认证失败才记录，网络类失败只更新状态
+            if (ConnectFailureGuard.isCredentialFailure(failure)) {
+                guard.recordFailure(KEY, failure.getMessage());
+            }
+            assertTrue(guard.allowAttempt(KEY), "网络类失败第 " + (i + 1) + " 次后仍应允许重试");
+        }
+        assertNull(guard.state(KEY), "网络类失败不应产生退避状态");
+    }
+
+    /**
+     * 认证类失败按原规则收敛：3 次退避、5 次停止，并把最后错误摘要带进状态（界面提示要用）
+     */
+    @Test
+    public void testCredentialFailureStillBacksOff() {
+        ConnectFailureGuard guard = this.newGuard();
+        assertTrue(ConnectFailureGuard.isCredentialFailure(new JSchException("Auth fail")));
+        assertTrue(ConnectFailureGuard.isCredentialFailure(new JSchException("Auth cancel")));
+        assertTrue(ConnectFailureGuard.isCredentialFailure(new JSchException("USERAUTH fail")));
+        assertTrue(ConnectFailureGuard.isCredentialFailure(new JSchException("invalid privatekey: xxx")));
+        assertFalse(ConnectFailureGuard.isCredentialFailure(null));
+        // 包装异常也要能识别（JschUtils 会把原始异常包一层）
+        assertTrue(ConnectFailureGuard.isCredentialFailure(new IllegalStateException("exec failed", new JSchException("Auth fail"))));
+
+        ConnectFailureGuard.FailureState pausedState = null;
+        for (int i = 1; i <= 3; i++) {
+            pausedState = guard.recordFailure(KEY, "Auth fail");
+        }
+        assertNotNull(pausedState);
+        assertEquals(3, pausedState.getFailCount());
+        assertTrue(pausedState.paused());
+        assertEquals("Auth fail", pausedState.getLastError(), "暂停提示必须能带出最后错误摘要");
+        assertFalse(guard.allowAttempt(KEY));
+
+        guard.reset(KEY);
+        ConnectFailureGuard.FailureState stopped = null;
+        for (int i = 0; i < 5; i++) {
+            stopped = guard.recordFailure(KEY, "Auth fail");
+        }
+        assertNotNull(stopped);
+        assertTrue(stopped.isStopped());
+        assertFalse(guard.allowAttempt(KEY));
+        assertTrue(stopped.getLastError().contains("Auth fail"), stopped.getLastError());
+    }
+
+    /**
+     * 错误摘要必须截断：状态消息要落库并展示在列表 tooltip 上，不能把整段堆栈塞进去
+     */
+    @Test
+    public void testLastErrorTruncated() {
+        ConnectFailureGuard guard = this.newGuard();
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < 500; i++) {
+            builder.append('x');
+        }
+        ConnectFailureGuard.FailureState state = guard.recordFailure(KEY, builder.toString());
+        assertNotNull(state);
+        assertTrue(state.getLastError().length() <= 200, "错误摘要应截断到 200 字符以内，实际 " + state.getLastError().length());
     }
 
     /**

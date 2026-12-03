@@ -63,6 +63,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * @author bwcx_jzy
@@ -80,11 +81,23 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
      * 监控暂停状态（管理员手工禁用监控为 2）
      */
     private static final int STATUS_PAUSED = 3;
+    /**
+     * 「立即重试」的最小间隔（毫秒）
+     * <p>
+     * 连点会串行发起多次 SSH 登录，凭据仍错误时等于人为制造登录失败风暴（还可能触发目标机的
+     * fail2ban / sshd MaxStartups 限制），因此同一资产在该间隔内只允许一次重试。
+     */
+    private static final long RETRY_MIN_INTERVAL_MILLIS = 5000L;
     @Resource
     @Lazy
     private SshService sshService;
     @Resource
     private ConnectFailureGuard connectFailureGuard;
+
+    /**
+     * 「立即重试」的最近一次触发时间，key 为资产 ID
+     */
+    private final Map<String, Long> retryAttemptAtMap = new ConcurrentHashMap<>();
 
     private final JpomApplication jpomApplication;
     private final ClusterInfoService clusterInfoService;
@@ -229,7 +242,7 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
                 // 不需要更新
                 return;
             }
-            this.updateStatus(machineSshModel.id(), 2, I18nMessageUtil.get("i18n.disable_monitoring.4615"));
+            this.updateStatus(machineSshModel.id(), 2, this.disableMonitorMessage(machineSshModel));
             return;
         }
         String guardKey = this.guardKey(machineSshModel.getId());
@@ -262,9 +275,16 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
             } else {
                 log.error(I18nMessageUtil.get("i18n.monitor_ssh_exception.e9ce"), machineSshModel.getName(), e);
             }
-            ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey);
+            if (!ConnectFailureGuard.isCredentialFailure(e)) {
+                // 主机不可达、连接/命令执行超时、脚本输出异常都不是凭据问题：只记录与更新状态，
+                // 不进入退避计数，避免目标机重启或网络抖动把资产在几分钟内推到「停止自动监控」
+                this.updateStatus(machineSshModel.getId(), 0, message);
+                return;
+            }
+            ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey, message);
             if (state != null && state.paused()) {
-                this.updateStatus(machineSshModel.getId(), STATUS_PAUSED, this.guardMessage(machineSshModel.getName(), state));
+                // 暂停/停止只改状态与提示：资产上一次探测到的 java/docker/OS 信息仍然有效，不能清空
+                this.updateStatusOnly(machineSshModel.getId(), STATUS_PAUSED, this.guardMessage(machineSshModel.getName(), state));
             } else {
                 this.updateStatus(machineSshModel.getId(), 0, message);
             }
@@ -306,7 +326,7 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
             // 已停止且状态已落库，不再重复写
             return;
         }
-        this.updateStatus(machineSshModel.getId(), STATUS_PAUSED, this.guardMessage(machineSshModel.getName(), state));
+        this.updateStatusOnly(machineSshModel.getId(), STATUS_PAUSED, this.guardMessage(machineSshModel.getName(), state));
     }
 
     /**
@@ -317,10 +337,24 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
      * @return 提示
      */
     private String guardMessage(String name, ConnectFailureGuard.FailureState state) {
+        // 暂停/停止后不再建连，界面提示必须自带失败次数、剩余等待与最后错误，否则用户看不到原因
+        String lastError = Opt.ofBlankAble(state.getLastError())
+            .orElseGet(() -> I18nMessageUtil.get("i18n.ssh_monitor_no_error_detail.7c6f"));
         if (state.isStopped()) {
-            return StrUtil.format(I18nMessageUtil.get("i18n.monitor_ssh_retry_stopped.bf4f"), name, state.getFailCount());
+            return StrUtil.format(I18nMessageUtil.get("i18n.monitor_ssh_retry_stopped_detail.7c2b"), name, state.getFailCount(), lastError);
         }
-        return StrUtil.format(I18nMessageUtil.get("i18n.monitor_ssh_retry_paused.2f32"), name, state.getFailCount(), state.remainingSeconds());
+        return StrUtil.format(I18nMessageUtil.get("i18n.monitor_ssh_retry_paused_detail.7c1b"), name, state.getFailCount(), state.remainingSeconds(), lastError);
+    }
+
+    /**
+     * 分组命中「禁用监控」名单时的提示
+     *
+     * @param machineSshModel 资产
+     * @return 提示（含命中原因，便于用户判断是该改分组还是改配置）
+     */
+    private String disableMonitorMessage(MachineSshModel machineSshModel) {
+        String groupName = StrUtil.emptyToDefault(machineSshModel.getGroupName(), StrUtil.DASHED);
+        return StrUtil.format(I18nMessageUtil.get("i18n.ssh_monitor_group_disabled.7c4d"), machineSshModel.getName(), groupName);
     }
 
     /**
@@ -332,10 +366,37 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
     public MachineSshModel retryMonitor(String id) {
         MachineSshModel machineSshModel = this.getByKey(id, false);
         Assert.notNull(machineSshModel, I18nMessageUtil.get("i18n.ssh_not_exist.2e40"));
+        this.assertRetryInterval(id);
         connectFailureGuard.reset(this.guardKey(id));
         this.updateMonitor(machineSshModel);
         // 重新读取（脱敏后的）结果
         return this.getByKey(id);
+    }
+
+    /**
+     * 「立即重试」频率限制：同一资产 {@link #RETRY_MIN_INTERVAL_MILLIS} 内只允许触发一次
+     * <p>
+     * 判断与占用在同一个原子操作里完成，连点或多标签页并发只有一个请求能真正发起登录，
+     * 其余的当场返回提示，避免凭据仍旧错误时把目标机 sshd 打满。
+     *
+     * @param id 资产 ID
+     */
+    private void assertRetryInterval(String id) {
+        long now = System.currentTimeMillis();
+        long[] waitMillis = new long[1];
+        this.retryAttemptAtMap.compute(id, (key, lastAttemptAt) -> {
+            if (lastAttemptAt != null) {
+                long elapsed = now - lastAttemptAt;
+                if (elapsed >= 0 && elapsed < RETRY_MIN_INTERVAL_MILLIS) {
+                    waitMillis[0] = RETRY_MIN_INTERVAL_MILLIS - elapsed;
+                    return lastAttemptAt;
+                }
+            }
+            return now;
+        });
+        Assert.state(waitMillis[0] <= 0, () -> StrUtil.format(
+            I18nMessageUtil.get("i18n.retry_monitor_too_frequent.7c3c"),
+            (waitMillis[0] + 999) / 1000));
     }
 
     /**
@@ -456,7 +517,10 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
     }
 
     /**
-     * 更新 ssh状态
+     * 更新 ssh状态，并清空监控探测结果
+     * <p>
+     * 只用于「无法连接」：连不上时上一次的 java 版本、插件端进程、docker、OS 占用都已不可信，
+     * 保留反而会误导。暂停/停止/禁用监控请用 {@link #updateStatusOnly(String, int, String)}。
      *
      * @param id     ID
      * @param status 状态值
@@ -476,6 +540,24 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
         machineSshModel.setJavaVersion("");
         machineSshModel.setJpomAgentPid(0);
         machineSshModel.setJpomEngine(StrUtil.EMPTY);
+        super.updateById(machineSshModel);
+    }
+
+    /**
+     * 只更新状态与提示，保留上一次监控到的资产信息
+     * <p>
+     * 用于「监控已暂停 / 已禁用监控」：此时只是停止建立连接，java 版本、插件端进程、docker、OS
+     * 等信息仍是最后一次探测结果，清空会让列表显示成「no java / docker 未安装」，把暂停误读成环境坏了。
+     *
+     * @param id     ID
+     * @param status 状态值
+     * @param msg    提示消息
+     */
+    private void updateStatusOnly(String id, int status, String msg) {
+        MachineSshModel machineSshModel = new MachineSshModel();
+        machineSshModel.setId(id);
+        machineSshModel.setStatus(status);
+        machineSshModel.setStatusMsg(msg);
         super.updateById(machineSshModel);
     }
 
