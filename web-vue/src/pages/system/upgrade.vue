@@ -116,7 +116,13 @@
               <!-- 按集群实际存在的插件端类型逐条展示升级包状态：混合部署时 Java 与 Go 各自一份 -->
               <template v-for="row in packageRows" :key="row.key">
                 <a-tag :color="row.color">{{ row.label }}</a-tag>
-                <a-button v-if="row.needDownload" type="link" size="small" @click="downloadPackageEvent(row)">
+                <a-button
+                  v-if="row.needDownload"
+                  type="link"
+                  size="small"
+                  :loading="packageDownloading"
+                  @click="downloadPackageEvent(row)"
+                >
                   <DownloadOutlined />{{ row.actionText }}
                 </a-button>
               </template>
@@ -294,6 +300,7 @@ export default {
       overview: {
         engines: { java: 0, go: 0, unknown: 0 },
         packages: [],
+        packageDownloading: false,
         latestVersion: ''
       },
       temp: {},
@@ -937,14 +944,30 @@ export default {
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
         onOk: () => {
-          return downloadRemote({ engine, platform }).then((res) => {
-            if (res.code === 200) {
-              $notification.success({ message: res.msg })
+          // 下载升级包可能有几十 MB（下载中心慢链路更久）：用 loading 防止重复点击，
+          // 失败必须把服务端原因显示出来（此前 error 提示被注释掉，用户只看到弹窗关闭，误以为「点了没反应」）
+          this.packageDownloading = true
+          return downloadRemote({ engine, platform })
+            .then((res) => {
+              if (res.code === 200) {
+                $notification.success({ message: res.msg })
+              } else {
+                $notification.error({
+                  message: this.$t('i18n_ddf0c97bce'),
+                  description: res.msg
+                })
+              }
+            })
+            .catch((error) => {
+              $notification.error({
+                message: this.$t('i18n_ddf0c97bce'),
+                description: (error && error.message) || String(error)
+              })
+            })
+            .finally(() => {
+              this.packageDownloading = false
               this.getNodeList()
-            } else {
-              //$notification.error({ message: res.msg });
-            }
-          })
+            })
         }
       })
     },

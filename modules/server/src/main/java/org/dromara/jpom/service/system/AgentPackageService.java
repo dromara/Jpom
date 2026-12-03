@@ -250,8 +250,12 @@ public class AgentPackageService {
         File agentPath = serverConfig.getAgentPath();
         File downloadFile;
         try {
-            downloadFile = HttpUtil.downloadFileFromUrl(goUrl, agentPath);
-        } catch (HttpException e) {
+            // 统一走带超时的下载：hutool 默认无限等待，慢链路下会让「下载升级包」永久挂起
+            downloadFile = RemoteVersion.downloadWithTimeout(goUrl, agentPath);
+        } catch (RemoteVersion.DownloadAuthorizeException e) {
+            // 授权失败（403）不再回退别名地址，直接给出可读提示
+            throw this.downloadFailed(targetPlatform, e);
+        } catch (RuntimeException e) {
             if (!AgentPackageResolver.DEFAULT_PLATFORM.equals(targetPlatform)) {
                 throw this.downloadFailed(targetPlatform, e);
             }
@@ -263,9 +267,9 @@ public class AgentPackageService {
             log.warn("{} {}", StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"), targetPlatform, this.sanitize(e.getMessage())),
                 "fallback to alias " + aliasUrl);
             try {
-                downloadFile = HttpUtil.downloadFileFromUrl(aliasUrl, agentPath);
+                downloadFile = RemoteVersion.downloadWithTimeout(aliasUrl, agentPath);
                 goUrl = aliasUrl;
-            } catch (HttpException fallbackException) {
+            } catch (RuntimeException fallbackException) {
                 throw this.downloadFailed(targetPlatform, fallbackException);
             }
         }

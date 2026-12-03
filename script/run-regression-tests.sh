@@ -73,6 +73,8 @@ DEFAULT_TESTS=(
 	PermissionInterceptorNodeDataTest
 	# IP 访问判定：读不到 IP 配置必须回「配置读取失败」而不是 999 IP 拒绝（2026-11-21 重启计划群反馈）
 	IpInterceptorAccessTest
+	# 安装包下载超时/403/非 2xx 行为（历史缺陷：hutool 默认无限等待，导致「下载升级包」永久挂起、插件端升级每版失败）
+	RemoteVersionDownloadTimeoutTest
 	# WebSocket 握手鉴权（Origin / 会话 / 禁用账号）
 	ServerWebSocketInterceptorTest
 	# WebSocket 功能权限口径：资产页/系统级入口（无工作空间）交回系统管理员判定，不得拼 "null-<METHOD>" 查绑定（2026-12-03 优质用户群反馈）
