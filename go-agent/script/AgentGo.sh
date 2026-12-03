@@ -115,10 +115,13 @@ report_detached() {
   fi
 }
 
+# wait_agent_pid <child|""> <loops> ：按 pid 文件确认插件端就绪，默认 5 秒（50 x 0.1s）
 wait_agent_pid() {
   local child=$1
+  local loops=${2:-50}
+  local i=0
   local pid=""
-  for _ in $(seq 1 50); do
+  while [ "$i" -lt "$loops" ]; do
     if pid=$(running_pid); then
       echo "$pid"
       return 0
@@ -126,6 +129,7 @@ wait_agent_pid() {
     if [ -n "$child" ] && ! kill -0 "$child" 2>/dev/null; then
       return 1
     fi
+    i=$((i + 1))
     sleep 0.1
   done
   return 1
@@ -167,15 +171,19 @@ start_supervisor() {
   fi
   spid=$!
   echo "$spid" >"$supervisor_pidfile"
-  if pid=$(wait_agent_pid "$spid"); then
+  # 守护场景给足 20 秒（200 x 0.1s）：插件端起不来时必须让调用方拿到失败退出码，
+  # 不能只因为「守护进程还活着」就报启动成功（升级流程会据此误判保活已生效）。
+  if pid=$(wait_agent_pid "$spid" 200); then
     echo "Jpom Go Agent 启动成功 (pid=$pid，守护 pid=$spid)，日志: $stdout"
     report_detached "$spid"
     return 0
   fi
   if kill -0 "$spid" 2>/dev/null; then
-    echo "Jpom Go Agent 守护已启动 (pid=$spid)，日志: $stdout"
-    report_detached "$spid"
-    return 0
+    # 守护还活着但插件端始终没就绪：这是「起不来」，不是「启动成功」
+    rm -f "$supervisor_pidfile"
+    kill "$spid" 2>/dev/null || true
+    echo "Jpom Go Agent 未在 20 秒内就绪（未生成 $pidfile），启动失败；请查看 $stdout" >&2
+    exit 1
   fi
   rm -f "$supervisor_pidfile"
   echo "Jpom Go Agent 守护启动失败，请查看 $stdout" >&2
@@ -278,12 +286,32 @@ status() {
   exit 1
 }
 
+# 重启/升级前记录当前是否处于 -k 守护模式：升级后再起时必须保持同一模式，
+# 否则一次 upgrade 就把守护静默降级成裸进程（下次升级又会被调用方连带终止）。
+current_supervisor() {
+  if running_supervisor >/dev/null 2>&1; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+restart_keep_mode() {
+  local sup
+  sup=$(current_supervisor)
+  stop
+  if [ "$sup" = "1" ]; then
+    supervise=1
+  fi
+  start
+}
+
 case "$mode" in
   start) start ;;
   stop) stop ;;
-  restart) stop; start ;;
+  restart) restart_keep_mode ;;
   status) status ;;
-  upgrade) stop; start ;;
+  upgrade) restart_keep_mode ;;
   __supervise) supervise_loop ;;
   *)
     echo "用法: $0 {start|stop|restart|status|upgrade} [-s] [-k]" >&2

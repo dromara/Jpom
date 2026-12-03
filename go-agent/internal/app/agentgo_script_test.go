@@ -199,3 +199,51 @@ func TestAgentGoSupervisorRestartsKilledAgent(t *testing.T) {
 		t.Fatal("agent should not be restarted after stop")
 	}
 }
+
+// TestAgentGoSupervisorFailsWhenAgentCannotStart 覆盖「守护还活着但插件端起不来」：
+// start -k 必须返回非 0，不能只因为守护进程存在就报启动成功（升级流程会据此误判保活生效）。
+func TestAgentGoSupervisorFailsWhenAgentCannotStart(t *testing.T) {
+	h := newAgentGoHarness(t)
+	if err := os.WriteFile(filepath.Join(h.base, "bin", "agent"), []byte("#!/usr/bin/env bash\nexit 3\n"), 0o755); err != nil {
+		t.Fatalf("write failing stub failed: %v", err)
+	}
+	started := time.Now()
+	output, err := h.run("start", "-k")
+	if err == nil {
+		t.Fatalf("start -k should fail when agent never becomes ready, output=%s", output)
+	}
+	if elapsed := time.Since(started); elapsed > 60*time.Second {
+		t.Fatalf("start -k took too long to fail: %s", elapsed)
+	}
+	if pid, alive := h.pid(); alive {
+		t.Fatalf("unexpected agent pid %d alive", pid)
+	}
+}
+
+// TestAgentGoUpgradeKeepsSupervisor 覆盖「升级后静默降级成裸进程」：
+// 以 -k 启动的实例执行 upgrade 后仍必须处于守护模式（杀掉进程仍会被拉起）。
+func TestAgentGoUpgradeKeepsSupervisor(t *testing.T) {
+	h := newAgentGoHarness(t)
+	if output, err := h.run("start", "-k"); err != nil {
+		t.Fatalf("start -k failed: %v, output=%s", err, output)
+	}
+	first := h.waitPid(10 * time.Second)
+	if output, err := h.run("upgrade"); err != nil {
+		t.Fatalf("upgrade failed: %v, output=%s", err, output)
+	}
+	afterUpgrade := h.waitPid(20 * time.Second)
+	if afterUpgrade == first {
+		t.Fatalf("upgrade should restart agent, pid unchanged: %d", first)
+	}
+	if err := exec.Command("kill", "-TERM", strconv.Itoa(afterUpgrade)).Run(); err != nil {
+		t.Fatalf("kill agent failed: %v", err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if pid, alive := h.pid(); alive && pid != afterUpgrade {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("supervisor mode lost after upgrade: agent was not restarted")
+}
