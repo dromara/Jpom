@@ -183,6 +183,8 @@ func (m *Manager) prepareFreeScript(content, path string, environment map[string
 		}
 	}
 	command := script.BuildCommand(scriptFile, "")
+	// 同 script 执行：标记脚本环境，避免在机器自由脚本里启动常驻插件端
+	builder.PutStr(map[string]string{"JPOM_SCRIPT_EXEC": "1"})
 	cmd := exec.Command(command[0], command[1:]...)
 	directory := path
 	if !filepath.IsAbs(directory) {

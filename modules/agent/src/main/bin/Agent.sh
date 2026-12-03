@@ -174,7 +174,32 @@ function getPid() {
 }
 
 # See how we were called.
+# 在 Jpom 脚本执行环境里启动插件端会被插件端服务单元的 cgroup 连带终止（升级/重启时 SIGTERM 整个 cgroup）：
+# 脚本执行进程属于插件端进程树，setsid 只改会话、改不了 cgroup。这里直接拒绝，确有需要时显式放行。
+checkScriptExecEnv() {
+  if [ "${JPOM_SCRIPT_EXEC:-}" = "1" ] && [ "${JPOM_ALLOW_AGENT_IN_SCRIPT:-}" != "1" ]; then
+    echo "错误：检测到当前在 Jpom 脚本执行环境中启动插件端（JPOM_SCRIPT_EXEC=1）。" >&2
+    echo "      这样启动的进程会继承插件端的 systemd cgroup，插件端升级/重启时会被一并终止。" >&2
+    echo "      请改用统一的 systemd 单元托管（bin/install-service.sh），或设置 JPOM_ALLOW_AGENT_IN_SCRIPT=1 明确放行。" >&2
+    exit 3
+  fi
+}
+
+# 启动后自检：若本进程属于某个 jpom-agent*.service 且不是它自己的单元，给出会被连带终止的警告
+checkCgroupOwnership() {
+  local pid="$1" cgroup unit
+  cgroup=$(cat /proc/"$pid"/cgroup 2>/dev/null | head -1) || return 0
+  unit=$(echo "$cgroup" | sed -n 's#.*\(jpom-agent[^/]*\.service\).*#\1#p')
+  [ -z "$unit" ] && return 0
+  if [ -n "${JPOM_SERVICE:-}" ] && [ "$unit" = "${JPOM_SERVICE}" ]; then
+    return 0
+  fi
+  echo "警告：当前插件端进程属于 systemd 单元 $unit 的 cgroup（不是由独立单元托管），" >&2
+  echo "      该单元重启时本进程会被一并终止；建议用 bin/install-service.sh 安装为独立单元。" >&2
+}
+
 function start() {
+  checkScriptExecEnv
   echo $PID_TAG
   # check running
   pid=$(getPid)
@@ -195,6 +220,7 @@ function start() {
   echo $! >"$pidfile"
 
   pid=$(cat "$pidfile")
+  checkCgroupOwnership "$pid"
 
   if [ "${mode}" == "-s" ] || [ "${mode}" == "upgrade" ]; then
     echo "silence auto exit 0,${pid}"

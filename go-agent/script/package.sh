@@ -63,7 +63,12 @@ for platform in ${PLATFORMS//,/ }; do
     cp script/AgentGo.bat "$dir/bin/AgentGo.bat"
   else
     cp script/AgentGo.sh "$dir/bin/AgentGo.sh"
+    # 统一 systemd 单元安装器（与 Java 插件端同一份，单一真源 ../script/agent-service/）
+    if [[ -f ../script/agent-service/install-service.sh ]]; then
+      cp ../script/agent-service/install-service.sh "$dir/bin/install-service.sh"
+    fi
     chmod +x "$dir/bin/AgentGo.sh" "$dir/bin/$exe"
+    [[ -f "$dir/bin/install-service.sh" ]] && chmod +x "$dir/bin/install-service.sh"
   fi
 
   # 5 平台统一 tar.gz（含 Windows，内含 bin/agent.exe），不再产出 zip

@@ -108,8 +108,13 @@ report_detached() {
   if [ -z "$sid" ]; then
     return 0
   fi
+  local sup=""
+  [ -f "$supervisor_pidfile" ] && sup=$(cat "$supervisor_pidfile" 2>/dev/null || true)
   if [ "$sid" = "$pid" ]; then
     echo "已脱离调用方会话 (sid=$sid)"
+  elif [ -n "$sup" ] && [ "$sid" = "$sup" ]; then
+    # -k 守护模式：agent 由守护进程持有会话，这是预期结果，不是告警
+    echo "会话由守护进程持有 (sid=$sid, 守护 pid=$sup)"
   else
     echo "警告: 未能脱离调用方会话 (sid=$sid, pid=$pid)：升级后被调用方一侧清理时会被连带终止，建议安装 setsid 或用 -k 守护" >&2
   fi
@@ -145,6 +150,7 @@ start_plain() {
   fi
   child=$!
   if pid=$(wait_agent_pid "$child"); then
+    checkCgroupOwnership "$pid"
     echo "Jpom Go Agent 启动成功 (pid=$pid)，日志: $stdout"
     report_detached "$pid"
     return 0
@@ -220,7 +226,31 @@ supervise_loop() {
   echo "jpom go agent supervisor exit"
 }
 
+# 与 Agent.sh 同一契约：拒绝在 Jpom 脚本执行环境里启动常驻插件端（会继承插件端服务单元的 cgroup）
+checkScriptExecEnv() {
+  if [ "${JPOM_SCRIPT_EXEC:-}" = "1" ] && [ "${JPOM_ALLOW_AGENT_IN_SCRIPT:-}" != "1" ]; then
+    echo "错误：检测到当前在 Jpom 脚本执行环境中启动插件端（JPOM_SCRIPT_EXEC=1）。" >&2
+    echo "      这样启动的进程会继承插件端的 systemd cgroup，插件端升级/重启时会被一并终止。" >&2
+    echo "      请改用统一的 systemd 单元托管（bin/install-service.sh），或设置 JPOM_ALLOW_AGENT_IN_SCRIPT=1 明确放行。" >&2
+    exit 3
+  fi
+}
+
+# 启动后自检：本进程若属于某个 jpom-agent*.service 且不是自己的单元，提示会被连带终止
+checkCgroupOwnership() {
+  local pid="$1" cgroup unit
+  cgroup=$(head -1 /proc/"$pid"/cgroup 2>/dev/null) || return 0
+  unit=$(printf '%s' "$cgroup" | sed -n 's#.*\(jpom-agent[^/]*\.service\).*#\1#p')
+  [ -z "$unit" ] && return 0
+  if [ -n "${JPOM_SERVICE:-}" ] && [ "$unit" = "${JPOM_SERVICE}" ]; then
+    return 0
+  fi
+  echo "警告：当前插件端进程属于 systemd 单元 $unit 的 cgroup（不是由独立单元托管），" >&2
+  echo "      该单元重启时本进程会被一并终止；建议用 bin/install-service.sh 安装为独立单元。" >&2
+}
+
 start() {
+  checkScriptExecEnv
   check_binary
   local pid
   if pid=$(running_supervisor); then
