@@ -32,10 +32,13 @@
               v-model:value="selectData"
               :placeholder="$t('i18n_3a1052ccfc')"
               style="width: 120px"
+              :title="selectData || ''"
+              :dropdown-match-select-width="false"
+              :dropdown-style="{ minWidth: '280px', maxWidth: '520px' }"
               @change="selectChange"
             >
               <a-select-option value="">{{ $t('i18n_e76e6a13dd') }}</a-select-option>
-              <a-select-option v-for="item in envList" :key="item.id" :value="item.name"
+              <a-select-option v-for="item in envList" :key="item.id" :value="item.name" :title="item.name"
                 >{{ item.name }}
               </a-select-option>
             </a-select>
@@ -59,10 +62,13 @@
               v-model:value="selectData"
               :placeholder="$t('i18n_3a1052ccfc')"
               style="width: 120px"
+              :title="selectData || ''"
+              :dropdown-match-select-width="false"
+              :dropdown-style="{ minWidth: '280px', maxWidth: '520px' }"
               @change="selectChange"
             >
               <a-select-option value="">{{ $t('i18n_3a1052ccfc') }}</a-select-option>
-              <a-select-option v-for="item in envList" :key="item.id" :value="item.name"
+              <a-select-option v-for="item in envList" :key="item.id" :value="item.name" :title="item.name"
                 >{{ item.name }}
               </a-select-option>
             </a-select>

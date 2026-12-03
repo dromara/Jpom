@@ -75,6 +75,8 @@ DEFAULT_TESTS=(
 	IpInterceptorAccessTest
 	# WebSocket 握手鉴权（Origin / 会话 / 禁用账号）
 	ServerWebSocketInterceptorTest
+	# WebSocket 功能权限口径：资产页/系统级入口（无工作空间）交回系统管理员判定，不得拼 "null-<METHOD>" 查绑定（2026-12-03 优质用户群反馈）
+	ServerWebSocketInterceptorWorkspaceScopeTest
 	# 文件日志监听器会话/Tailer 生命周期（agent 控制台 OOM 回归守卫）
 	BaseFileTailWatcherTest
 	# 文件系统统计过滤：macOS APFS 同容器多卷 / Linux tmpfs+网络盘不得重复累加硬盘总量（2026-11-20 重启计划群反馈回归守卫）
