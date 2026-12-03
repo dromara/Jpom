@@ -12,13 +12,17 @@ package org.dromara.jpom.plugin;
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
+import org.dromara.jpom.build.DockerYmlDsl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -98,6 +102,19 @@ public class PluginSourceRegistryTest {
         Assertions.assertTrue(nodeUrls.get(0).get("url").endsWith("node-v20.11.0-linux-x64.tar.gz"));
     }
 
+    /**
+     * 版本号会替换进下载地址，非法字符（路径穿越、查询片段）不得渲染
+     */
+    @Test
+    public void testRenderUrlRejectsUnsafeVersion() {
+        PluginSourceModel.DownloadSource source = new PluginSourceModel.DownloadSource();
+        source.setUrl("https://mirrors.example.invalid/${version}/x.tar.gz");
+        Assertions.assertNull(PluginSourceRegistry.renderUrl(source, "../../etc/passwd", "x64"));
+        Assertions.assertNull(PluginSourceRegistry.renderUrl(source, "1.0?x=1", "x64"));
+        Assertions.assertNull(PluginSourceRegistry.renderUrl(source, " 17", "x64"));
+        Assertions.assertNotNull(PluginSourceRegistry.renderUrl(source, "17", "x64"));
+    }
+
     @Test
     public void testRenderUrlsSkipUnresolvedPlaceholder() {
         PluginSourceModel.DownloadSource source = new PluginSourceModel.DownloadSource();
@@ -150,6 +167,187 @@ public class PluginSourceRegistryTest {
         Assertions.assertTrue(summary.contains("Tuna"));
         Assertions.assertTrue(summary.contains("404"));
         Assertions.assertFalse(PluginDownloadProbe.anyAvailable(Collections.singletonList(item)));
+    }
+
+    /**
+     * sources.json 声明的下载源顺序必须与 install.sh 的尝试顺序一致
+     * <p>
+     * 只比集合不够：顺序不同会出现「服务端探测说先试 A、容器里实际先试 B」的错位，本用例比较出现顺序。
+     */
+    @Test
+    public void testInstallScriptSourceOrderMatchesDeclaration() {
+        for (String plugin : PluginSourceRegistry.PLUGIN_NAMES) {
+            PluginSourceModel model = PluginSourceRegistry.get(plugin);
+            Assertions.assertNotNull(model, "plugin source config missing: " + plugin);
+            String script = this.readResource(String.format(USES_PATH, plugin) + "install.sh");
+            Assertions.assertNotNull(script, "install.sh missing: " + plugin);
+            List<String> actual = new ArrayList<>();
+            for (String host : ReUtil.findAll("https?://([A-Za-z0-9.\\-]+)", effectiveLines(script), 1)) {
+                if (!actual.contains(host)) {
+                    actual.add(host);
+                }
+            }
+            List<String> declared = new ArrayList<>();
+            for (PluginSourceModel.DownloadSource source : model.getDownloadSources()) {
+                String host = this.host(source.getUrl());
+                Assertions.assertNotNull(host, "download source url invalid: " + source.getUrl());
+                if (!declared.contains(host)) {
+                    declared.add(host);
+                }
+            }
+            Assertions.assertEquals(declared, actual,
+                String.format("plugin %s install.sh source order differs from sources.json", plugin));
+        }
+    }
+
+    /**
+     * java 的清单类源必须排在最前并标记 kind=manifest（install.sh 就是先取清单再下载）
+     */
+    @Test
+    public void testJavaManifestSourceDeclaredFirst() {
+        PluginSourceModel java = PluginSourceRegistry.get("java");
+        Assertions.assertNotNull(java);
+        PluginSourceModel.DownloadSource first = java.getDownloadSources().get(0);
+        Assertions.assertEquals("manifest", first.getKind(), "java 首个下载源应是清单类源");
+        Assertions.assertTrue(first.getUrl().contains("download_link"), "清单源地址应指向下载清单");
+        Assertions.assertNotNull(first.getDescription(), "清单源应说明其用途");
+    }
+
+    /**
+     * 版本目录列出的版本必须按 sources.json 的 supportedVersions 收敛
+     */
+    @Test
+    public void testSupportedVersionsFilteredFromCatalog() {
+        PluginSourceModel java = PluginSourceRegistry.get("java");
+        Assertions.assertNotNull(java);
+        Assertions.assertFalse(java.getSupportedVersions().isEmpty(), "java 应声明受支持版本");
+        PluginSourceModel.VersionCatalog catalog = java.getVersionCatalogs().get(0);
+        String body = "{\"available_releases\":[25,24,23,22,21,20,19,18,17,16,11,8]}";
+        List<String> parsed = PluginVersionCatalogReader.parse(catalog, body);
+        List<String> versions = PluginSourceRegistry.filterSupported(java, parsed);
+        Assertions.assertEquals(Arrays.asList("25", "21", "18", "17", "11", "8"), versions,
+            "支持的版本应保留且按目录排序");
+        for (String version : versions) {
+            Assertions.assertTrue(java.getSupportedVersions().contains(version));
+        }
+        for (String unsupported : Arrays.asList("27", "26", "24", "23", "22", "20", "19", "16")) {
+            Assertions.assertFalse(versions.contains(unsupported), "不受支持的版本不应出现：" + unsupported);
+            Assertions.assertFalse(PluginSourceRegistry.supportsVersion(java, unsupported));
+        }
+    }
+
+    /**
+     * install.sh 的候选版本必须都在 sources.json 的 supportedVersions 内（双向一致）
+     */
+    @Test
+    public void testJavaInstallScriptCandidatesAreSupported() {
+        PluginSourceModel java = PluginSourceRegistry.get("java");
+        Assertions.assertNotNull(java);
+        String script = this.readResource(String.format(USES_PATH, "java") + "install.sh");
+        Assertions.assertNotNull(script);
+        String candidates = ReUtil.get("SUPPORTED_VERSIONS=\"([^\"]*)\"", script, 1);
+        Assertions.assertNotNull(candidates, "java install.sh 应声明 SUPPORTED_VERSIONS");
+        Set<String> declared = new HashSet<>(StrUtil.splitTrim(candidates, ' '));
+        Assertions.assertFalse(declared.isEmpty());
+        Assertions.assertEquals(new HashSet<>(java.getSupportedVersions()), declared,
+            "install.sh 候选版本与 sources.json supportedVersions 不一致");
+    }
+
+    /**
+     * 白名单外的 java 版本必须在保存时就被拒绝（不再出现「弹窗能复制、保存被拒」之外的另一种错位：探测前先拒）
+     */
+    @Test
+    public void testDockerYmlRejectsUnsupportedJavaVersionWithoutProbe() {
+        DockerYmlDsl dsl = new DockerYmlDsl();
+        dsl.setRunsOn("ubuntu-latest");
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("uses", "java");
+        step.put("version", 22);
+        step.put("run", "java -version");
+        dsl.setSteps(new ArrayList<>(Collections.singletonList(step)));
+        IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
+            () -> dsl.check(null, null, "DEFAULT", null));
+        Assertions.assertTrue(exception.getMessage().contains("plugin_version_not_supported"),
+            "应给出不受支持版本的提示：" + exception.getMessage());
+    }
+
+    /**
+     * 非法下载源地址必须被拒绝：只允许 https 且不能指向本机/内网/链路本地/非常规端口，也不能带 userinfo
+     */
+    @Test
+    public void testRejectUnsafeSourceUrl() {
+        List<String> rejected = Arrays.asList(
+            "http://mirrors.example.invalid/apache/x.tar.gz",
+            "https://127.0.0.1/x.tar.gz",
+            "https://192.0.2.10/x.tar.gz",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://somebody@mirrors.example.invalid/x.tar.gz",
+            "https://mirrors.example.invalid:8080/x.tar.gz",
+            "https://localhost/x.tar.gz",
+            "https://[::1]/x.tar.gz",
+            "file:///etc/passwd"
+        );
+        for (String url : rejected) {
+            Assertions.assertNotNull(PluginSourceUrlGuard.check(url), "应拒绝该地址：" + url);
+        }
+        Assertions.assertNull(PluginSourceUrlGuard.check("https://mirrors.example.invalid/apache/x.tar.gz"),
+            "普通 https 地址应放行");
+        Assertions.assertNull(PluginSourceUrlGuard.check("https://mirrors.tuna.tsinghua.edu.cn/apache/maven/maven-3/${version}/binaries/apache-maven-${version}-bin.tar.gz"),
+            "真实镜像地址应放行");
+    }
+
+    /**
+     * 非法源的探测结果必须保留 id/name/url，且不发起请求（明确被拒绝）
+     */
+    @Test
+    public void testProbeRejectsUnsafeSourceAndKeepsMetadata() {
+        PluginSourceModel model = new PluginSourceModel();
+        model.setPlugin("java");
+        PluginSourceModel.DownloadSource source = new PluginSourceModel.DownloadSource();
+        source.setId("unsafe");
+        source.setName("Unsafe Mirror");
+        source.setKind("mirror");
+        source.setUrl("https://127.0.0.1/${version}/jdk.tar.gz");
+        model.setDownloadSources(new ArrayList<>(Collections.singletonList(source)));
+        List<PluginDownloadProbe.ProbeItem> items = PluginDownloadProbe.probe(model, "17", "x64", 1000);
+        Assertions.assertEquals(1, items.size());
+        PluginDownloadProbe.ProbeItem item = items.get(0);
+        Assertions.assertFalse(item.isAvailable());
+        Assertions.assertEquals("unsafe", item.getId());
+        Assertions.assertEquals("Unsafe Mirror", item.getName());
+        Assertions.assertTrue(item.getUrl().contains("127.0.0.1"));
+        Assertions.assertTrue(item.getStatus() < 0);
+        Assertions.assertNotNull(item.getMessage());
+    }
+
+    /**
+     * 加载配置时非法源/目录被丢弃，合法项保留（不参与探测与保存校验）
+     */
+    @Test
+    public void testCheckDropsInvalidSource() {
+        PluginSourceModel model = new PluginSourceModel();
+        model.setPlugin("demo");
+        PluginSourceModel.DownloadSource valid = new PluginSourceModel.DownloadSource();
+        valid.setId("ok");
+        valid.setUrl("https://mirrors.example.invalid/${version}/x.tar.gz");
+        PluginSourceModel.DownloadSource invalid = new PluginSourceModel.DownloadSource();
+        invalid.setId("bad");
+        invalid.setUrl("http://169.254.169.254/latest/meta-data/");
+        model.setDownloadSources(new ArrayList<>(Arrays.asList(valid, invalid)));
+
+        PluginSourceModel.VersionCatalog catalog = new PluginSourceModel.VersionCatalog();
+        catalog.setId("bad-catalog");
+        catalog.setType("html-regex");
+        catalog.setPattern("(\\d+\\.\\d+\\.\\d+)");
+        catalog.setUrl("https://192.0.2.11/index/");
+        model.setVersionCatalogs(new ArrayList<>(Collections.singletonList(catalog)));
+
+        PluginSourceModel checked = PluginSourceRegistry.check(model, "demo");
+        Assertions.assertNotNull(checked);
+        Assertions.assertEquals(1, checked.getDownloadSources().size());
+        Assertions.assertEquals("ok", checked.getDownloadSources().get(0).getId());
+        Assertions.assertTrue(checked.getVersionCatalogs().isEmpty(), "非法版本目录应被丢弃");
+        Assertions.assertNotNull(checked.getSupportedVersions(), "未声明支持版本时不应为 null");
     }
 
     /**

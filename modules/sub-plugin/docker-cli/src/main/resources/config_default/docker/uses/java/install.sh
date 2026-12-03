@@ -15,6 +15,22 @@ else
 	echo "not found JAVA_VERSION"
 	exit 1
 fi
+
+# 受支持的版本必须与 uses/java/sources.json 的 supportedVersions 一致
+# （下载清单与 Adoptium 只发布这些大版本，其它版本在清单里取不到地址，早失败早报错）
+SUPPORTED_VERSIONS="8 11 17 18 21 25"
+version_supported=0
+for supported_version in ${SUPPORTED_VERSIONS}; do
+	if [ "${supported_version}" = "${JAVA_VERSION}" ]; then
+		version_supported=1
+		break
+	fi
+done
+if [ "${version_supported}" != 1 ]; then
+	echo "unsupported java version: ${JAVA_VERSION}, supported: ${SUPPORTED_VERSIONS}"
+	exit 1
+fi
+
 cd /tmp
 download_url=""
 ARCH_O=`uname -m`

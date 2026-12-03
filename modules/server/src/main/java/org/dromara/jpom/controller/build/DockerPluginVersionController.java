@@ -20,6 +20,7 @@ import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.plugin.PluginDownloadProbe;
+import org.dromara.jpom.plugin.PluginSourceRegistry;
 import org.dromara.jpom.service.docker.DockerPluginVersionService;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
@@ -56,12 +57,19 @@ public class DockerPluginVersionController {
      * 查询插件可用版本
      *
      * @param plugin  插件名，为空时返回全部插件
+     * @param refresh 是否跳过缓存重新读取 sources.json（外部配置改写后使用）
      * @param request 请求
      * @return 版本信息
      */
     @GetMapping(value = "plugin-versions", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
-    public IJsonMessage<List<Map<String, Object>>> pluginVersions(String plugin, HttpServletRequest request) {
+    public IJsonMessage<List<Map<String, Object>>> pluginVersions(String plugin, Boolean refresh,
+                                                                  HttpServletRequest request) {
+        if (Boolean.TRUE.equals(refresh)) {
+            // 元数据与版本缓存分别失效（元数据失效会同步通知版本缓存，重复清理是幂等的）
+            PluginSourceRegistry.clear();
+            this.dockerPluginVersionService.clearCache();
+        }
         if (StrUtil.isEmpty(plugin)) {
             return JsonMessage.success(StrUtil.EMPTY, this.dockerPluginVersionService.versionInfoAll());
         }

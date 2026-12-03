@@ -10,7 +10,6 @@
 package org.dromara.jpom.build;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.collection.ListUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.lang.Validator;
@@ -164,19 +163,19 @@ public class DockerYmlDsl extends BaseJsonModel {
                 Assert.isInstanceOf(String.class, uses1, I18nMessageUtil.get("i18n.uses_only_supports_string_type.ac54"));
                 String uses = (String) step.get("uses");
                 if ("node".equals(uses)) {
-                    nodePluginCheck(step);
+                    nodePluginCheck(step, dockerInfoService, machineDockerServer, workspaceId);
                 } else if ("java".equals(uses)) {
-                    javaPluginCheck(step);
+                    javaPluginCheck(step, dockerInfoService, machineDockerServer, workspaceId);
                 } else if ("gradle".equals(uses)) {
-                    gradlePluginCheck(step);
+                    gradlePluginCheck(step, dockerInfoService, machineDockerServer, workspaceId);
                 } else if ("maven".equals(uses)) {
                     mavenPluginCheck(step, dockerInfoService, machineDockerServer, workspaceId);
                 } else if ("cache".equals(uses)) {
                     cachePluginCheck(step);
                 } else if ("go".equals(uses)) {
-                    goPluginCheck(step);
+                    goPluginCheck(step, dockerInfoService, machineDockerServer, workspaceId);
                 } else if ("python3".equals(uses)) {
-                    python3PluginCheck(step);
+                    python3PluginCheck(step, dockerInfoService, machineDockerServer, workspaceId);
                 } else {
                     // 其他自定义插件
                     File tmpDir = FileUtil.file(FileUtil.getTmpDir(), "check-users");
@@ -211,30 +210,74 @@ public class DockerYmlDsl extends BaseJsonModel {
      * @param step 参数
      */
     private void mavenPluginCheck(Map<String, Object> step, DockerInfoService dockerInfoService, MachineDockerServer machineDockerServer, String workspaceId) {
+        this.versionCheck("maven", step, "i18n.maven_plugin_version_required.71f1",
+            dockerInfoService, machineDockerServer, workspaceId);
+    }
+
+    /**
+     * 插件版本校验
+     * <p>
+     * 每一步都以 {@code sources.json}（与 install.sh 同一份配置）为准：
+     * 先在声明的支持版本内、再按声明的下载源顺序多源探测、最后看构建节点上是否已缓存该版本的安装卷。
+     *
+     * @param plugin              插件名
+     * @param step                步骤参数
+     * @param requiredMsgKey      版本为空时的提示 key
+     * @param dockerInfoService   容器服务
+     * @param machineDockerServer 容器机器
+     * @param workspaceId         工作空间
+     */
+    private void versionCheck(String plugin, Map<String, Object> step, String requiredMsgKey,
+                              DockerInfoService dockerInfoService, MachineDockerServer machineDockerServer,
+                              String workspaceId) {
         Object version1 = step.get("version");
-        Assert.notNull(version1, I18nMessageUtil.get("i18n.maven_plugin_version_required.71f1"));
-        String version = String.valueOf(version1);
-        List<PluginDownloadProbe.ProbeItem> probeItems = this.probeDownloadSources("maven", version);
+        Assert.notNull(version1, I18nMessageUtil.get(requiredMsgKey));
+        String version = StrUtil.trim(String.valueOf(version1));
+        PluginSourceModel model = PluginSourceRegistry.get(plugin);
+        if (model != null && CollUtil.isNotEmpty(model.getSupportedVersions())
+            && !PluginSourceRegistry.supportsVersion(model, version)) {
+            throw new IllegalArgumentException(StrUtil.format(I18nMessageUtil.get("i18n.plugin_version_not_supported.7b2e"),
+                StrUtil.blankToDefault(model.getDisplayName(), plugin), version,
+                CollUtil.join(model.getSupportedVersions(), StrUtil.COMMA)));
+        }
+        List<PluginDownloadProbe.ProbeItem> probeItems = this.probeDownloadSources(plugin, version);
         if (probeItems.isEmpty() || PluginDownloadProbe.anyAvailable(probeItems)) {
             return;
         }
-        // 镜像源全部不可用时，再看构建节点上是否已经缓存了该版本的安装卷（历史上安装成功过）
+        if (this.cachedOnNode(plugin, version, dockerInfoService, machineDockerServer, workspaceId)) {
+            return;
+        }
+        throw new IllegalArgumentException(this.unavailableMessage(plugin, version, probeItems));
+    }
+
+    /**
+     * 构建节点上是否已存在该插件版本的依赖卷（历史上安装成功过）
+     * <p>
+     * 服务端出网受限而构建节点已经缓存过该版本时，不应因为探测失败而拒绝保存。
+     *
+     * @param plugin              插件名
+     * @param version             版本号
+     * @param dockerInfoService   容器服务
+     * @param machineDockerServer 容器机器
+     * @param workspaceId         工作空间
+     * @return true 表示已缓存
+     */
+    private boolean cachedOnNode(String plugin, String version, DockerInfoService dockerInfoService,
+                                 MachineDockerServer machineDockerServer, String workspaceId) {
         try {
             List<DockerInfoModel> dockerInfoModels = dockerInfoService.queryByTag(workspaceId, fromTag);
             Map<String, Object> map = machineDockerServer.dockerParameter(dockerInfoModels);
-            if (map != null) {
-                map.put("pluginName", "maven");
-                map.put("version", version);
-                IPlugin plugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_CHECK_PLUGIN_NAME);
-                boolean exists = Convert.toBool(plugin.execute("hasDependPlugin", map), false);
-                if (exists) {
-                    return;
-                }
+            if (map == null) {
+                return false;
             }
+            map.put("pluginName", plugin);
+            map.put("version", version);
+            IPlugin dockerPlugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_CHECK_PLUGIN_NAME);
+            return Convert.toBool(dockerPlugin.execute("hasDependPlugin", map), false);
         } catch (Exception e) {
             log.warn(I18nMessageUtil.get("i18n.check_docker_dependency_error.60f7"), e.getMessage());
+            return false;
         }
-        throw new IllegalArgumentException(this.unavailableMessage("maven", version, probeItems));
     }
 
     /**
@@ -269,8 +312,10 @@ public class DockerYmlDsl extends BaseJsonModel {
             // 只读第一个目录，避免保存请求等待多个外部站点
             versions = PluginVersionCatalogReader.readQuietly(model.getVersionCatalogs().get(0),
                 PluginVersionCatalogReader.DEFAULT_TIMEOUT_MILLIS);
+            // 目录里的版本不一定都能安装，按声明的支持版本过滤后再展示
+            versions = PluginSourceRegistry.filterSupported(model, versions);
             if (CollUtil.isEmpty(versions)) {
-                versions = model.getFallbackVersions();
+                versions = PluginSourceRegistry.filterSupported(model, model.getFallbackVersions());
             }
         }
         String versionTip = CollUtil.isEmpty(versions)
@@ -282,15 +327,19 @@ public class DockerYmlDsl extends BaseJsonModel {
 
     /**
      * 检查 java 插件
+     * <p>
+     * 支持版本与下载源顺序都以 {@code uses/java/sources.json} 为准，与 {@code install.sh} 的候选版本、
+     * 清单/API 顺序保持一致，避免弹窗列出的版本保存时被拒。
      *
-     * @param step 参数
+     * @param step                参数
+     * @param dockerInfoService   容器服务
+     * @param machineDockerServer 容器机器
+     * @param workspaceId         工作空间
      */
-    private void javaPluginCheck(Map<String, Object> step) {
-        Object version1 = step.get("version");
-        Assert.notNull(version1, I18nMessageUtil.get("i18n.java_plugin_version_required.de39"));
-        Integer version = Integer.valueOf(String.valueOf(version1));
-        List<Integer> supportedVersions = ListUtil.of(8, 11, 17, 18, 21, 25);
-        Assert.isTrue(supportedVersions.contains(version), String.format(I18nMessageUtil.get("i18n.supported_java_plugin_versions.bd70"), supportedVersions));
+    private void javaPluginCheck(Map<String, Object> step, DockerInfoService dockerInfoService,
+                                 MachineDockerServer machineDockerServer, String workspaceId) {
+        this.versionCheck("java", step, "i18n.java_plugin_version_required.de39",
+            dockerInfoService, machineDockerServer, workspaceId);
     }
 
 
@@ -299,15 +348,10 @@ public class DockerYmlDsl extends BaseJsonModel {
      *
      * @param step 参数
      */
-    private void gradlePluginCheck(Map<String, Object> step) {
-        Object version1 = step.get("version");
-        Assert.notNull(version1, I18nMessageUtil.get("i18n.gradle_plugin_version_required.b983"));
-        String version = String.valueOf(version1);
-        List<PluginDownloadProbe.ProbeItem> probeItems = this.probeDownloadSources("gradle", version);
-        if (probeItems.isEmpty() || PluginDownloadProbe.anyAvailable(probeItems)) {
-            return;
-        }
-        throw new IllegalArgumentException(this.unavailableMessage("gradle", version, probeItems));
+    private void gradlePluginCheck(Map<String, Object> step, DockerInfoService dockerInfoService,
+                                   MachineDockerServer machineDockerServer, String workspaceId) {
+        this.versionCheck("gradle", step, "i18n.gradle_plugin_version_required.b983",
+            dockerInfoService, machineDockerServer, workspaceId);
     }
 
     /**
@@ -315,15 +359,10 @@ public class DockerYmlDsl extends BaseJsonModel {
      *
      * @param step 参数
      */
-    private void nodePluginCheck(Map<String, Object> step) {
-        Object version1 = step.get("version");
-        Assert.notNull(version1, I18nMessageUtil.get("i18n.node_plugin_version_required.2318"));
-        String version = String.valueOf(version1);
-        List<PluginDownloadProbe.ProbeItem> probeItems = this.probeDownloadSources("node", version);
-        if (probeItems.isEmpty() || PluginDownloadProbe.anyAvailable(probeItems)) {
-            return;
-        }
-        throw new IllegalArgumentException(this.unavailableMessage("node", version, probeItems));
+    private void nodePluginCheck(Map<String, Object> step, DockerInfoService dockerInfoService,
+                                 MachineDockerServer machineDockerServer, String workspaceId) {
+        this.versionCheck("node", step, "i18n.node_plugin_version_required.2318",
+            dockerInfoService, machineDockerServer, workspaceId);
     }
 
     /**
@@ -331,15 +370,10 @@ public class DockerYmlDsl extends BaseJsonModel {
      *
      * @param step 参数
      */
-    private void goPluginCheck(Map<String, Object> step) {
-        Object version1 = step.get("version");
-        Assert.notNull(version1, I18nMessageUtil.get("i18n.go_plugin_version_required.ccf6"));
-        String version = String.valueOf(version1);
-        List<PluginDownloadProbe.ProbeItem> probeItems = this.probeDownloadSources("go", version);
-        if (probeItems.isEmpty() || PluginDownloadProbe.anyAvailable(probeItems)) {
-            return;
-        }
-        throw new IllegalArgumentException(this.unavailableMessage("go", version, probeItems));
+    private void goPluginCheck(Map<String, Object> step, DockerInfoService dockerInfoService,
+                               MachineDockerServer machineDockerServer, String workspaceId) {
+        this.versionCheck("go", step, "i18n.go_plugin_version_required.ccf6",
+            dockerInfoService, machineDockerServer, workspaceId);
     }
 
     /**
@@ -347,20 +381,14 @@ public class DockerYmlDsl extends BaseJsonModel {
      *
      * @param step 参数
      */
-    private void python3PluginCheck(Map<String, Object> step) {
+    private void python3PluginCheck(Map<String, Object> step, DockerInfoService dockerInfoService,
+                                    MachineDockerServer machineDockerServer, String workspaceId) {
         Object version1 = step.get("version");
         Assert.notNull(version1, I18nMessageUtil.get("i18n.python3_plugin_version_required.a0ce"));
-        String version = String.valueOf(version1);
-        Assert.state(StrUtil.startWith(version, "3."), () -> {
-            //
-            return I18nMessageUtil.get("i18n.please_fill_in_correct_python3_version.abb1");
-        });
-        List<PluginDownloadProbe.ProbeItem> probeItems = this.probeDownloadSources("python3", version);
-        if (probeItems.isEmpty() || PluginDownloadProbe.anyAvailable(probeItems)) {
-            return;
-        }
-        throw new IllegalArgumentException(this.unavailableMessage("python3", version, probeItems));
-
+        Assert.state(StrUtil.startWith(String.valueOf(version1), "3."),
+            () -> I18nMessageUtil.get("i18n.please_fill_in_correct_python3_version.abb1"));
+        this.versionCheck("python3", step, "i18n.python3_plugin_version_required.a0ce",
+            dockerInfoService, machineDockerServer, workspaceId);
     }
 
     /**

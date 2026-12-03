@@ -3,6 +3,14 @@
   "displayName": "Eclipse Temurin JDK",
   "versionMode": "major",
   "defaultVersion": "17",
+  "supportedVersions": [
+    "25",
+    "21",
+    "18",
+    "17",
+    "11",
+    "8"
+  ],
   "fallbackVersions": [
     "25",
     "21",
@@ -12,16 +20,18 @@
   ],
   "downloadSources": [
     {
-      "id": "adoptium-api",
-      "name": "Adoptium 官方 API",
-      "kind": "api",
-      "url": "https://api.adoptium.net/v3/assets/latest/${version}/hotspot?os=linux&architecture=${arch}&image_type=jdk&vendor=eclipse"
-    },
-    {
       "id": "gitee-manifest",
       "name": "Gitee 下载清单",
       "kind": "manifest",
+      "description": "清单只用于取真实下载地址：返回的是压缩包地址，不是安装包本身",
       "url": "https://gitee.com/dromara/Jpom/raw/download_link/jdk/${version}/${arch}"
+    },
+    {
+      "id": "adoptium-api",
+      "name": "Adoptium 官方 API",
+      "kind": "api",
+      "description": "清单不可用时从官方 API 取下载地址",
+      "url": "https://api.adoptium.net/v3/assets/latest/${version}/hotspot?os=linux&architecture=${arch}&image_type=jdk&vendor=eclipse"
     }
   ],
   "versionCatalogs": [

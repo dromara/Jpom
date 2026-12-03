@@ -422,7 +422,11 @@ export const buildModeMap = {
 
 /**
  * 容器构建依赖插件（uses: java/maven/node/go/gradle/python3）当前可下载的版本
- * @param params { plugin?: string } 不传返回全部插件
+ *
+ * 服务端有界并行抓取各插件的版本目录（总预算 10s），单个插件超时降级为内置推荐版本并标记 degraded。
+ *
+ * @param params { plugin?: string, refresh?: boolean } 不传 plugin 返回全部插件；
+ *  refresh=true 时要求服务端清空元数据与版本缓存后重新读取 sources.json（含外部配置）
  */
 export function getDockerPluginVersions(params) {
   return axios({
