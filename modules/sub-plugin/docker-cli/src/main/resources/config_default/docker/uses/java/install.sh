@@ -43,7 +43,8 @@ case "${ARCH_O}" in
 esac;
 
 # 1. 多源读取下载清单
-#    Gitee 仓库的 download_link 分支由官方 CI 每日刷新，必须优先；GitHub 只是镜像，该分支可能长期滞后
+#    download_link 清单只从 Gitee 读取：该分支由官方 CI 每日刷新，是权威来源；
+#    不再回退 GitHub raw —— 同名分支在 GitHub 侧长期滞后，会用旧版本把构建带进 404
 #    Gitee raw 可能返回 HTML 跳转页，必须严格校验
 manifest_ok=0
 while IFS= read -r manifest; do
@@ -59,7 +60,6 @@ while IFS= read -r manifest; do
 	echo "manifest unavailable or invalid, try next"
 done <<EOF
 https://gitee.com/dromara/Jpom/raw/download_link/jdk/${JAVA_VERSION}/${ARCH}
-https://raw.githubusercontent.com/dromara/Jpom/download_link/jdk/${JAVA_VERSION}/${ARCH}
 EOF
 
 # 2. 逐个候选地址下载并校验压缩包完整性
