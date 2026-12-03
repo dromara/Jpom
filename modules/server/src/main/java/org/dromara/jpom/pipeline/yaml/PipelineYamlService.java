@@ -22,6 +22,7 @@ import org.dromara.jpom.pipeline.model.PipelineOptions;
 import org.dromara.jpom.pipeline.model.PipelineSource;
 import org.dromara.jpom.pipeline.repo.PipelineSourceSync;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
@@ -52,10 +53,13 @@ public class PipelineYamlService {
 
     private final PipelineSourceSync sourceSync;
     private final RepositoryService repositoryService;
+    private final RepositoryAccessService repositoryAccessService;
 
-    public PipelineYamlService(PipelineSourceSync sourceSync, RepositoryService repositoryService) {
+    public PipelineYamlService(PipelineSourceSync sourceSync, RepositoryService repositoryService,
+                               RepositoryAccessService repositoryAccessService) {
         this.sourceSync = sourceSync;
         this.repositoryService = repositoryService;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
     /**
@@ -145,7 +149,7 @@ public class PipelineYamlService {
      * @throws Exception 拉取失败
      */
     public String pull(String repoId, String ref, String path, HttpServletRequest request) throws Exception {
-        RepositoryModel repository = repositoryService.getByKey(repoId, request);
+        RepositoryModel repository = repositoryAccessService.getVisible(repoId, request, false);
         Assert.notNull(repository, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         String filePath = StrUtil.emptyToDefault(StrUtil.trim(path), PipelineYamlSchema.FILE_NAME);
         if (StrUtil.contains(filePath, "..") || StrUtil.startWith(filePath, StrUtil.SLASH)

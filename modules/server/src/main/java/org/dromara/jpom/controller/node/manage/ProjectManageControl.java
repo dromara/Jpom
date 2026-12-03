@@ -292,6 +292,9 @@ public class ProjectManageControl extends BaseServerController {
                         // 迁移前后是同一个工作空间
                         return null;
                     }
+                    // 由其它工作空间共享的仓库：迁移项目不能顺手改它的归属
+                    Assert.state(repositoryModel.global() || StrUtil.equals(repositoryModel.getWorkspaceId(), projectData.getWorkspaceId()),
+                        I18nMessageUtil.get("i18n.project_migrate_shared_repository_forbidden.45f3"));
                     // 非全局仓库判断仓库关联的构建
                     if (!repositoryModel.global()) {
                         BuildInfoModel buildInfoModel1 = new BuildInfoModel();

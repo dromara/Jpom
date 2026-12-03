@@ -17,6 +17,7 @@ import cn.hutool.extra.servlet.ServletUtil;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
+import org.dromara.jpom.dialect.DialectUtil;
 import org.dromara.jpom.model.BaseWorkspaceModel;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.user.UserModel;
@@ -79,6 +80,36 @@ public abstract class BaseGlobalOrWorkspaceService<T extends BaseWorkspaceModel>
 //        paramMap.put("workspaceId:in", workspaceId + StrUtil.COMMA + ServerConst.WORKSPACE_GLOBAL);
 //        return super.listPage(paramMap, false);
 //    }
+
+    /**
+     * 分组下拉
+     * <p>必须与 {@link #listPage(HttpServletRequest)} 同口径：列表里能看到的行（当前空间 + GLOBAL），
+     * 其分组就必须出现在下拉里。只按 {@code workspaceId = 当前空间} 过滤，会让全局数据上的分组
+     * 变成「列表里看得见、下拉里选不到」（仓库、节点项目的全局分组曾因此丢失）。</p>
+     *
+     * @param request 请求对象
+     * @return 分组列表
+     */
+    @Override
+    public List<String> listGroup(HttpServletRequest request) {
+        String workspaceId = this.getCheckUserWorkspace(request);
+        String group = DialectUtil.wrapField("group");
+        String sql = buildListGroupSql(this.getTableName(), group);
+        return super.listGroupByName(sql, group, workspaceId, ServerConst.WORKSPACE_GLOBAL);
+    }
+
+    /**
+     * 构造「当前空间 + GLOBAL」的分组查询 SQL
+     * <p>独立成静态方法是为了让单元测试直接断言产物：条件必须是 {@code in (?,?)} 且带两个占位符，
+     * 改回 {@code workspaceId=?} 会让全局数据的分组再次从下拉里消失。</p>
+     *
+     * @param tableName  表名
+     * @param groupField 已经过方言包裹的分组字段
+     * @return SQL
+     */
+    static String buildListGroupSql(String tableName, String groupField) {
+        return String.format("select %s from %s where workspaceId in (?,?) group by %s", groupField, tableName, groupField);
+    }
 
     @Override
     public List<T> listByWorkspace(HttpServletRequest request) {

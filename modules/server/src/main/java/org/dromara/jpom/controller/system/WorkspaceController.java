@@ -37,6 +37,7 @@ import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.permission.SystemPermission;
+import org.dromara.jpom.service.share.WorkspaceShareService;
 import org.dromara.jpom.service.system.SystemParametersServer;
 import org.dromara.jpom.service.system.WorkspaceService;
 import org.dromara.jpom.service.user.UserBindWorkspaceService;
@@ -65,15 +66,18 @@ public class WorkspaceController extends BaseServerController {
     private final UserBindWorkspaceService userBindWorkspaceService;
     private final SystemParametersServer systemParametersServer;
     private final ClusterInfoService clusterInfoService;
+    private final WorkspaceShareService workspaceShareService;
 
     public WorkspaceController(WorkspaceService workspaceService,
                                UserBindWorkspaceService userBindWorkspaceService,
                                SystemParametersServer systemParametersServer,
-                               ClusterInfoService clusterInfoService) {
+                               ClusterInfoService clusterInfoService,
+                               WorkspaceShareService workspaceShareService) {
         this.workspaceService = workspaceService;
         this.userBindWorkspaceService = userBindWorkspaceService;
         this.systemParametersServer = systemParametersServer;
         this.clusterInfoService = clusterInfoService;
+        this.workspaceShareService = workspaceShareService;
     }
 
     /**
@@ -259,6 +263,9 @@ public class WorkspaceController extends BaseServerController {
                 autoDelete.append(StrUtil.format(I18nMessageUtil.get("i18n.auto_delete_data.ca62"), value, execute));
             }
         }
+        // 清理跨工作空间共享关系：作为被授权方与授权方都失效
+        workspaceShareService.removeByTargetWorkspace(id);
+        workspaceShareService.removeByOwnerWorkspace(id);
         // 删除缓存
         String menusConfigKey = StrUtil.format("menus_config_{}", id);
         systemParametersServer.delByKey(menusConfigKey);

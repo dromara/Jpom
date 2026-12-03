@@ -3441,5 +3441,10 @@
   "i18n_4f10b1884b": "External site unavailable, built-in versions shown",
   "i18n_20a495364a": "Copied",
   "i18n_811a19adf1": "No version information",
-  "i18n_a31d5d3c68": "Downloadable versions only"
+  "i18n_a31d5d3c68": "Downloadable versions only",
+  "i18n_fe07996c06": "Shared workspaces",
+  "i18n_66d89ff03e": "My repositories",
+  "i18n_4faf744ea0": "Shared with me",
+  "i18n_12daa4e02f": "Source workspace",
+  "i18n_7c014972ca": "Read-only reference, maintained by the source workspace"
 }

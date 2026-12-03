@@ -34,6 +34,7 @@ import org.dromara.jpom.service.build.NodeBuildVersionService;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.DbBuildHistoryLogService;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.service.sshproject.SshProjectVersionService;
 import org.dromara.jpom.service.system.WorkspaceEnvVarService;
 import org.dromara.jpom.util.LogRecorder;
@@ -64,6 +65,7 @@ public class BuildExecuteService {
     private final BuildVersionService buildVersionService;
     private final NodeBuildVersionService nodeBuildVersionService;
     private final SshProjectVersionService sshProjectVersionService;
+    private final RepositoryAccessService repositoryAccessService;
 
     public BuildExecuteService(BuildInfoService buildService,
                                DbBuildHistoryLogService dbBuildHistoryLogService,
@@ -72,7 +74,8 @@ public class BuildExecuteService {
                                BuildExecutorPoolService buildExecutorPoolService,
                                BuildVersionService buildVersionService,
                                NodeBuildVersionService nodeBuildVersionService,
-                               SshProjectVersionService sshProjectVersionService) {
+                               SshProjectVersionService sshProjectVersionService,
+                               RepositoryAccessService repositoryAccessService) {
         this.buildService = buildService;
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.repositoryService = repositoryService;
@@ -81,6 +84,7 @@ public class BuildExecuteService {
         this.buildVersionService = buildVersionService;
         this.nodeBuildVersionService = nodeBuildVersionService;
         this.sshProjectVersionService = sshProjectVersionService;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
 
@@ -149,6 +153,8 @@ public class BuildExecuteService {
             // load repository
             RepositoryModel repositoryModel = repositoryService.getByKey(buildInfoModel.getRepositoryId(), false);
             Assert.notNull(repositoryModel, I18nMessageUtil.get("i18n.repository_info_does_not_exist.4142"));
+            // 共享撤销后，历史构建不允许继续用别人的仓库凭据拉代码
+            repositoryAccessService.assertVisibleForBuild(repositoryModel.getId(), buildInfoModel.getWorkspaceId());
             EnvironmentMapBuilder environmentMapBuilder = workspaceEnvVarService.getEnv(buildInfoModel.getWorkspaceId());
             // 解析外部变量
             environmentMapBuilder.putObjectArray(parametersEnv).putStr(StringUtil.parseEnvStr(buildInfoModel.getBuildEnvParameter()));

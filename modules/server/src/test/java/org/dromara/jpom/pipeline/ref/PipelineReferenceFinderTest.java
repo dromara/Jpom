@@ -16,6 +16,7 @@ import org.dromara.jpom.pipeline.model.PipelineDefinition;
 import org.dromara.jpom.pipeline.model.PipelineInfoModel;
 import org.dromara.jpom.pipeline.service.PipelineInfoService;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.service.node.NodeService;
 import org.dromara.jpom.service.node.ProjectInfoCacheService;
 import org.dromara.jpom.service.node.ssh.SshService;
@@ -60,12 +61,14 @@ public class PipelineReferenceFinderTest {
     private ScriptServer scriptServer;
     private ScriptLibraryServer scriptLibraryServer;
     private PipelineReferenceFinder finder;
+    private RepositoryAccessService repositoryAccessService;
 
     @BeforeEach
     public void setUp() {
         TestI18nSupport.init();
         pipelineInfoService = Mockito.mock(PipelineInfoService.class);
         repositoryService = Mockito.mock(RepositoryService.class);
+        repositoryAccessService = Mockito.mock(RepositoryAccessService.class);
         nodeService = Mockito.mock(NodeService.class);
         projectInfoCacheService = Mockito.mock(ProjectInfoCacheService.class);
         sshService = Mockito.mock(SshService.class);
@@ -74,7 +77,7 @@ public class PipelineReferenceFinderTest {
         scriptServer = Mockito.mock(ScriptServer.class);
         scriptLibraryServer = Mockito.mock(ScriptLibraryServer.class);
         finder = new PipelineReferenceFinder(pipelineInfoService, Arrays.asList(
-            new RepositoryReferences(repositoryService),
+            new RepositoryReferences(repositoryService, repositoryAccessService),
             new NodeReferences(nodeService),
             new ProjectReferences(projectInfoCacheService),
             new SshReferences(sshService),
@@ -185,7 +188,8 @@ public class PipelineReferenceFinderTest {
 
     @Test
     public void existingRepositoryPassesSaveCheck() {
-        Mockito.when(repositoryService.getByKey(Mockito.eq("repo1"), Mockito.nullable(HttpServletRequest.class), Mockito.anyBoolean()))
+        // request 为 null 时走无空间口径的降级查询
+        Mockito.when(repositoryService.getByKey(Mockito.eq("repo1"), Mockito.anyBoolean()))
             .thenReturn(new RepositoryModel());
         PipelineDefinition definition = PipelineDefinition.of(SOURCES, BUILD_STAGE, null);
         Assertions.assertTrue(finder.missingReferences(definition, null).isEmpty());
@@ -194,7 +198,8 @@ public class PipelineReferenceFinderTest {
     @Test
     public void nodeBuildStageWithoutNodeIsReported() {
         Mockito.when(nodeService.getByKey(Mockito.eq("node1"), Mockito.nullable(HttpServletRequest.class))).thenReturn(null);
-        Mockito.when(repositoryService.getByKey(Mockito.eq("repo1"), Mockito.nullable(HttpServletRequest.class), Mockito.anyBoolean()))
+        // request 为 null 时走无空间口径的降级查询
+        Mockito.when(repositoryService.getByKey(Mockito.eq("repo1"), Mockito.anyBoolean()))
             .thenReturn(new RepositoryModel());
         PipelineDefinition definition = PipelineDefinition.of(null, nodeStage("node1"), null);
         List<String> missing = finder.missingReferences(definition, null);
@@ -238,12 +243,12 @@ public class PipelineReferenceFinderTest {
     public void existenceIsCachedWithinOnePass() {
         PipelineInfoModel bad = pipeline("bad", SOURCES, BUILD_STAGE, null);
         givenAll(Arrays.asList(bad, bad));
-        Mockito.when(repositoryService.getByKey(Mockito.eq("repo1"), Mockito.nullable(HttpServletRequest.class), Mockito.anyBoolean()))
+        Mockito.when(repositoryService.getByKey(Mockito.eq("repo1"), Mockito.anyBoolean()))
             .thenReturn(null);
         finder.issuesAll(null);
         // 两条流水线引用同一个仓库，只查一次库
         Mockito.verify(repositoryService, Mockito.times(1))
-            .getByKey(Mockito.eq("repo1"), Mockito.nullable(HttpServletRequest.class), Mockito.anyBoolean());
+            .getByKey(Mockito.eq("repo1"), Mockito.anyBoolean());
     }
 
     @Test

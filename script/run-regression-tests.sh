@@ -209,6 +209,11 @@ DEFAULT_TESTS=(
 	AgentUpgradeDiagnosticsTest
 	# 容器构建插件下载源：sources.json 与 install.sh 一致、URL 渲染、版本目录解析、探测摘要（2026-12-03）
 	PluginSourceRegistryTest
+	# 仓库跨工作空间共享：共享内核注册表、可见性判定（当前空间 + GLOBAL + 被共享）、撤销后即刻拒绝（2026-12-03）
+	ShareableRegistryTest
+	RepositoryAccessServiceTest
+	# 分组下拉口径：工作空间 + GLOBAL 两空间合并（改回单空间必失败）与共享仓库分组进入下拉（2026-12-03）
+	BaseGlobalOrWorkspaceServiceGroupTest
 )
 
 MVN_BIN=${MVN:-mvn}

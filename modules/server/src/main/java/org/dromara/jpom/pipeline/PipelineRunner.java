@@ -65,6 +65,7 @@ import org.dromara.jpom.pipeline.model.PipelineSource;
 import org.dromara.jpom.pipeline.model.PipelineStageType;
 import org.dromara.jpom.pipeline.model.PipelineRunModel;
 import org.dromara.jpom.pipeline.repo.PipelineSourceSync;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.pipeline.service.PipelineInfoService;
 import org.dromara.jpom.pipeline.service.PipelineRunService;
 import org.dromara.jpom.util.LogRecorder;
@@ -110,6 +111,7 @@ public class PipelineRunner {
     private final PipelineHookDispatcher hookDispatcher;
     private final PipelineCommandRunnerResolver commandRunnerResolver;
     private final PipelineVariableResolver variableResolver;
+    private final RepositoryAccessService repositoryAccessService;
     private final PipelineEngine engine = new PipelineEngine();
 
     /**
@@ -133,7 +135,8 @@ public class PipelineRunner {
                           PipelineNodeBuildRunner nodeBuildRunner,
                           PipelineHookDispatcher hookDispatcher,
                           PipelineCommandRunnerResolver commandRunnerResolver,
-                          PipelineVariableResolver variableResolver) {
+                          PipelineVariableResolver variableResolver,
+                          RepositoryAccessService repositoryAccessService) {
         this.pipelineInfoService = pipelineInfoService;
         this.pipelineRunService = pipelineRunService;
         this.sourceSync = sourceSync;
@@ -145,6 +148,24 @@ public class PipelineRunner {
         this.hookDispatcher = hookDispatcher;
         this.commandRunnerResolver = commandRunnerResolver;
         this.variableResolver = variableResolver;
+        this.repositoryAccessService = repositoryAccessService;
+    }
+
+    /**
+     * 校验流水线引用的仓库仍对运行所属工作空间可见
+     *
+     * @param definition  流水线定义
+     * @param workspaceId 运行所属工作空间
+     */
+    private void assertSourcesVisible(PipelineDefinition definition, String workspaceId) {
+        if (repositoryAccessService == null || definition == null || definition.getSources() == null) {
+            return;
+        }
+        definition.getSources().forEach(source -> {
+            if (source != null && StrUtil.isNotEmpty(source.getRepoId())) {
+                repositoryAccessService.assertVisibleForBuild(source.getRepoId(), workspaceId);
+            }
+        });
     }
 
     /**
@@ -403,6 +424,8 @@ public class PipelineRunner {
                     }
                 }
                 handle.stage("source-sync");
+                // 源仓库必须仍对运行所属工作空间可见（共享撤销后不允许继续拉代码）
+                this.assertSourcesVisible(definition, item.getWorkspaceId());
                 Map<String, String> commits = mode.syncSources() ? sourceSync.sync(workspace, pipelineId, definition.getSources(),
                     workspace.mountDirs(pipelineId, runNumber, definition.getSources(), reuseWorkspace),
                     new PipelineSourceSync.LogSink() {
