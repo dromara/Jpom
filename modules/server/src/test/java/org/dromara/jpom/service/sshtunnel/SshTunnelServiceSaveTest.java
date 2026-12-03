@@ -14,6 +14,7 @@ import org.dromara.jpom.TestI18nSupport;
 import org.dromara.jpom.db.DbExtConfig;
 import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.data.SshTunnelModel;
+import org.dromara.jpom.service.connect.ConnectFailureGuard;
 import org.dromara.jpom.service.node.ssh.SshService;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +55,7 @@ class SshTunnelServiceSaveTest {
         this.tunnelManager = Mockito.mock(SshTunnelManager.class);
         this.sshService = Mockito.mock(SshService.class);
         this.request = Mockito.mock(HttpServletRequest.class);
-        this.service = Mockito.spy(new SshTunnelService(this.tunnelManager, this.sshService));
+        this.service = Mockito.spy(new SshTunnelService(this.tunnelManager, this.sshService, Mockito.mock(ConnectFailureGuard.class)));
         Mockito.doReturn("WS-A").when(this.service).getCheckUserWorkspace(this.request);
         Mockito.doReturn(1).when(this.service).insert(Mockito.any(SshTunnelModel.class));
         Mockito.doReturn(Collections.emptyList()).when(this.service).listByBean(Mockito.any(SshTunnelModel.class), Mockito.eq(false));

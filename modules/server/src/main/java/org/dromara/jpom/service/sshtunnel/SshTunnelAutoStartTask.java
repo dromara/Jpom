@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.service.sshtunnel;
 
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.cron.task.Task;
 import cn.keepbx.jpom.event.IAsyncLoad;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +18,7 @@ import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.cron.CronUtils;
 import org.dromara.jpom.model.data.SshTunnelModel;
 import org.dromara.jpom.model.sshtunnel.SshTunnelStatus;
+import org.dromara.jpom.service.connect.ConnectFailureGuard;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Component;
 
@@ -37,13 +39,19 @@ import java.util.List;
 public class SshTunnelAutoStartTask implements ILoadEvent, IAsyncLoad, Task {
 
     private static final String CRON_ID = "ssh-tunnel-autostart";
+    /**
+     * 连接失败收敛守卫的 key 前缀
+     */
+    public static final String GUARD_KEY_PREFIX = "ssh-tunnel:";
 
     private final SshTunnelService sshTunnelService;
     private final SshTunnelManager sshTunnelManager;
+    private final ConnectFailureGuard connectFailureGuard;
 
-    public SshTunnelAutoStartTask(SshTunnelService sshTunnelService, SshTunnelManager sshTunnelManager) {
+    public SshTunnelAutoStartTask(SshTunnelService sshTunnelService, SshTunnelManager sshTunnelManager, ConnectFailureGuard connectFailureGuard) {
         this.sshTunnelService = sshTunnelService;
         this.sshTunnelManager = sshTunnelManager;
+        this.connectFailureGuard = connectFailureGuard;
     }
 
     @Override
@@ -105,15 +113,45 @@ public class SshTunnelAutoStartTask implements ILoadEvent, IAsyncLoad, Task {
         if (!item.autoStartEnabled()) {
             return;
         }
+        // 凭据失效时收敛重试：退避期间跳过，达到停止阈值后等待人工启动（启动会清空计数）
+        String guardKey = GUARD_KEY_PREFIX + item.getId();
+        if (!connectFailureGuard.allowAttempt(guardKey)) {
+            ConnectFailureGuard.FailureState state = connectFailureGuard.state(guardKey);
+            if (state != null && !(state.isStopped() && item.statusEnum() == SshTunnelStatus.ERROR)) {
+                sshTunnelService.updateStatus(item.getId(), SshTunnelStatus.ERROR,
+                    this.guardMessage(item.getName(), state), null, false);
+            }
+            return;
+        }
         try {
             log.info("auto start ssh tunnel: {} {}", item.getId(), item.getName());
             sshTunnelManager.start(item);
+            connectFailureGuard.recordSuccess(guardKey);
             sshTunnelService.updateStatus(item.getId(), SshTunnelStatus.RUNNING, "", null, true);
         } catch (Exception e) {
             log.warn("auto start ssh tunnel fail: {} {}", item.getId(), item.getName(), e);
+            ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey);
+            String message = e.getMessage();
+            if (state != null && state.paused()) {
+                message = this.guardMessage(item.getName(), state);
+            }
             sshTunnelService.updateStatus(item.getId(), SshTunnelStatus.ERROR,
-                e.getMessage(), null, false);
+                message, null, false);
         }
+    }
+
+    /**
+     * 失败收敛提示文案
+     *
+     * @param name  隧道名称
+     * @param state 守卫状态
+     * @return 提示
+     */
+    private String guardMessage(String name, ConnectFailureGuard.FailureState state) {
+        if (state.isStopped()) {
+            return StrUtil.format(I18nMessageUtil.get("i18n.auto_start_retry_stopped.0e66"), name, state.getFailCount());
+        }
+        return StrUtil.format(I18nMessageUtil.get("i18n.auto_start_retry_paused.15d4"), name, state.getFailCount(), state.remainingSeconds());
     }
 
     @Override

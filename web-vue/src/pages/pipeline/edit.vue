@@ -1126,7 +1126,7 @@ import {
   pipelineYamlParse,
   pipelineYamlDump
 } from '@/api/pipeline'
-import { getRepositoryList } from '@/api/repository'
+import { getRepositoryList, getSharedRepositoryList } from '@/api/repository'
 import { getBuildNodeList, getBranchList, releaseMethodMap } from '@/api/build-info'
 import { getSshListAll } from '@/api/ssh'
 import { getSshProjectList } from '@/api/ssh-project'
@@ -1301,10 +1301,14 @@ export default {
       return this.stages.filter((stage) => !this.stageValid(stage))
     },
     repoOptions() {
-      return this.repos.map((repo) => ({
-        value: repo.id,
-        label: repo.name + (repo.gitUrl ? '（' + repo.gitUrl + '）' : '')
-      }))
+      return this.repos.map((repo) => {
+        let label = repo.name + (repo.gitUrl ? '（' + repo.gitUrl + '）' : '')
+        // 共享给当前空间的仓库要标出来源，否则同名/同地址时无法判断该用哪个
+        if (repo.shared && repo.shareOwnerWorkspaceName) {
+          label += ' · ' + this.$t('i18n_12daa4e02f') + ':' + repo.shareOwnerWorkspaceName
+        }
+        return { value: repo.id, label: label }
+      })
     },
     nodeOptions() {
       return this.nodes.map((node) => ({
@@ -1609,6 +1613,16 @@ export default {
             this.repos = (res.data && res.data.result) || []
           }
         })
+        .then(() =>
+          // 共享给当前空间的仓库同样可被流水线引用：合并进候选项并标注来源
+          getSharedRepositoryList({ page: 1, limit: 100 }).then((res) => {
+            if (res.code === 200) {
+              const shared = ((res.data && res.data.result) || []).map((item) => ({ ...item, shared: true }))
+              const exists = new Set(this.repos.map((item) => item.id))
+              this.repos = this.repos.concat(shared.filter((item) => !exists.has(item.id)))
+            }
+          })
+        )
         .finally(() => {
           this.repoLoading = false
         })

@@ -89,7 +89,7 @@ public class MachineSshController extends BaseGroupNameController {
     private final SshTerminalExecuteLogService sshTerminalExecuteLogService;
     private final WorkspaceService workspaceService;
     private final ServerConfig serverConfig;
-    private final AssetsConfig.SshConfig sshConfig;
+    private final AssetsConfig assetsConfig;
 
     public MachineSshController(MachineSshServer machineSshServer,
                                 SshService sshService,
@@ -103,7 +103,7 @@ public class MachineSshController extends BaseGroupNameController {
         this.sshTerminalExecuteLogService = sshTerminalExecuteLogService;
         this.workspaceService = workspaceService;
         this.serverConfig = serverConfig;
-        this.sshConfig = assetsConfig.getSsh();
+        this.assetsConfig = assetsConfig;
     }
 
     @PostMapping(value = "list-data", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -141,7 +141,7 @@ public class MachineSshController extends BaseGroupNameController {
     public IJsonMessage<Collection<String>> listGroup() {
         Collection<String> list = dbService.listGroupName();
         // 合并配置禁用分组
-        List<String> monitorGroupName = sshConfig.getDisableMonitorGroupName();
+        List<String> monitorGroupName = assetsConfig.getSsh().getDisableMonitorGroupName();
         if (monitorGroupName != null) {
             list.addAll(monitorGroupName);
             //
@@ -242,7 +242,24 @@ public class MachineSshController extends BaseGroupNameController {
         }
         sshModel.setStatus(1);
         int i = add ? machineSshServer.insert(sshModel) : machineSshServer.updateById(sshModel);
+        // 连接配置变更后清空失败计数，新密码不必等退避结束、也不会被「已停止」挡住
+        machineSshServer.resetMonitorGuard(sshModel.getId());
         return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
+    }
+
+    /**
+     * 立即重试监控
+     * <p>
+     * 用于密码/密钥已在目标机或 Jpom 内修正后，跳过退避与「已停止自动监控」状态，马上执行一次监控并返回最新状态。
+     *
+     * @param id 资产 ID
+     * @return 重试后的资产状态
+     */
+    @PostMapping(value = "retry-monitor", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.EDIT)
+    public IJsonMessage<MachineSshModel> retryMonitor(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.ssh_not_exist.2e40") String id) {
+        MachineSshModel machineSshModel = machineSshServer.retryMonitor(id);
+        return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"), machineSshModel);
     }
 
 

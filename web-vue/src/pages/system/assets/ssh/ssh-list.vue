@@ -143,17 +143,17 @@
             <template v-else-if="column.dataIndex === 'nodeId'">
               <template v-if="record.status !== 2">
                 <!-- 禁用监控不显示 -->
-                <div v-if="record.javaVersion">
-                  <a-popover v-if="record.jpomAgentPid > 0" :title="$t('i18n_caf335a345')">
-                    <template #content>
-                      <p>{{ $t('i18n_b17299f3fb') }}{{ record.jpomAgentPid }}</p>
-                      <p>java{{ $t('i18n_2684c4634d') }}{{ record.javaVersion }}</p>
-                    </template>
-                    <a-tag color="green"> {{ record.jpomAgentPid }}</a-tag>
-                  </a-popover>
-                  <a-button v-else size="small" type="primary" @click="install(record)">{{
-                    $t('i18n_334a1b5206')
-                  }}</a-button>
+                <a-popover v-if="record.jpomAgentPid > 0" :title="$t('i18n_caf335a345')">
+                  <template #content>
+                    <p>{{ $t('i18n_b17299f3fb') }}{{ record.jpomAgentPid }}</p>
+                    <p v-for="engine in agentEngines(record)" :key="engine">{{ engineFullName(engine) }}</p>
+                    <p v-if="record.javaVersion">java{{ $t('i18n_2684c4634d') }}{{ record.javaVersion }}</p>
+                  </template>
+                  <!-- 列宽有限：多种插件端合并成一个标签（Java/Go），进程号与详情放 tooltip -->
+                  <a-tag :color="agentTagColor(record)">{{ agentTagText(record) }}</a-tag>
+                </a-popover>
+                <div v-else-if="record.javaVersion">
+                  <a-button size="small" type="primary" @click="install(record)">{{ $t('i18n_334a1b5206') }}</a-button>
                 </div>
 
                 <a-tag v-else color="orange">no java</a-tag>
@@ -240,6 +240,14 @@
                   $t('i18n_e39de3376e')
                 }}</a-button>
                 <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
+                <a-button
+                  v-if="record.status !== 1"
+                  size="small"
+                  type="primary"
+                  :loading="retryLoadingId === record.id"
+                  @click="handleRetryMonitor(record)"
+                  >{{ $t('i18n_7f913a4654') }}</a-button
+                >
                 <a-button size="small" type="primary" @click="handleViewWorkspaceSsh(record)">{{
                   $t('i18n_1c3cf7f5f0')
                 }}</a-button>
@@ -677,6 +685,7 @@ import {
   machineSshListGroup,
   machineSshEdit,
   machineSshDelete,
+  machineSshRetryMonitor,
   machineListGroupWorkspaceSsh,
   machineSshSaveWorkspaceConfig,
   machineSshDistribute,
@@ -722,6 +731,8 @@ export default {
       listQuery: Object.assign({}, PAGE_DEFAULT_LIST_QUERY),
       editSshVisible: false,
       temp: {},
+      // 正在「立即重试」的资产 id
+      retryLoadingId: '',
       statusMap,
       // tempPwd: '',
       options: [
@@ -794,8 +805,8 @@ export default {
           title: this.$t('i18n_b86224e030'),
           dataIndex: 'nodeId',
 
-          width: '80px',
-          ellipsis: true
+          // 同一台机器可能同时跑 Java 与 Go 两种插件端，列宽要放得下两个标签；不加 ellipsis 以免把第二个标签裁掉
+          width: '150px'
         },
         {
           title: 'docker',
@@ -978,11 +989,58 @@ export default {
     install() {
       this.nodeVisible = true
     },
+    // 节点状态：监控探测到的插件端引擎，同一台机器可能同时跑 Java 与 Go 两种插件端
+    agentEngines(record) {
+      const engines = String((record && record.jpomEngine) || '')
+        .toLowerCase()
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => item === 'java' || item === 'go')
+      // 只有进程号没有引擎的历史数据（升级后首次监控前）：按历史行为当作 Java
+      if (!engines.length && record && record.jpomAgentPid > 0) {
+        return ['java']
+      }
+      return engines
+    },
+    engineShortName(engine) {
+      return engine === 'go' ? 'Go' : 'Java'
+    },
+    engineFullName(engine) {
+      return engine === 'go' ? this.$t('i18n_11b8cdd4a6') : this.$t('i18n_ac0399d13b')
+    },
+    // 节点状态列宽有限：多个插件端合并展示为「Java/Go」，避免第二个标签被操作列遮住
+    agentTagText(record) {
+      return this.agentEngines(record)
+        .map((engine) => this.engineShortName(engine))
+        .join('/')
+    },
+    agentTagColor(record) {
+      return this.agentEngines(record).includes('go') ? 'green' : 'blue'
+    },
     // 进入终端
     handleTerminal(record, terminalFullscreen) {
       this.temp = Object.assign({}, record)
       this.terminalVisible = true
       this.terminalFullscreen = terminalFullscreen
+    },
+    // 立即重试监控：凭据改好后不用等退避结束或重启服务
+    handleRetryMonitor(record) {
+      this.retryLoadingId = record.id
+      machineSshRetryMonitor({ id: record.id })
+        .then((res) => {
+          if (res.code === 200 && res.data) {
+            if (res.data.status === 1) {
+              $notification.success({ message: res.msg })
+            } else {
+              // 仍连不上时把服务端原因（含暂停/停止提示）展示出来
+              $notification.warning({ message: res.data.statusMsg || res.msg })
+            }
+            this.loadData()
+          }
+        })
+        .finally(() => {
+          this.retryLoadingId = ''
+        })
     },
     // 删除
     handleDelete(record) {

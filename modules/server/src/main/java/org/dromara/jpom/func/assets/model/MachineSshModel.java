@@ -169,6 +169,10 @@ public class MachineSshModel extends BaseGroupNameModel implements ISshInfo {
      */
     private String javaVersion;
     /**
+     * 监控探测到的插件端引擎（java/go，多个用逗号分隔，为空表示未探测到插件端）
+     */
+    private String jpomEngine;
+    /**
      * 服务器中的 docker 信息
      */
     private String dockerInfo;

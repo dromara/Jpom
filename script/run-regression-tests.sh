@@ -214,6 +214,10 @@ DEFAULT_TESTS=(
 	RepositoryAccessServiceTest
 	# 分组下拉口径：工作空间 + GLOBAL 两空间合并（改回单空间必失败）与共享仓库分组进入下拉（2026-12-03）
 	BaseGlobalOrWorkspaceServiceGroupTest
+	# SSH 资产监控探测到的插件端引擎归一化：只有 Go 插件端时必须是 go、两种都在时 java,go、无进程为空（不能默认 java）
+	AgentEngineDetectTest
+	# SSH 凭据失效后的失败退避/熔断：连续失败达阈值暂停自动监控、成功即清零、强制重试跳过下一轮（2026-12-03 群反馈）
+	ConnectFailureGuardTest
 )
 
 MVN_BIN=${MVN:-mvn}

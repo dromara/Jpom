@@ -36,6 +36,7 @@ import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.ILoadEvent;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
+import org.dromara.jpom.common.update.AgentEngine;
 import org.dromara.jpom.configuration.AssetsConfig;
 import org.dromara.jpom.cron.CronUtils;
 import org.dromara.jpom.dialect.DialectUtil;
@@ -47,6 +48,7 @@ import org.dromara.jpom.plugin.IWorkspaceEnvPlugin;
 import org.dromara.jpom.plugin.PluginFactory;
 import org.dromara.jpom.plugins.ISshInfo;
 import org.dromara.jpom.plugins.JschUtils;
+import org.dromara.jpom.service.connect.ConnectFailureGuard;
 import org.dromara.jpom.service.h2db.BaseDbService;
 import org.dromara.jpom.service.node.ssh.SshService;
 import org.dromara.jpom.system.ExtConfigBean;
@@ -70,13 +72,23 @@ import java.util.*;
 @Slf4j
 public class MachineSshServer extends BaseDbService<MachineSshModel> implements ILoadEvent, IAsyncLoad, Task {
     private static final String CRON_ID = "ssh-monitor";
+    /**
+     * 连接失败收敛守卫的 key 前缀
+     */
+    private static final String GUARD_KEY_PREFIX = "ssh-asset:";
+    /**
+     * 监控暂停状态（管理员手工禁用监控为 2）
+     */
+    private static final int STATUS_PAUSED = 3;
     @Resource
     @Lazy
     private SshService sshService;
+    @Resource
+    private ConnectFailureGuard connectFailureGuard;
 
     private final JpomApplication jpomApplication;
     private final ClusterInfoService clusterInfoService;
-    private final AssetsConfig.SshConfig sshConfig;
+    private final AssetsConfig assetsConfig;
     private final AssetsExecutorPoolService assetsExecutorPoolService;
 
     public MachineSshServer(JpomApplication jpomApplication,
@@ -85,7 +97,7 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
                             AssetsExecutorPoolService assetsExecutorPoolService) {
         this.jpomApplication = jpomApplication;
         this.clusterInfoService = clusterInfoService;
-        this.sshConfig = assetsConfig.getSsh();
+        this.assetsConfig = assetsConfig;
         this.assetsExecutorPoolService = assetsExecutorPoolService;
     }
 
@@ -176,7 +188,7 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
 
     @Override
     public void startLoad() {
-        String monitorCron = sshConfig.getMonitorCron();
+        String monitorCron = this.sshConfig().getMonitorCron();
         String cron = Opt.ofBlankAble(monitorCron).orElse("0 0/1 * * * ?");
         CronUtils.add(CRON_ID, cron, () -> MachineSshServer.this);
     }
@@ -210,7 +222,7 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
      * @param machineSshModel 资产 ssh
      */
     private void updateMonitor(MachineSshModel machineSshModel) {
-        List<String> monitorGroupName = sshConfig.getDisableMonitorGroupName();
+        List<String> monitorGroupName = this.sshConfig().getDisableMonitorGroupName();
         if (CollUtil.containsAny(monitorGroupName, CollUtil.newArrayList(machineSshModel.getGroupName(), "*"))) {
             // 禁用监控
             if (machineSshModel.getStatus() != null && machineSshModel.getStatus() == 2) {
@@ -218,6 +230,12 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
                 return;
             }
             this.updateStatus(machineSshModel.id(), 2, I18nMessageUtil.get("i18n.disable_monitoring.4615"));
+            return;
+        }
+        String guardKey = this.guardKey(machineSshModel.getId());
+        if (!connectFailureGuard.allowAttempt(guardKey)) {
+            // 连续失败后正在退避或已停止自动重试，本轮不建立连接（避免继续产生登录失败）
+            this.updatePausedStatus(machineSshModel, connectFailureGuard.state(guardKey));
             return;
         }
         Session session = null;
@@ -234,6 +252,8 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
             List<String> listStr = new ArrayList<>();
             List<String> error = new ArrayList<>();
             JschUtils.execCallbackLine(session, charset, timeout, sshExecTemplate, StrUtil.EMPTY, listStr::add, error::add);
+            // 连接与命令执行都成功，说明凭据有效，清空失败计数（后续解析异常不算连接失败）
+            connectFailureGuard.recordSuccess(guardKey);
             this.updateMonitorInfo(machineSshModel, listStr, error);
         } catch (Exception e) {
             String message = e.getMessage();
@@ -242,9 +262,90 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
             } else {
                 log.error(I18nMessageUtil.get("i18n.monitor_ssh_exception.e9ce"), machineSshModel.getName(), e);
             }
-            this.updateStatus(machineSshModel.getId(), 0, message);
+            ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey);
+            if (state != null && state.paused()) {
+                this.updateStatus(machineSshModel.getId(), STATUS_PAUSED, this.guardMessage(machineSshModel.getName(), state));
+            } else {
+                this.updateStatus(machineSshModel.getId(), 0, message);
+            }
         } finally {
             JschUtil.close(session);
+        }
+    }
+
+    /**
+     * SSH 资产配置（按需读取，避免构造期缓存到尚未完成绑定的空配置）
+     *
+     * @return 配置
+     */
+    private AssetsConfig.SshConfig sshConfig() {
+        return this.assetsConfig.getSsh();
+    }
+
+    /**
+     * 连接目标标识
+     *
+     * @param id 资产 ID
+     * @return 守卫 key
+     */
+    private String guardKey(String id) {
+        return GUARD_KEY_PREFIX + id;
+    }
+
+    /**
+     * 处于退避/停止状态时更新资产状态，停止后不再每分钟写库
+     *
+     * @param machineSshModel 资产
+     * @param state           守卫状态
+     */
+    private void updatePausedStatus(MachineSshModel machineSshModel, ConnectFailureGuard.FailureState state) {
+        if (state == null) {
+            return;
+        }
+        if (state.isStopped() && Integer.valueOf(STATUS_PAUSED).equals(machineSshModel.getStatus())) {
+            // 已停止且状态已落库，不再重复写
+            return;
+        }
+        this.updateStatus(machineSshModel.getId(), STATUS_PAUSED, this.guardMessage(machineSshModel.getName(), state));
+    }
+
+    /**
+     * 失败收敛提示文案
+     *
+     * @param name  资产名称
+     * @param state 守卫状态
+     * @return 提示
+     */
+    private String guardMessage(String name, ConnectFailureGuard.FailureState state) {
+        if (state.isStopped()) {
+            return StrUtil.format(I18nMessageUtil.get("i18n.monitor_ssh_retry_stopped.bf4f"), name, state.getFailCount());
+        }
+        return StrUtil.format(I18nMessageUtil.get("i18n.monitor_ssh_retry_paused.2f32"), name, state.getFailCount(), state.remainingSeconds());
+    }
+
+    /**
+     * 立即重试监控（人工修复入口）：清空失败计数并同步执行一次监控
+     *
+     * @param id 资产 ID
+     * @return 重试后的资产状态
+     */
+    public MachineSshModel retryMonitor(String id) {
+        MachineSshModel machineSshModel = this.getByKey(id, false);
+        Assert.notNull(machineSshModel, I18nMessageUtil.get("i18n.ssh_not_exist.2e40"));
+        connectFailureGuard.reset(this.guardKey(id));
+        this.updateMonitor(machineSshModel);
+        // 重新读取（脱敏后的）结果
+        return this.getByKey(id);
+    }
+
+    /**
+     * 清空失败计数：修改密码/密钥等连接配置后调用，让下一次监控按原频率重试
+     *
+     * @param id 资产 ID
+     */
+    public void resetMonitorGuard(String id) {
+        if (StrUtil.isNotEmpty(id)) {
+            connectFailureGuard.reset(this.guardKey(id));
         }
     }
 
@@ -329,7 +430,10 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
             update.setOsFileStoreTotal(total * 1024);
         }
         update.setJavaVersion(this.getFirstValue(map, "java version"));
-        update.setJpomAgentPid(Convert.toInt(this.getFirstValue(map, "jpom agent pid")));
+        Integer agentPid = Convert.toInt(this.getFirstValue(map, "jpom agent pid"));
+        update.setJpomAgentPid(agentPid);
+        // 插件端进程可能是 Java 也可能是 Go 实现：脚本同时上报引擎列表，未探测到进程时置空（界面显示未安装）
+        update.setJpomEngine(AgentEngine.normalizeDetected(this.getFirstValue(map, "jpom agent engine"), agentPid));
         //
         String dockerPath = this.getFirstValue(map, "docker path");
         String dockerVersion = this.getFirstValue(map, "docker version");
@@ -371,6 +475,7 @@ public class MachineSshServer extends BaseDbService<MachineSshModel> implements 
         machineSshModel.setDockerInfo("");
         machineSshModel.setJavaVersion("");
         machineSshModel.setJpomAgentPid(0);
+        machineSshModel.setJpomEngine(StrUtil.EMPTY);
         super.updateById(machineSshModel);
     }
 
