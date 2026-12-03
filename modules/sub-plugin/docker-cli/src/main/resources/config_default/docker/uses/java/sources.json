@@ -1,0 +1,44 @@
+{
+  "plugin": "java",
+  "displayName": "Eclipse Temurin JDK",
+  "versionMode": "major",
+  "defaultVersion": "17",
+  "fallbackVersions": [
+    "25",
+    "21",
+    "17",
+    "11",
+    "8"
+  ],
+  "downloadSources": [
+    {
+      "id": "adoptium-api",
+      "name": "Adoptium 官方 API",
+      "kind": "api",
+      "url": "https://api.adoptium.net/v3/assets/latest/${version}/hotspot?os=linux&architecture=${arch}&image_type=jdk&vendor=eclipse"
+    },
+    {
+      "id": "github-manifest",
+      "name": "GitHub 下载清单",
+      "kind": "manifest",
+      "url": "https://raw.githubusercontent.com/dromara/Jpom/download_link/jdk/${version}/${arch}"
+    },
+    {
+      "id": "gitee-manifest",
+      "name": "Gitee 下载清单",
+      "kind": "manifest",
+      "url": "https://gitee.com/dromara/Jpom/raw/download_link/jdk/${version}/${arch}"
+    }
+  ],
+  "versionCatalogs": [
+    {
+      "id": "adoptium-releases",
+      "name": "Adoptium 可用大版本",
+      "type": "json-path",
+      "url": "https://api.adoptium.net/v3/info/available_releases",
+      "path": "$.available_releases[*]",
+      "filterRegex": "^\\d+$",
+      "sort": "desc"
+    }
+  ]
+}

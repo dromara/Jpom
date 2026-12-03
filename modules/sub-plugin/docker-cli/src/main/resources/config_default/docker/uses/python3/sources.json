@@ -1,0 +1,42 @@
+{
+  "plugin": "python3",
+  "displayName": "Python 3（源码编译）",
+  "versionMode": "exact",
+  "defaultVersion": "3.12.3",
+  "fallbackVersions": [
+    "3.12.3",
+    "3.11.9"
+  ],
+  "downloadSources": [
+    {
+      "id": "huaweicloud",
+      "name": "华为云镜像",
+      "kind": "mirror",
+      "url": "https://repo.huaweicloud.com/python/${version}/Python-${version}.tar.xz"
+    },
+    {
+      "id": "python-official",
+      "name": "Python 官方源码",
+      "kind": "official",
+      "url": "https://www.python.org/ftp/python/${version}/Python-${version}.tar.xz"
+    }
+  ],
+  "versionCatalogs": [
+    {
+      "id": "python-ftp",
+      "name": "Python 官方源码目录",
+      "type": "html-regex",
+      "url": "https://www.python.org/ftp/python/",
+      "pattern": "(3\\.\\d+\\.\\d+)/",
+      "sort": "desc"
+    },
+    {
+      "id": "huaweicloud-python",
+      "name": "华为云 Python 目录",
+      "type": "html-regex",
+      "url": "https://repo.huaweicloud.com/python/",
+      "pattern": "(3\\.\\d+\\.\\d+)/",
+      "sort": "desc"
+    }
+  ]
+}

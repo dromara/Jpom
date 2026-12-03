@@ -205,6 +205,10 @@ DEFAULT_TESTS=(
 	PipelineNodeBuildRunnerLifecycleTest
 	# 国际化取文降级：MessageSource 解析失败不得把进程毒成 NoClassDefFoundError（2026-11-30 复核修复）
 	I18nMessageUtilFallbackTest
+	# 插件端升级失败可诊断：重连超时提示含等待时长/最后错误/恢复命令（按引擎给 AgentGo.sh / Agent.sh，2026-12-01）
+	AgentUpgradeDiagnosticsTest
+	# 容器构建插件下载源：sources.json 与 install.sh 一致、URL 渲染、版本目录解析、探测摘要（2026-12-03）
+	PluginSourceRegistryTest
 )
 
 MVN_BIN=${MVN:-mvn}

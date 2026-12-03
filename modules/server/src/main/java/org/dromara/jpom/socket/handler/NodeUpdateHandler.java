@@ -29,6 +29,7 @@ import org.dromara.jpom.common.i18n.I18nThreadUtil;
 import org.dromara.jpom.common.update.AgentEngine;
 import org.dromara.jpom.common.update.AgentPackageInfo;
 import org.dromara.jpom.common.update.AgentPackageResolver;
+import org.dromara.jpom.common.update.AgentUpgradeDiagnostics;
 import org.dromara.jpom.common.update.PackageCheckResult;
 import org.dromara.jpom.configuration.NodeConfig;
 import org.dromara.jpom.configuration.SystemConfig;
@@ -318,7 +319,24 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         }
     }
 
-    private boolean updateNodeItemHttp(MachineNodeModel machineNodeModel, WebSocketSession session, AgentFileModel agentFileModel) throws IOException {
+    /**
+     * 升级后重连失败的提示：等待时长 + 最后错误 + 启停脚本命令（按引擎区分）
+     * <p>升级只保证「新二进制装上并重启一次」，插件端进程是否存活、端口是否在听、
+     * 部署侧是否有 supervisor 兜底都由节点侧决定，所以这里必须给可执行动作，而不是只回「重连失败」。</p>
+     *
+     * @param engine    节点引擎
+     * @param node      节点
+     * @param startAt   开始等待重连的时间戳
+     * @param lastError 最后一次连接错误
+     * @return 提示文案
+     */
+    private String reconnectFailureHint(AgentEngine engine, MachineNodeModel node, long startAt, String lastError) {
+        long waitedSeconds = Math.max(0L, (System.currentTimeMillis() - startAt) / 1000L);
+        log.error(I18nMessageUtil.get("i18n.reconnect_plugin_failure_after_upgrade.73e3") + node.getName() + " waited=" + waitedSeconds + "s", lastError);
+        return AgentUpgradeDiagnostics.reconnectFailure(engine, node.getName(), waitedSeconds, lastError);
+    }
+
+    private boolean updateNodeItemHttp(MachineNodeModel machineNodeModel, WebSocketSession session, AgentFileModel agentFileModel, AgentEngine engine) throws IOException {
         File file = FileUtil.file(agentFileModel.getSavePath());
 
         JsonMessage<String> message = NodeForward.requestSharding(machineNodeModel, NodeUrl.SystemUploadJar, new JSONObject(),
@@ -343,6 +361,8 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             return false;
         }
         // 先等待一会，太快可能还没重启
+        long startAt = System.currentTimeMillis();
+        String lastError = StrUtil.EMPTY;
         ThreadUtil.sleep(INIT_WAIT);
         int retryCount = 0;
         try {
@@ -355,19 +375,23 @@ public class NodeUpdateHandler extends BaseProxyHandler {
                         this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
                         return true;
                     }
+                    lastError = StrUtil.toStringOrNull(jsonMessage.getMsg());
                 } catch (Exception e) {
+                    lastError = e.getMessage();
                     log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), id, e.getMessage());
                 }
             }
-            this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.reconnect_failure.7c01")), session);
+            // 重连超时：给出等待时长、最后错误与可执行的恢复动作（此前只有一句「重连失败」）
+            this.sendMsg(callbackRestartMessage.setData(this.reconnectFailureHint(engine, machineNodeModel, startAt, lastError)), session);
         } catch (Exception e) {
-            log.error("{}{}", I18nMessageUtil.get("i18n.reconnect_plugin_failure_after_upgrade.73e3"), id, e);
-            this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.reconnect_plugin_failure.cc6c")), session);
+            log.error(I18nMessageUtil.get("i18n.reconnect_plugin_failure_after_upgrade.73e3") + id, e);
+            this.sendMsg(callbackRestartMessage.setData(this.reconnectFailureHint(engine, machineNodeModel, startAt, e.getMessage())), session);
         }
         return false;
     }
 
-    private boolean updateNodeItemWebSocket(IProxyWebSocket client, String id, WebSocketSession session, AgentFileModel agentFileModel) throws IOException {
+    private boolean updateNodeItemWebSocket(IProxyWebSocket client, MachineNodeModel machineNodeModel, WebSocketSession session, AgentFileModel agentFileModel, AgentEngine engine) throws IOException {
+        String id = machineNodeModel.getId();
         // 发送文件信息
         WebSocketMessageModel webSocketMessageModel = new WebSocketMessageModel("upload", id);
         webSocketMessageModel.setNodeId(id);
@@ -386,6 +410,8 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         WebSocketMessageModel restartMessage = new WebSocketMessageModel("restart", id);
         client.send(restartMessage.toString());
         // 先等待一会，太快可能还没重启
+        long startAt = System.currentTimeMillis();
+        String lastError = client.getCloseStatusMsg();
         ThreadUtil.sleep(INIT_WAIT);
         // 重启后尝试访问插件端，能够连接说明重启完毕
         //WebSocketMessageModel callbackRestartMessage = new WebSocketMessageModel("restart", id);
@@ -397,16 +423,19 @@ public class NodeUpdateHandler extends BaseProxyHandler {
                         this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
                         return true;
                     }
+                    lastError = StrUtil.emptyToDefault(client.getCloseStatusMsg(), lastError);
                 } catch (Exception e) {
+                    lastError = e.getMessage();
                     log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), id, e.getMessage());
                 }
                 ThreadUtil.sleep(1000L);
                 ++retryCount;
             }
-            this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.reconnect_failure.7c01")), session);
+            // 重连超时：给出等待时长、最后错误与可执行的恢复动作（此前只有一句「重连失败」）
+            this.sendMsg(restartMessage.setData(this.reconnectFailureHint(engine, machineNodeModel, startAt, lastError)), session);
         } catch (Exception e) {
-            log.error("{}{}", I18nMessageUtil.get("i18n.reconnect_plugin_failure_after_upgrade.73e3"), id, e);
-            this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.reconnect_plugin_failure.cc6c")), session);
+            log.error(I18nMessageUtil.get("i18n.reconnect_plugin_failure_after_upgrade.73e3") + id, e);
+            this.sendMsg(restartMessage.setData(this.reconnectFailureHint(engine, machineNodeModel, startAt, e.getMessage())), session);
         }
         return false;
     }
@@ -461,7 +490,7 @@ public class NodeUpdateHandler extends BaseProxyHandler {
                 this.onError(session, e.getMessage(), id);
                 return;
             }
-            boolean result = http ? this.updateNodeItemHttp(node, session, packageModel) : this.updateNodeItemWebSocket(client, id, session, packageModel);
+            boolean result = http ? this.updateNodeItemHttp(node, session, packageModel, engine) : this.updateNodeItemWebSocket(client, node, session, packageModel, engine);
             if (result) {
                 //
                 WebSocketMessageModel command = new WebSocketMessageModel("getVersion", node.getId());

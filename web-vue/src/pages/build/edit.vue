@@ -389,16 +389,24 @@
                   :placeholder="$t('i18n_af14cd6893')"
                 >
                   <template #tool_before>
-                    <a-segmented
-                      v-model:value="dslEditTabKey"
-                      :options="[
-                        {
-                          label: `DSL ${$t('i18n_224e2ccda8')}`,
-                          value: 'content'
-                        },
-                        { label: $t('i18n_da79c2ec32'), value: 'demo' }
-                      ]"
-                    />
+                    <a-space>
+                      <a-segmented
+                        v-model:value="dslEditTabKey"
+                        :options="[
+                          {
+                            label: `DSL ${$t('i18n_224e2ccda8')}`,
+                            value: 'content'
+                          },
+                          { label: $t('i18n_da79c2ec32'), value: 'demo' }
+                        ]"
+                      />
+                      <a-button size="small" @click="openPluginVersions()">
+                        <template #icon>
+                          <CloudServerOutlined />
+                        </template>
+                        {{ $t('i18n_4ea9da6039') }}
+                      </a-button>
+                    </a-space>
                   </template>
                 </code-editor>
                 <code-editor
@@ -1651,6 +1659,59 @@
         </a-collapse-panel>
       </a-collapse>
     </CustomModal>
+    <!-- 容器构建依赖插件可用版本：避免用户填了镜像里已经不存在的版本（如 maven 3.8.8） -->
+    <a-modal
+      v-model:open="pluginVersionsVisible"
+      :title="$t('i18n_4ea9da6039')"
+      :footer="null"
+      width="800px"
+    >
+      <a-spin :spinning="pluginVersionsLoading">
+        <a-alert type="info" show-icon :message="$t('i18n_a31d5d3c68')" style="margin-bottom: 8px" />
+        <a-empty v-if="!pluginVersions.length" :description="$t('i18n_811a19adf1')" />
+        <a-tabs v-else v-model:activeKey="pluginVersionsActiveTab">
+          <a-tab-pane v-for="item in pluginVersions" :key="item.plugin" :tab="item.displayName">
+            <a-descriptions size="small" :column="2" bordered>
+              <a-descriptions-item :label="$t('i18n_607cc0411e')">{{ item.defaultVersion }}</a-descriptions-item>
+              <a-descriptions-item :label="$t('i18n_58b7f9f017')">
+                {{ item.versionSource || '-' }}
+              </a-descriptions-item>
+            </a-descriptions>
+            <a-alert
+              v-if="item.degraded"
+              type="warning"
+              show-icon
+              :message="$t('i18n_4f10b1884b')"
+              style="margin: 8px 0"
+            />
+            <div style="margin: 8px 0">
+              <a-space wrap>
+                <a-tag
+                  v-for="version in item.versions"
+                  :key="version"
+                  color="blue"
+                  style="cursor: pointer"
+                  @click="copyPluginVersion(version)"
+                >
+                  {{ version }}
+                </a-tag>
+              </a-space>
+            </div>
+            <a-divider style="margin: 8px 0" />
+            <div>
+              <b>{{ $t('i18n_3ce9be753d') }}</b>
+            </div>
+            <ul style="margin: 4px 0 0 16px">
+              <li v-for="source in item.sources" :key="source.id">
+                {{ source.name }}
+                <span style="color: #999">{{ source.url }}</span>
+              </li>
+            </ul>
+            <div style="color: #999; margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>
+          </a-tab-pane>
+        </a-tabs>
+      </a-spin>
+    </a-modal>
   </div>
 </template>
 <script>
@@ -1658,6 +1719,7 @@ import codeEditor from '@/components/codeEditor'
 import repository from '@/pages/repository/list.vue'
 import scriptPage from '@/pages/script/script-list.vue'
 import DockerList from '@/pages/docker/list'
+import { message } from 'ant-design-vue'
 import CustomSelect from '@/components/customSelect'
 import { dockerSwarmListAll, dockerSwarmServicesList } from '@/api/docker-swarm'
 import {
@@ -1668,7 +1730,8 @@ import {
   releaseMethodMap,
   VERSION_SNAPSHOT_RELEASE_METHODS,
   getBuildGet,
-  getBuildNodeList
+  getBuildNodeList,
+  getDockerPluginVersions
 } from '@/api/build-info'
 import { getSshListAll } from '@/api/ssh'
 import { getSshProjectList } from '@/api/ssh-project'
@@ -1724,6 +1787,11 @@ export default {
       buildNodeLoading: false,
       buildNodeLoadError: false,
       viewScriptTemplVisible: false,
+      // 容器构建依赖插件的可用版本弹窗
+      pluginVersionsVisible: false,
+      pluginVersionsLoading: false,
+      pluginVersionsActiveTab: '',
+      pluginVersions: [],
       buildScipts: [
         {
           title: this.$t('i18n_044b38221e'),
@@ -2102,6 +2170,49 @@ export default {
   },
   methods: {
     randomStr,
+    // 打开「插件可用版本」弹窗并按需加载
+    openPluginVersions() {
+      this.pluginVersionsVisible = true
+      if (this.pluginVersions.length) {
+        return
+      }
+      this.loadPluginVersions()
+    },
+    // 拉取各插件当前可下载的版本（服务端带短时缓存，外部站点不可用时返回内置推荐版本）
+    loadPluginVersions() {
+      this.pluginVersionsLoading = true
+      getDockerPluginVersions()
+        .then((res) => {
+          if (res.code !== 200) {
+            return
+          }
+          this.pluginVersions = res.data || []
+          if (!this.pluginVersionsActiveTab && this.pluginVersions.length) {
+            this.pluginVersionsActiveTab = this.pluginVersions[0].plugin
+          }
+        })
+        .finally(() => {
+          this.pluginVersionsLoading = false
+        })
+    },
+    // 点击版本号复制，便于直接粘贴到 DSL 的 uses.version
+    copyPluginVersion(version) {
+      const done = () => message.success(this.$t('i18n_20a495364a'))
+      const fallback = () => {
+        const input = document.createElement('textarea')
+        input.value = version
+        document.body.appendChild(input)
+        input.select()
+        document.execCommand('copy')
+        document.body.removeChild(input)
+        done()
+      }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(version).then(done).catch(fallback)
+      } else {
+        fallback()
+      }
+    },
     // 版本快照：打开开关时若保留个数没填（默认 0），自动补默认值
     // 历史上 0 会被插件端当成「未启用」，发布成功但一条版本记录都不写，快速回滚进去永远是空列表
     onVersionSnapshotChange(checked) {

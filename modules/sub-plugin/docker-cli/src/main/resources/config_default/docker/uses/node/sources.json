@@ -1,0 +1,42 @@
+{
+  "plugin": "node",
+  "displayName": "Node.js",
+  "versionMode": "exact",
+  "defaultVersion": "20.11.0",
+  "fallbackVersions": [
+    "20.11.0",
+    "18.20.4"
+  ],
+  "downloadSources": [
+    {
+      "id": "npmmirror",
+      "name": "npmmirror 镜像",
+      "kind": "mirror",
+      "url": "https://registry.npmmirror.com/-/binary/node/v${version}/node-v${version}-linux-${arch}.tar.gz"
+    },
+    {
+      "id": "nodejs-official",
+      "name": "Node.js 官方",
+      "kind": "official",
+      "url": "https://nodejs.org/dist/v${version}/node-v${version}-linux-${arch}.tar.gz"
+    },
+    {
+      "id": "huaweicloud",
+      "name": "华为云镜像",
+      "kind": "mirror",
+      "url": "https://repo.huaweicloud.com/nodejs/v${version}/node-v${version}-linux-${arch}.tar.gz"
+    }
+  ],
+  "versionCatalogs": [
+    {
+      "id": "nodejs-index",
+      "name": "Node.js 全部版本",
+      "type": "json-path",
+      "url": "https://nodejs.org/dist/index.json",
+      "path": "$[*].version",
+      "filterRegex": "^v\\d+\\.\\d+\\.\\d+$",
+      "stripPrefix": "v",
+      "sort": "desc"
+    }
+  ]
+}

@@ -3432,5 +3432,14 @@
   "i18n_ssh_tunnel_stop_disabled_tip": "The tunnel is not running",
   "i18n_ssh_tunnel_table_help_1": "Tunnels are built on the SSH records from SSH List; an SSH record referenced by a tunnel cannot be deleted",
   "i18n_ssh_tunnel_table_help_2": "A local forwarding listens on a port of the Jpom server; one port can only serve one tunnel",
-  "i18n_ssh_tunnel_table_help_3": "After a server restart, tunnels with auto start enabled are restored within a minute"
+  "i18n_ssh_tunnel_table_help_3": "After a server restart, tunnels with auto start enabled are restored within a minute",
+  "i18n_4ea9da6039": "Plugin available versions",
+  "i18n_607cc0411e": "Recommended version",
+  "i18n_58b7f9f017": "Version source",
+  "i18n_3ce9be753d": "Download mirrors",
+  "i18n_cda62e5eb5": "Click a version to copy",
+  "i18n_4f10b1884b": "External site unavailable, built-in versions shown",
+  "i18n_20a495364a": "Copied",
+  "i18n_811a19adf1": "No version information",
+  "i18n_a31d5d3c68": "Downloadable versions only"
 }

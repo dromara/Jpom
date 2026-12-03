@@ -9,7 +9,6 @@
 # See the Mulan PSL v2 for more details.
 #
 
-
 if [ $JAVA_VERSION ]; then
 	echo "JAVA_VERSION ${JAVA_VERSION}"
 else
@@ -19,8 +18,8 @@ fi
 cd /tmp
 download_url=""
 ARCH_O=`uname -m`
-# https://mirrors.tuna.tsinghua.edu.cn/Adoptium/
-# https://github.com/AdoptOpenJDK/openjdk-docker/blob/master/8/jdk/ubuntu/Dockerfile.hotspot.nightly.full
+# 下载清单：https://gitee.com/dromara/Jpom/raw/download_link/jdk（官方 CI 每日刷新）
+# 镜像兜底：https://mirrors.tuna.tsinghua.edu.cn/Adoptium/
 case "${ARCH_O}" in
 	aarch64|arm64)
 		ARCH='aarch64';
@@ -43,16 +42,61 @@ case "${ARCH_O}" in
 	;;
 esac;
 
-# -L 跟随 Gitee raw 的 302 跳转（跳转到 raw.giteeusercontent.com）
-download_url=`curl -fsSL "https://gitee.com/dromara/Jpom/raw/download_link/jdk/${JAVA_VERSION}/${ARCH}"`
-download_url=`echo "${download_url}" | tr -d '\r\n'`
-if [ -z "${download_url}" ] || ! echo "${download_url}" | grep -Eq '^https?://'; then
-	echo "not found java ${JAVA_VERSION} ${ARCH} download url"
-	exit 1
+# 1. 多源读取下载清单
+#    Gitee 仓库的 download_link 分支由官方 CI 每日刷新，必须优先；GitHub 只是镜像，该分支可能长期滞后
+#    Gitee raw 可能返回 HTML 跳转页，必须严格校验
+manifest_ok=0
+while IFS= read -r manifest; do
+	[ -z "$manifest" ] && continue
+	echo "fetch java download manifest: ${manifest}"
+	one_url=`curl -fsSL --retry 2 --max-time 30 "${manifest}" 2>/dev/null | tr -d '\r\n'`
+	if echo "${one_url}" | grep -Eq '^https?://[^ <"]+$'; then
+		download_url="${one_url}"
+		manifest_ok=1
+		echo "java download url: ${download_url}"
+		break
+	fi
+	echo "manifest unavailable or invalid, try next"
+done <<EOF
+https://gitee.com/dromara/Jpom/raw/download_link/jdk/${JAVA_VERSION}/${ARCH}
+https://raw.githubusercontent.com/dromara/Jpom/download_link/jdk/${JAVA_VERSION}/${ARCH}
+EOF
+
+# 2. 逐个候选地址下载并校验压缩包完整性
+#    清单里的版本可能已经从镜像站下架（表现为 404），所以要允许失败后换源：
+#    清单地址 → Adoptium 官方 API 返回的地址
+download_ok=0
+try_download() {
+	echo "download: $1"
+	if wget -q -T 180 --tries=2 "$1" -O jdk.tar.gz && tar -tzf jdk.tar.gz >/dev/null 2>&1; then
+		echo "downloaded: $1"
+		return 0
+	fi
+	echo "download failed, try next source"
+	return 1
+}
+
+if [ -n "${download_url}" ] && try_download "${download_url}"; then
+	download_ok=1
 fi
 
-if ! wget "${download_url}" -O jdk.tar.gz; then
-	echo "download java ${JAVA_VERSION} ${ARCH} failure: ${download_url}"
+if [ "${download_ok}" != 1 ]; then
+	api_url="https://api.adoptium.net/v3/assets/latest/${JAVA_VERSION}/hotspot?os=linux&architecture=${ARCH}&image_type=jdk&vendor=eclipse"
+	echo "fallback to Adoptium API: ${api_url}"
+	api_links=`curl -fsSL --retry 2 --max-time 30 "${api_url}" 2>/dev/null | grep -oE 'https://[^"]+\.tar\.gz' | sort -u`
+	for api_link in ${api_links}; do
+		if try_download "${api_link}"; then
+			download_ok=1
+			break
+		fi
+	done
+fi
+
+if [ "${download_ok}" != 1 ]; then
+	echo "download java ${JAVA_VERSION} ${ARCH} failure, checked: manifest url + Adoptium API"
 	exit 1
 fi
-tar -zxf jdk.tar.gz --strip-components 1 -C /opt/java/
+tar -zxf jdk.tar.gz --strip-components 1 -C /opt/java/ || {
+	echo "extract jdk failure"
+	exit 1
+}
