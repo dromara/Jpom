@@ -14,6 +14,7 @@ import org.dromara.jpom.pipeline.model.PipelineDefinition;
 import org.dromara.jpom.pipeline.model.PipelineSource;
 import org.dromara.jpom.pipeline.model.PipelineStageDef;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
@@ -32,9 +33,12 @@ import java.util.Map;
 public class RepositoryReferences implements PipelineReferenceProvider {
 
     private final RepositoryService repositoryService;
+    private final RepositoryAccessService repositoryAccessService;
 
-    public RepositoryReferences(RepositoryService repositoryService) {
+    public RepositoryReferences(RepositoryService repositoryService,
+                               RepositoryAccessService repositoryAccessService) {
         this.repositoryService = repositoryService;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
     @Override
@@ -79,6 +83,11 @@ public class RepositoryReferences implements PipelineReferenceProvider {
 
     @Override
     public boolean exists(String id, HttpServletRequest request) {
-        return repositoryService.getByKey(id, request, false) != null;
+        // 共享给当前空间的仓库同样算存在，否则流水线保存/预检会把共享仓库判成「已删除」
+        if (request == null) {
+            // 无请求上下文（内部/测试调用）时没有空间隔离口径可依，退化为按 id 查
+            return repositoryService.getByKey(id, false) != null;
+        }
+        return repositoryAccessService.getVisible(id, request, false) != null;
     }
 }

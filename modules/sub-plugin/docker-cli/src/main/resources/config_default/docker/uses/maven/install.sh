@@ -9,7 +9,6 @@
 # See the Mulan PSL v2 for more details.
 #
 
-
 if [ $MAVEN_VERSION ]; then
 	echo "MAVEN_VERSION ${MAVEN_VERSION}"
 else
@@ -17,6 +16,37 @@ else
 	exit 1
 fi
 cd /tmp
-download_url="https://mirrors.tuna.tsinghua.edu.cn/apache/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz"
-wget ${download_url} -O maven.tar.gz
-tar -zxf maven.tar.gz --strip-components 1 -C /opt/maven/
+
+# 逐个候选地址尝试下载（多镜像源回退），成功返回 0 并打印实际使用的地址
+try_download() {
+	# $1 候选地址 $2 保存文件名
+	echo "download: $1"
+	if wget -q -T 120 --tries=1 "$1" -O "$2"; then
+		echo "downloaded: $1"
+		return 0
+	fi
+	echo "download failed, try next mirror"
+	return 1
+}
+
+download_ok=0
+while IFS= read -r url; do
+	[ -z "$url" ] && continue
+	if try_download "$url" maven.tar.gz && tar -tzf maven.tar.gz >/dev/null 2>&1; then
+		download_ok=1
+		break
+	fi
+done <<EOF
+https://mirrors.tuna.tsinghua.edu.cn/apache/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz
+https://repo.huaweicloud.com/apache/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz
+https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz
+EOF
+if [ "$download_ok" != 1 ]; then
+	echo "maven ${MAVEN_VERSION} download failed from all mirrors"
+	echo "please use a version listed in Jpom -> build -> plugin available versions (e.g. 3.9.x / 3.10.x)"
+	exit 1
+fi
+tar -zxf maven.tar.gz --strip-components 1 -C /opt/maven/ || {
+	echo "extract maven failure"
+	exit 1
+}

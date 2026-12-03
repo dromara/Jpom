@@ -75,6 +75,8 @@ DEFAULT_TESTS=(
 	IpInterceptorAccessTest
 	# WebSocket 握手鉴权（Origin / 会话 / 禁用账号）
 	ServerWebSocketInterceptorTest
+	# WebSocket 功能权限口径：资产页/系统级入口（无工作空间）交回系统管理员判定，不得拼 "null-<METHOD>" 查绑定（2026-12-03 优质用户群反馈）
+	ServerWebSocketInterceptorWorkspaceScopeTest
 	# 文件日志监听器会话/Tailer 生命周期（agent 控制台 OOM 回归守卫）
 	BaseFileTailWatcherTest
 	# 文件系统统计过滤：macOS APFS 同容器多卷 / Linux tmpfs+网络盘不得重复累加硬盘总量（2026-11-20 重启计划群反馈回归守卫）
@@ -205,6 +207,19 @@ DEFAULT_TESTS=(
 	PipelineNodeBuildRunnerLifecycleTest
 	# 国际化取文降级：MessageSource 解析失败不得把进程毒成 NoClassDefFoundError（2026-11-30 复核修复）
 	I18nMessageUtilFallbackTest
+	# 插件端升级失败可诊断：重连超时提示含等待时长/最后错误/恢复命令（按引擎给 AgentGo.sh / Agent.sh，2026-12-01）
+	AgentUpgradeDiagnosticsTest
+	# 容器构建插件下载源：sources.json 与 install.sh 一致、URL 渲染、版本目录解析、探测摘要（2026-12-03）
+	PluginSourceRegistryTest
+	# 仓库跨工作空间共享：共享内核注册表、可见性判定（当前空间 + GLOBAL + 被共享）、撤销后即刻拒绝（2026-12-03）
+	ShareableRegistryTest
+	RepositoryAccessServiceTest
+	# 分组下拉口径：工作空间 + GLOBAL 两空间合并（改回单空间必失败）与共享仓库分组进入下拉（2026-12-03）
+	BaseGlobalOrWorkspaceServiceGroupTest
+	# SSH 资产监控探测到的插件端引擎归一化：只有 Go 插件端时必须是 go、两种都在时 java,go、无进程为空（不能默认 java）
+	AgentEngineDetectTest
+	# SSH 凭据失效后的失败退避/熔断：连续失败达阈值暂停自动监控、成功即清零、强制重试跳过下一轮（2026-12-03 群反馈）
+	ConnectFailureGuardTest
 )
 
 MVN_BIN=${MVN:-mvn}

@@ -12,8 +12,11 @@ package org.dromara.jpom.pipeline.repo;
 import cn.hutool.core.util.StrUtil;
 import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.pipeline.engine.PipelineWorkspace;
+import org.dromara.jpom.pipeline.model.PipelineInfoModel;
 import org.dromara.jpom.pipeline.model.PipelineSource;
+import org.dromara.jpom.pipeline.service.PipelineInfoService;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -45,21 +48,49 @@ public class PipelineSourceSync {
     private final RepositoryService repositoryService;
 
     /**
+     * 仓库可见性判定：共享被撤销后不允许再用来源空间的仓库凭据拉代码
+     */
+    private final RepositoryAccessService repositoryAccessService;
+
+    /**
+     * 流水线归属工作空间来源（运行线程没有请求上下文，只能按流水线记录取）
+     */
+    private final PipelineInfoService pipelineInfoService;
+
+    /**
      * 拉取实现（顺序即优先级：本地缓存 → 插件 git → 插件 svn）
      */
     private final List<PipelineSourceFetcher> fetchers;
 
     @Autowired
-    public PipelineSourceSync(RepositoryService repositoryService) {
-        this(repositoryService, Arrays.asList(
+    public PipelineSourceSync(RepositoryService repositoryService,
+                              RepositoryAccessService repositoryAccessService,
+                              PipelineInfoService pipelineInfoService) {
+        this(repositoryService, repositoryAccessService, pipelineInfoService, Arrays.asList(
             new CachedGitSourceFetcher(),
             new PluginGitSourceFetcher(),
             new PluginSvnSourceFetcher()));
     }
 
-    PipelineSourceSync(RepositoryService repositoryService, List<PipelineSourceFetcher> fetchers) {
+    public PipelineSourceSync(RepositoryService repositoryService,
+                              RepositoryAccessService repositoryAccessService,
+                              PipelineInfoService pipelineInfoService,
+                              List<PipelineSourceFetcher> fetchers) {
         this.repositoryService = repositoryService;
-        this.fetchers = Collections.unmodifiableList(fetchers);
+        this.repositoryAccessService = repositoryAccessService;
+        this.pipelineInfoService = pipelineInfoService;
+        this.fetchers = fetchers == null ? Collections.emptyList() : Collections.unmodifiableList(fetchers);
+    }
+
+    /**
+     * 仅用于「不连库」的拉取实现测试：{@link #sync} 需要按流水线取归属空间做可见性校验，
+     * 走这个构造会让 {@code sync} 直接拒绝，单测请用 {@code syncOne(cacheRoot, repository, ...)} 重载。
+     *
+     * @param repositoryService 仓库服务
+     * @param fetchers          拉取实现
+     */
+    PipelineSourceSync(RepositoryService repositoryService, List<PipelineSourceFetcher> fetchers) {
+        this(repositoryService, null, null, fetchers);
     }
 
     /**
@@ -76,9 +107,10 @@ public class PipelineSourceSync {
                                     List<File> dirs, LogSink logSink) throws Exception {
         Map<String, String> commits = new TreeMap<>();
         File cacheRoot = workspace.cacheDir();
+        String workspaceId = this.pipelineWorkspaceId(pipelineId);
         for (int i = 0; i < sources.size(); i++) {
             PipelineSource source = sources.get(i);
-            SourceFetchResult result = this.syncOne(cacheRoot, source, dirs.get(i), logSink);
+            SourceFetchResult result = this.syncOne(cacheRoot, source, dirs.get(i), logSink, workspaceId);
             commits.put(source.getId(), StrUtil.nullToEmpty(result.getCommitId()));
         }
         return commits;
@@ -87,15 +119,17 @@ public class PipelineSourceSync {
     /**
      * 同步单个源：按优先级挑第一个可用的实现，失败按顺序回退
      *
-     * @param cacheRoot 缓存根目录
-     * @param source    源
-     * @param dir       挂载目录
-     * @param logSink   日志
+     * @param cacheRoot   缓存根目录
+     * @param source      源
+     * @param dir         挂载目录
+     * @param logSink     日志
+     * @param workspaceId 运行所属工作空间（可见性校验）
      * @return 结果
      * @throws Exception 全部实现都失败时抛出最后一个异常
      */
-    SourceFetchResult syncOne(File cacheRoot, PipelineSource source, File dir, LogSink logSink) throws Exception {
-        return this.syncOne(cacheRoot, this.findRepository(source), source, dir, logSink);
+    private SourceFetchResult syncOne(File cacheRoot, PipelineSource source, File dir, LogSink logSink,
+                                      String workspaceId) throws Exception {
+        return this.syncOne(cacheRoot, this.findRepository(source, workspaceId), source, dir, logSink);
     }
 
     /**
@@ -132,17 +166,42 @@ public class PipelineSourceSync {
     }
 
     /**
+     * 流水线归属的工作空间
+     * <p>
+     * 流水线运行由后台线程执行，没有请求上下文，归属空间只能按流水线记录取；取不到时按空处理，
+     * 交给可见性校验拒绝（宁可拒绝也不放行来源不明的仓库凭据）。
+     * </p>
+     *
+     * @param pipelineId 流水线 id
+     * @return 工作空间 id，未知返回 null
+     */
+    private String pipelineWorkspaceId(String pipelineId) {
+        if (pipelineInfoService == null || StrUtil.isEmpty(pipelineId)) {
+            return null;
+        }
+        PipelineInfoModel pipelineInfoModel = pipelineInfoService.getByKey(pipelineId, false);
+        return pipelineInfoModel == null ? null : pipelineInfoModel.getWorkspaceId();
+    }
+
+    /**
      * 读取仓库配置（不做填充：这里只需要地址与凭据）
      *
-     * @param source 源
+     * @param source      源
+     * @param workspaceId 运行所属工作空间
      * @return 仓库
      */
-    private RepositoryModel findRepository(PipelineSource source) {
+    private RepositoryModel findRepository(PipelineSource source, String workspaceId) {
         RepositoryModel repository = repositoryService.getByKey(source.getRepoId(), false);
         if (repository == null) {
             // 与「未选择仓库」区分：这里仓库确实选过，只是已经被删除，提示要指向修复动作
             throw new IllegalArgumentException(PipelineSourceMessages.text("i18n.pipeline_source_repo_deleted.8e31") + source.getRepoId());
         }
+        if (repositoryAccessService == null) {
+            // 只有不连库的单测会走这里：生产装配一定注入可见性判定，缺装配时宁可报错也不静默放行
+            throw new IllegalStateException(PipelineSourceMessages.text("i18n.pipeline_source_repo_required.c5f2") + source.getRepoId());
+        }
+        // 与在线构建同一口径：共享被撤销后，历史流水线不得继续用来源空间的仓库凭据拉代码
+        repositoryAccessService.assertVisibleForBuild(repository.getId(), workspaceId);
         return repository;
     }
 

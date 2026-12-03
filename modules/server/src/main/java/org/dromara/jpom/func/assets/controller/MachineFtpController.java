@@ -89,7 +89,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class MachineFtpController extends BaseGroupNameController {
 
     private final MachineFtpServer machineFtpServer;
-    private final AssetsConfig.FtpConfig ftpConfig;
+    private final AssetsConfig assetsConfig;
     private final WorkspaceService workspaceService;
     private final FtpService ftpService;
     private final ServerConfig serverConfig;
@@ -98,7 +98,7 @@ public class MachineFtpController extends BaseGroupNameController {
     public MachineFtpController(MachineFtpServer machineFtpServer, AssetsConfig assetsConfig, WorkspaceService workspaceService, FtpService ftpService, ServerConfig serverConfig) {
         super(machineFtpServer);
         this.machineFtpServer = machineFtpServer;
-        this.ftpConfig = assetsConfig.getFtp();
+        this.assetsConfig = assetsConfig;
         this.workspaceService = workspaceService;
         this.ftpService = ftpService;
         this.serverConfig = serverConfig;
@@ -118,7 +118,7 @@ public class MachineFtpController extends BaseGroupNameController {
     public IJsonMessage<Collection<String>> listGroup() {
         Collection<String> list = dbService.listGroupName();
         // 合并配置禁用分组
-        List<String> monitorGroupName = ftpConfig.getDisableMonitorGroupName();
+        List<String> monitorGroupName = assetsConfig.getFtp().getDisableMonitorGroupName();
         if (monitorGroupName != null) {
             list.addAll(monitorGroupName);
             //

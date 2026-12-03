@@ -197,7 +197,11 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
         // 验证 node 权限
         String nodeId = httpServletRequest.getParameter("nodeId");
         if (!Const.SYSTEM_ID.equals(nodeId)) {
-            NodeModel nodeModel = nodeService.getByKey(nodeId, userModel);
+            // 系统管理员在系统级入口（插件端日志、自由脚本等）不按工作空间过滤节点：
+            // 这些入口的数据不属于任何工作空间，授权交给 checkPermission 按系统管理员判定
+            NodeModel nodeModel = userModel.isSystemUser()
+                ? nodeService.getByKey(nodeId)
+                : nodeService.getByKey(nodeId, userModel);
             if (nodeModel == null) {
                 return false;
             }
@@ -392,6 +396,11 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
 
     /**
      * 检查权限
+     * <p>
+     * 只有工作空间数据（{@link BaseWorkspaceModel}）参与「工作空间功能权限」校验；
+     * 资产入口（{@code dataItem} 为空，例如资产页点「终端」）与系统级数据（节点、机器资产）不属于任何工作空间，
+     * 它们是系统管理员运维入口，授权口径与 HTTP 侧资产控制器的 {@code @SystemPermission} 一致：
+     * 系统管理员即可，不再查工作空间绑定。
      *
      * @param userInfo    用户
      * @param attributes  属性
@@ -402,21 +411,28 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
         Object dataItem = attributes.get("dataItem");
         Object nodeInfo = attributes.get("nodeInfo");
         Object optData = dataItem == null ? nodeInfo : dataItem;
-        String workspaceId = BeanUtil.getProperty(optData, "workspaceId");
-        //?  : BeanUtil.getProperty(dataItem, "workspaceId");
-        String useWorkspaceId;
-        if (StrUtil.equals(workspaceId, ServerConst.WORKSPACE_GLOBAL)) {
-            // 操作工作空间
-            useWorkspaceId = (String) attributes.get("workspaceId");
-        } else {
-            // 数据工作空间
-            useWorkspaceId = workspaceId;
-            if (optData instanceof BaseWorkspaceModel && !StrUtil.equals(workspaceId, (String) attributes.get("workspaceId"))) {
-                return I18nMessageUtil.get("i18n.data_workspace_mismatch.ae1d");
+        // 是否属于某个工作空间的数据（决定要不要做工作空间功能权限校验）
+        boolean workspaceData = optData instanceof BaseWorkspaceModel;
+        // 系统级入口：handler 已声明为系统级（服务端/插件端日志、自由脚本），或数据本身没有工作空间归属。
+        // 这两类入口都不做工作空间功能权限校验，授权按系统管理员判定。
+        boolean systemLevel = handlerType.isSystemLevel() || !workspaceData;
+        String useWorkspaceId = null;
+        if (!systemLevel) {
+            String workspaceId = BeanUtil.getProperty(optData, "workspaceId");
+            String optWorkspaceId = (String) attributes.get("workspaceId");
+            if (StrUtil.equals(workspaceId, ServerConst.WORKSPACE_GLOBAL)) {
+                // 全局共享数据：按本次操作的工作空间校验
+                useWorkspaceId = optWorkspaceId;
+            } else {
+                // 数据工作空间
+                if (!StrUtil.equals(workspaceId, optWorkspaceId)) {
+                    return I18nMessageUtil.get("i18n.data_workspace_mismatch.ae1d");
+                }
+                useWorkspaceId = workspaceId;
             }
-        }
-        if (optData instanceof BaseWorkspaceModel) {
             if (StrUtil.isEmpty(useWorkspaceId)) {
+                // 取不到工作空间就无法用工作空间权限表达授权，直接拒绝；
+                // 不要拼成 "null-执行" 这类永远命中不了的绑定键（提示会把用户引向权限组）
                 return I18nMessageUtil.get("i18n.no_workspace_found_for_data.ac0f");
             }
             // 将数据的工作空间设置为当前操作的工作空间
@@ -444,6 +460,14 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
             if (!userInfo.isSuperSystemUser()) {
                 return StrUtil.format(I18nMessageUtil.get("i18n.no_permission_for_function.b63d"), I18nMessageUtil.get(nodeUpgradeName.get()));
             }
+        }
+        if (systemLevel) {
+            // 资产页终端、服务端/插件端日志、自由脚本等系统级入口：没有工作空间可用于授权表达，
+            // 与 HTTP 侧资产控制器一致，系统管理员即可（普通用户在上面的资产判断/此处被拒绝）
+            if (!userInfo.isSystemUser()) {
+                return I18nMessageUtil.get("i18n.no_server_management_permission.ee19");
+            }
+            return StrUtil.EMPTY;
         }
         Feature feature = handlerClass.getAnnotation(Feature.class);
         MethodFeature method = feature.method();

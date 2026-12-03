@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.controller.build;
 
+import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.date.DatePattern;
@@ -33,6 +34,7 @@ import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.build.BuildUtil;
 import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.validator.ValidatorItem;
@@ -50,6 +52,7 @@ import org.dromara.jpom.plugin.PluginFactory;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.RepositoryService;
 import org.dromara.jpom.service.h2db.BaseDbService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
@@ -62,6 +65,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -80,13 +84,16 @@ public class RepositoryController extends BaseServerController {
     private final RepositoryService repositoryService;
     private final BuildInfoService buildInfoService;
     private final PipelineReferenceFinder pipelineReferenceFinder;
+    private final RepositoryAccessService repositoryAccessService;
 
     public RepositoryController(RepositoryService repositoryService,
                                 BuildInfoService buildInfoService,
-                                PipelineReferenceFinder pipelineReferenceFinder) {
+                                PipelineReferenceFinder pipelineReferenceFinder,
+                                RepositoryAccessService repositoryAccessService) {
         this.repositoryService = repositoryService;
         this.buildInfoService = buildInfoService;
         this.pipelineReferenceFinder = pipelineReferenceFinder;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
     /**
@@ -287,7 +294,7 @@ public class RepositoryController extends BaseServerController {
     @GetMapping(value = "/build/repository/get")
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<RepositoryModel> loadRepositoryGet(String id, HttpServletRequest request) {
-        RepositoryModel repositoryModel = repositoryService.getByKey(id, request);
+        RepositoryModel repositoryModel = repositoryAccessService.getVisible(id, request, true);
         Assert.notNull(repositoryModel, I18nMessageUtil.get("i18n.no_corresponding_repository.dde9"));
         return JsonMessage.success("", repositoryModel);
     }
@@ -322,9 +329,10 @@ public class RepositoryController extends BaseServerController {
      */
     @PostMapping(value = "/build/repository/edit")
     @Feature(method = MethodFeature.EDIT)
-    public IJsonMessage<String> editRepository(RepositoryModel req, HttpServletRequest request) {
+    public IJsonMessage<String> editRepository(RepositoryModel req, String sharingWorkspaceIds, HttpServletRequest request) {
         RepositoryModel repositoryModelReq = this.convertRequest(req);
         repositoryModelReq.setWorkspaceId(repositoryService.covertGlobalWorkspace(request));
+        this.assertOwnerBeforeEdit(repositoryModelReq.getId(), request);
         this.checkInfo(repositoryModelReq, request);
         // 检查 rsa 私钥
         boolean andUpdateSshKey = this.checkAndUpdateSshKey(repositoryModelReq);
@@ -352,11 +360,55 @@ public class RepositoryController extends BaseServerController {
         } else {
             // update data
             repositoryService.getByKeyAndGlobal(repositoryModelReq.getId(), request);
-            //repositoryModelReq.setWorkspaceId(repositoryService.getCheckUserWorkspace(getRequest()));
             repositoryService.updateById(repositoryModelReq);
+        }
+        // 共享设置由仓库归属方维护。sharingWorkspaceIds 为 null 表示本次不涉及共享（兼容未传该字段的旧客户端），
+        // 传空串表示清空。归属以本次保存后的 workspaceId 为准，避免「全局 -> 工作空间」同次保存丢目标。
+        boolean global = Const.WORKSPACE_GLOBAL.equals(repositoryModelReq.getWorkspaceId());
+        if (sharingWorkspaceIds != null && !this.canConfigCrossWorkspaceShare()) {
+            // 跨空间共享只允许系统管理员配置：非管理员的请求直接忽略该参数（不当成「清空」），
+            // 否则旧页面/直接调接口会用一次普通保存把别人配好的共享全部撤掉
+            log.info("ignore sharingWorkspaceIds, operator {} is not system administrator, repository {}",
+                this.getUser().getId(), repositoryModelReq.getId());
+            sharingWorkspaceIds = null;
+        }
+        if (sharingWorkspaceIds != null || global) {
+            RepositoryModel saved = new RepositoryModel();
+            saved.setId(repositoryModelReq.getId());
+            saved.setWorkspaceId(repositoryModelReq.getWorkspaceId());
+            repositoryAccessService.updateShareTargets(saved,
+                StrUtil.splitTrim(sharingWorkspaceIds, StrUtil.COMMA), this.getUser().getId());
         }
 
         return new JsonMessage<>(200, I18nMessageUtil.get("i18n.operation_succeeded.3313"));
+    }
+
+    /**
+     * 编辑前校验归属：共享给当前工作空间的仓库只读
+     *
+     * @param repositoryId 仓库 id
+     * @param request      请求
+     */
+    private void assertOwnerBeforeEdit(String repositoryId, HttpServletRequest request) {
+        if (StrUtil.isEmpty(repositoryId)) {
+            return;
+        }
+        // 归属规则统一由仓库共享适配器解释：这里只表达「写操作前必须确认归属」，
+        // 被共享方的只读提示与「数据不存在」都在同一处给出
+        repositoryAccessService.assertOwnerForWrite(repositoryId, request);
+    }
+
+    /**
+     * 是否允许配置跨空间共享
+     * <p>
+     * 与「服务端管理权限」同一口径：系统管理员，或由系统账号派生的超级管理员；
+     * 非管理员在界面上不显示共享字段，服务端也必须忽略其提交的共享目标。
+     * </p>
+     *
+     * @return true 允许
+     */
+    private boolean canConfigCrossWorkspaceShare() {
+        return this.getUser().isSystemUser() || this.getUser().isSuperSystemUser();
     }
 
     /**
@@ -404,6 +456,46 @@ public class RepositoryController extends BaseServerController {
         repositoryModel.setRsaPub(StrUtil.EMPTY);
         repositoryService.updateById(repositoryModel, request);
         return new JsonMessage<>(200, I18nMessageUtil.get("i18n.operation_succeeded.3313"));
+    }
+
+    /**
+     * 共享给当前工作空间的仓库列表
+     *
+     * @param request 请求
+     * @return 分页结果（附带授权方工作空间名称）
+     */
+    @PostMapping(value = "/build/repository/shared-list")
+    @Feature(method = MethodFeature.LIST)
+    public Object loadSharedRepositoryList(HttpServletRequest request) {
+        PageResultDto<RepositoryModel> pageResult = repositoryAccessService.listSharedTo(request);
+        List<RepositoryModel> rows0 = ObjectUtil.defaultIfNull(pageResult.getResult(), Collections.emptyList());
+        List<String> ids = rows0.stream().map(RepositoryModel::getId).collect(Collectors.toList());
+        Map<String, String> ownerNames = repositoryAccessService.shareOwnerNames(ids);
+        List<Map<String, Object>> rows = rows0.stream()
+            .map(repositoryModel -> {
+                Map<String, Object> row = BeanUtil.beanToMap(repositoryModel);
+                row.put("shareOwnerWorkspaceName", ownerNames.get(repositoryModel.getId()));
+                row.put("shared", true);
+                return row;
+            })
+            .collect(Collectors.toList());
+        PageResultDto<Map<String, Object>> result = new PageResultDto<>(pageResult.getPage(), pageResult.getPageSize(), pageResult.getTotal());
+        result.setResult(rows);
+        return JsonMessage.success(I18nMessageUtil.get("i18n.get_success.fb55"), result);
+    }
+
+    /**
+     * 仓库已共享的工作空间（仅归属方可查看）
+     *
+     * @param id      仓库 id
+     * @param request 请求
+     * @return 工作空间 id
+     */
+    @GetMapping(value = "/build/repository/share-targets")
+    @Feature(method = MethodFeature.LIST)
+    public IJsonMessage<List<String>> loadShareTargets(String id, HttpServletRequest request) {
+        RepositoryModel owner = repositoryAccessService.getOwnerRepository(id, request);
+        return JsonMessage.success("", repositoryAccessService.shareTargets(owner.getId()));
     }
 
     @GetMapping(value = "/build/repository/provider_info")
@@ -544,15 +636,19 @@ public class RepositoryController extends BaseServerController {
     @PostMapping(value = "/build/repository/delete")
     @Feature(method = MethodFeature.DEL)
     public Object delRepository(@ValidatorItem String id, HttpServletRequest request) {
+        // 先校验归属：不可见时直接按「数据不存在」返回，不能让后续引用检查的报错
+        // 把其它工作空间的流水线名称带出来（知道仓库 id 就能探测他空间的引用情况）
+        RepositoryModel keyAndGlobal = repositoryAccessService.getOwnerRepository(id, request);
         // 判断仓库是否被关联
         Entity entity = Entity.create();
         entity.set("repositoryId", id);
         boolean exists = buildInfoService.exists(entity);
         Assert.state(!exists, I18nMessageUtil.get("i18n.current_repository_associated_with_build.4b6e"));
-        // 流水线同样引用仓库（仓库源、节点构建阶段），删掉会留下无法在界面上修正的悬空 id
-        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.REPOSITORY, id, request);
-        RepositoryModel keyAndGlobal = repositoryService.getByKeyAndGlobal(id, request);
+        // 流水线引用保护必须扫全部工作空间：GLOBAL 仓库可被任意空间引用、共享仓库可被被共享空间引用，
+        // 只看当前空间会漏检并留下无法在界面上修正的悬空 repoId
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.REPOSITORY, id, null);
         repositoryService.delByKey(keyAndGlobal.getId());
+        repositoryAccessService.removeShares(id);
         File rsaFile = BuildUtil.getRepositoryRsaFile(id + ServerConst.ID_RSA);
         FileUtil.del(rsaFile);
         return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));

@@ -16,6 +16,7 @@ import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.data.SshTunnelModel;
 import org.dromara.jpom.model.sshtunnel.SshTunnelStatus;
 import org.dromara.jpom.model.sshtunnel.SshTunnelType;
+import org.dromara.jpom.service.connect.ConnectFailureGuard;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.dromara.jpom.service.node.ssh.SshService;
 import org.springframework.stereotype.Service;
@@ -43,10 +44,12 @@ public class SshTunnelService extends BaseWorkspaceService<SshTunnelModel> {
 
     private final SshTunnelManager tunnelManager;
     private final SshService sshService;
+    private final ConnectFailureGuard connectFailureGuard;
 
-    public SshTunnelService(SshTunnelManager tunnelManager, SshService sshService) {
+    public SshTunnelService(SshTunnelManager tunnelManager, SshService sshService, ConnectFailureGuard connectFailureGuard) {
         this.tunnelManager = tunnelManager;
         this.sshService = sshService;
+        this.connectFailureGuard = connectFailureGuard;
     }
 
     @Override
@@ -205,6 +208,8 @@ public class SshTunnelService extends BaseWorkspaceService<SshTunnelModel> {
      */
     public SshTunnelModel operate(String id, String opt, HttpServletRequest request) {
         SshTunnelModel model = this.getItem(id, request);
+        // 人工启停视为已修复：清空自动拉起的失败计数，避免继续被退避/停止挡住
+        connectFailureGuard.reset(SshTunnelAutoStartTask.GUARD_KEY_PREFIX + id);
         String option = StrUtil.trimToEmpty(opt).toLowerCase();
         switch (option) {
             case "start":

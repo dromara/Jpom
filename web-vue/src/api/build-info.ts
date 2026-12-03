@@ -419,3 +419,31 @@ export const buildModeMap = {
   1: t('i18n_685e5de706'),
   2: t('i18n_c6f399f36c')
 }
+
+/**
+ * 容器构建依赖插件（uses: java/maven/node/go/gradle/python3）当前可下载的版本
+ *
+ * 服务端有界并行抓取各插件的版本目录（总预算 10s），单个插件超时降级为内置推荐版本并标记 degraded。
+ *
+ * @param params { plugin?: string, refresh?: boolean } 不传 plugin 返回全部插件；
+ *  refresh=true 时要求服务端清空元数据与版本缓存后重新读取 sources.json（含外部配置）
+ */
+export function getDockerPluginVersions(params) {
+  return axios({
+    url: '/build/docker/plugin-versions',
+    method: 'get',
+    params
+  })
+}
+
+/**
+ * 实时探测某个插件版本在各个镜像源的可用性
+ * @param params { plugin: string, version: string }
+ */
+export function probeDockerPluginVersion(params) {
+  return axios({
+    url: '/build/docker/plugin-version-probe',
+    method: 'get',
+    params
+  })
+}

@@ -22,6 +22,7 @@ import org.dromara.jpom.model.data.SshProjectModel;
 import org.dromara.jpom.model.enums.BuildReleaseMethod;
 import org.dromara.jpom.model.sshproject.SshProjectExecuteResult;
 import org.dromara.jpom.model.sshproject.SshProjectStatus;
+import org.dromara.jpom.service.connect.ConnectFailureGuard;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.ITriggerToken;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
@@ -64,17 +65,20 @@ public class SshProjectService extends BaseWorkspaceService<SshProjectModel> imp
     private final BuildInfoService buildInfoService;
     private final MachineSshServer machineSshServer;
     private final SshService sshService;
+    private final ConnectFailureGuard connectFailureGuard;
 
     public SshProjectService(SshProjectExecutor sshProjectExecutor,
                              SshProjectExecLogService sshProjectExecLogService,
                              BuildInfoService buildInfoService,
                              MachineSshServer machineSshServer,
-                             SshService sshService) {
+                             SshService sshService,
+                             ConnectFailureGuard connectFailureGuard) {
         this.sshProjectExecutor = sshProjectExecutor;
         this.sshProjectExecLogService = sshProjectExecLogService;
         this.buildInfoService = buildInfoService;
         this.machineSshServer = machineSshServer;
         this.sshService = sshService;
+        this.connectFailureGuard = connectFailureGuard;
     }
 
     /**
@@ -154,6 +158,8 @@ public class SshProjectService extends BaseWorkspaceService<SshProjectModel> imp
      */
     public SshProjectExecuteResult operate(String id, String opt, LineHandler handler, HttpServletRequest request) {
         SshProjectModel project = this.getItem(id, request);
+        // 人工操作（含控制台）视为已修复：清空自动启动的失败计数，避免继续被退避/停止挡住
+        connectFailureGuard.reset(SshProjectAutoStartTask.GUARD_KEY_PREFIX + id);
         return this.execute(project, opt, handler);
     }
 

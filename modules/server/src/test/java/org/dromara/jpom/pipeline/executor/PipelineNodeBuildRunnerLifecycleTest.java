@@ -17,6 +17,7 @@ import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.pipeline.engine.PipelineContext;
 import org.dromara.jpom.pipeline.engine.PipelineLog;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.util.LogRecorder;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -121,12 +122,13 @@ public class PipelineNodeBuildRunnerLifecycleTest {
     @Test
     public void runClosesRunnerAndClearsCancelHook() throws Exception {
         RepositoryService repositoryService = Mockito.mock(RepositoryService.class);
+        RepositoryAccessService repositoryAccessService = Mockito.mock(RepositoryAccessService.class);
         RepositoryModel repositoryModel = new RepositoryModel();
         repositoryModel.setId("repo1");
         Mockito.when(repositoryService.getByKey("repo1", false)).thenReturn(repositoryModel);
 
         RecordingRunner fake = new RecordingRunner("pull");
-        PipelineNodeBuildRunner nodeBuildRunner = new PipelineNodeBuildRunner(repositoryService) {
+        PipelineNodeBuildRunner nodeBuildRunner = new PipelineNodeBuildRunner(repositoryService, repositoryAccessService) {
             @Override
             BuildRunner createRunner(BuildRunnerOwner owner, TaskData taskData, BuildExtraModule extra,
                                      LogRecorder logRecorder, String jobId, String nodeId) {
@@ -148,12 +150,13 @@ public class PipelineNodeBuildRunnerLifecycleTest {
     @Test
     public void runClosesRunnerWhenStageThrows() throws Exception {
         RepositoryService repositoryService = Mockito.mock(RepositoryService.class);
+        RepositoryAccessService repositoryAccessService = Mockito.mock(RepositoryAccessService.class);
         RepositoryModel repositoryModel = new RepositoryModel();
         repositoryModel.setId("repo1");
         Mockito.when(repositoryService.getByKey("repo1", false)).thenReturn(repositoryModel);
 
         RecordingRunner fake = new RecordingRunner("startReady", new IllegalStateException("boom"));
-        PipelineNodeBuildRunner nodeBuildRunner = new PipelineNodeBuildRunner(repositoryService) {
+        PipelineNodeBuildRunner nodeBuildRunner = new PipelineNodeBuildRunner(repositoryService, repositoryAccessService) {
             @Override
             BuildRunner createRunner(BuildRunnerOwner owner, TaskData taskData, BuildExtraModule extra,
                                      LogRecorder logRecorder, String jobId, String nodeId) {

@@ -56,7 +56,7 @@ public class MachineFtpServer extends BaseDbService<MachineFtpModel> implements 
     private static final String CRON_ID = "ftp-monitor";
 
     private final ClusterInfoService clusterInfoService;
-    private final AssetsConfig.FtpConfig ftpConfig;
+    private final AssetsConfig assetsConfig;
     private final AssetsExecutorPoolService assetsExecutorPoolService;
 
     private final Map<String, Ftp> ftpConnectionPool = new ConcurrentHashMap<>();
@@ -66,7 +66,7 @@ public class MachineFtpServer extends BaseDbService<MachineFtpModel> implements 
                             AssetsConfig assetsConfig,
                             AssetsExecutorPoolService assetsExecutorPoolService) {
         this.clusterInfoService = clusterInfoService;
-        this.ftpConfig = assetsConfig.getFtp();
+        this.assetsConfig = assetsConfig;
         this.assetsExecutorPoolService = assetsExecutorPoolService;
     }
 
@@ -142,7 +142,7 @@ public class MachineFtpServer extends BaseDbService<MachineFtpModel> implements 
      * @param machineFtpModel 资产 ftp
      */
     private void updateMonitor(MachineFtpModel machineFtpModel) {
-        List<String> monitorGroupName = ftpConfig.getDisableMonitorGroupName();
+        List<String> monitorGroupName = this.assetsConfig.getFtp().getDisableMonitorGroupName();
         if (CollUtil.containsAny(monitorGroupName, CollUtil.newArrayList(machineFtpModel.getGroupName(), "*"))) {
             // 禁用监控
             if (machineFtpModel.getStatus() != null && machineFtpModel.getStatus() == 2) {
@@ -188,7 +188,7 @@ public class MachineFtpServer extends BaseDbService<MachineFtpModel> implements 
 
     @Override
     public void startLoad() {
-        String monitorCron = ftpConfig.getMonitorCron();
+        String monitorCron = this.assetsConfig.getFtp().getMonitorCron();
         String cron = Opt.ofBlankAble(monitorCron).orElse("0 0/1 * * * ?");
         CronUtils.add(CRON_ID, cron, () -> MachineFtpServer.this);
     }

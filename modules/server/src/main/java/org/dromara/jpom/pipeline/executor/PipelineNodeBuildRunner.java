@@ -23,6 +23,7 @@ import org.dromara.jpom.model.data.BuildInfoModel;
 import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.pipeline.engine.PipelineContext;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.util.LogRecorder;
 import org.springframework.stereotype.Service;
 
@@ -44,9 +45,11 @@ import java.util.Map;
 public class PipelineNodeBuildRunner {
 
     private final RepositoryService repositoryService;
+    private final RepositoryAccessService repositoryAccessService;
 
-    public PipelineNodeBuildRunner(RepositoryService repositoryService) {
+    public PipelineNodeBuildRunner(RepositoryService repositoryService, RepositoryAccessService repositoryAccessService) {
         this.repositoryService = repositoryService;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
     /**
@@ -65,6 +68,8 @@ public class PipelineNodeBuildRunner {
      */
     public String run(PipelineContext context, String stageId, String nodeId, String repositoryId, String ref,
                       String script, String resultDirFile, Map<String, String> stageEnv, PipelineLog log) throws Exception {
+        // 共享撤销后不允许继续用别人的仓库凭据构建
+        repositoryAccessService.assertVisibleForBuild(repositoryId, context.getWorkspaceId());
         RepositoryModel repositoryModel = repositoryService.getByKey(repositoryId, false);
         if (repositoryModel == null) {
             return I18nMessageUtil.get("i18n.pipeline_node_build_repo_deleted.8e32") + repositoryId;

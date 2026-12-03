@@ -18,13 +18,21 @@
       show-search
       :placeholder="selectPlaceholder"
       @change="selectChange"
+      @search="searchChange"
+      @keydown.enter="enterCreate"
     >
       <template v-if="canReload" #suffixIcon> <ReloadOutlined @click="refreshSelect" /></template>
       <template #dropdownRender="{ menuNode: menu }">
         <v-nodes :vnodes="menu" />
         <a-divider />
         <a-space>
-          <a-input ref="inputRef" v-model:value="selectInput" :max-length="maxLength" :placeholder="inputPlaceholder" />
+          <a-input
+            ref="inputRef"
+            v-model:value="selectInput"
+            :max-length="maxLength"
+            :placeholder="inputPlaceholder"
+            @press-enter="addInput(selectInput)"
+          />
           <a-button type="text" @click="addInput(selectInput)">
             <template #icon> <plus-outlined /> </template>{{ $t('i18n_66ab5e9f24') }}
           </a-button>
@@ -89,6 +97,8 @@ export default {
   data() {
     return {
       selectInput: '',
+      // 选择器搜索框里的关键字：回车时可据此直接创建新选项，避免「打了字但没点新增」被静默丢弃
+      searchText: '',
 
       optionList: [],
       selected: ''
@@ -112,21 +122,44 @@ export default {
 
   methods: {
     selectChange(v) {
+      this.searchText = ''
+      this.selectInput = ''
       this.$emit('update:value', v)
       this.$emit('change', v)
     },
-    addInput(v) {
-      if (!v) {
+    // 搜索关键字同步到「新增」输入框：用户输入的内容始终看得见，点新增或回车即可落值
+    searchChange(v) {
+      this.searchText = v || ''
+      if (this.searchText) {
+        this.selectInput = this.searchText
+      }
+    },
+    // 搜索框里直接回车：命中已有选项交给组件选中，未命中则创建，避免输入被静默丢弃
+    enterCreate(e) {
+      const text = (this.searchText || '').trim()
+      if (!text) {
         return
       }
-      let index = this.optionList.indexOf(v)
+      if (this.optionList.indexOf(text) !== -1) {
+        return
+      }
+      e && e.preventDefault && e.preventDefault()
+      this.addInput(text)
+    },
+    addInput(v) {
+      const text = typeof v === 'string' ? v.trim() : v
+      if (!text) {
+        return
+      }
+      let index = this.optionList.indexOf(text)
       if (index === -1) {
-        this.optionList = [...this.optionList, v]
+        this.optionList = [...this.optionList, text]
       }
       this.selectInput = ''
-      this.selected = v
+      this.searchText = ''
+      this.selected = text
       //
-      this.selectChange(v)
+      this.selectChange(text)
       this.$emit('addOption', this.optionList)
     },
     refreshSelect() {

@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.ILoadEvent;
 import org.dromara.jpom.func.system.service.ClusterInfoService;
 import org.dromara.jpom.model.data.SshProjectModel;
+import org.dromara.jpom.service.connect.ConnectFailureGuard;
 import org.dromara.jpom.socket.ConsoleCommandOp;
 import org.dromara.jpom.cron.CronUtils;
 import org.springframework.context.ApplicationContext;
@@ -37,17 +38,24 @@ import java.util.List;
 public class SshProjectAutoStartTask implements ILoadEvent, IAsyncLoad, Task {
 
     private static final String CRON_ID = "ssh-project-autostart";
+    /**
+     * 连接失败收敛守卫的 key 前缀
+     */
+    public static final String GUARD_KEY_PREFIX = "ssh-project:";
 
     private final SshProjectService sshProjectService;
     private final SshProjectExecutor sshProjectExecutor;
     private final ClusterInfoService clusterInfoService;
+    private final ConnectFailureGuard connectFailureGuard;
 
     public SshProjectAutoStartTask(SshProjectService sshProjectService,
                                    SshProjectExecutor sshProjectExecutor,
-                                   ClusterInfoService clusterInfoService) {
+                                   ClusterInfoService clusterInfoService,
+                                   ConnectFailureGuard connectFailureGuard) {
         this.sshProjectService = sshProjectService;
         this.sshProjectExecutor = sshProjectExecutor;
         this.clusterInfoService = clusterInfoService;
+        this.connectFailureGuard = connectFailureGuard;
     }
 
     @Override
@@ -71,14 +79,34 @@ public class SshProjectAutoStartTask implements ILoadEvent, IAsyncLoad, Task {
         }
         List<SshProjectModel> list = sshProjectService.listAutoStart();
         for (SshProjectModel project : list) {
+            // 凭据失效时收敛重试：退避期间跳过本轮，达到停止阈值后等待人工启动（启动会清空计数）
+            String guardKey = GUARD_KEY_PREFIX + project.getId();
+            if (!connectFailureGuard.allowAttempt(guardKey)) {
+                ConnectFailureGuard.FailureState state = connectFailureGuard.state(guardKey);
+                if (state != null) {
+                    log.info("auto start ssh project skipped: {} {}, fail {} times, stopped={}",
+                        project.getId(), project.getName(), state.getFailCount(), state.isStopped());
+                }
+                continue;
+            }
             try {
                 if (sshProjectExecutor.status(project).isRunning()) {
+                    connectFailureGuard.recordSuccess(guardKey);
                     continue;
                 }
                 log.info("auto start ssh project: {}", project.getName());
                 sshProjectService.execute(project, ConsoleCommandOp.start.name(), null);
+                connectFailureGuard.recordSuccess(guardKey);
             } catch (Exception e) {
-                log.warn("auto start ssh project fail: {}", project.getId(), e);
+                if (!ConnectFailureGuard.isCredentialFailure(e)) {
+                    // 只有凭据失效才计入退避（与 SSH 资产监控、隧道自动拉起同一口径），
+                    // 主机不可达/执行超时等环境问题只记录，不累计
+                    log.warn("auto start ssh project fail (not credential): {} {}", project.getId(), project.getName(), e);
+                    continue;
+                }
+                ConnectFailureGuard.FailureState state = connectFailureGuard.recordFailure(guardKey);
+                log.warn("auto start ssh project fail: {} {}, fail {} times, stopped={}",
+                    project.getId(), project.getName(), state == null ? 0 : state.getFailCount(), state != null && state.isStopped(), e);
             }
         }
     }

@@ -1,0 +1,42 @@
+{
+  "plugin": "go",
+  "displayName": "Go",
+  "versionMode": "exact",
+  "defaultVersion": "1.22.12",
+  "fallbackVersions": [
+    "1.22.12",
+    "1.21.13"
+  ],
+  "downloadSources": [
+    {
+      "id": "studygolang",
+      "name": "studygolang 镜像",
+      "kind": "mirror",
+      "url": "https://studygolang.com/dl/golang/go${version}.linux-${arch}.tar.gz"
+    },
+    {
+      "id": "go-official",
+      "name": "Go 官方下载",
+      "kind": "official",
+      "url": "https://go.dev/dl/go${version}.linux-${arch}.tar.gz"
+    },
+    {
+      "id": "aliyun",
+      "name": "阿里云镜像",
+      "kind": "mirror",
+      "url": "https://mirrors.aliyun.com/golang/go${version}.linux-${arch}.tar.gz"
+    }
+  ],
+  "versionCatalogs": [
+    {
+      "id": "go-dl",
+      "name": "Go 官方发布列表",
+      "type": "json-path",
+      "url": "https://go.dev/dl/?mode=json",
+      "path": "$[*].version",
+      "filterRegex": "^go\\d+\\.\\d+(\\.\\d+)?$",
+      "stripPrefix": "go",
+      "sort": "desc"
+    }
+  ]
+}

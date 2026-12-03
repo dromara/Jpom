@@ -1,0 +1,42 @@
+{
+  "plugin": "gradle",
+  "displayName": "Gradle",
+  "versionMode": "exact",
+  "defaultVersion": "8.14",
+  "fallbackVersions": [
+    "8.14",
+    "8.7",
+    "7.6.4"
+  ],
+  "downloadSources": [
+    {
+      "id": "gradle-services",
+      "name": "Gradle 官方分发",
+      "kind": "official",
+      "url": "https://services.gradle.org/distributions/gradle-${version}-bin.zip"
+    },
+    {
+      "id": "gradle-downloads",
+      "name": "Gradle 下载站",
+      "kind": "official",
+      "url": "https://downloads.gradle.org/distributions/gradle-${version}-bin.zip"
+    },
+    {
+      "id": "tencent",
+      "name": "腾讯云镜像",
+      "kind": "mirror",
+      "url": "https://mirrors.cloud.tencent.com/gradle/gradle-${version}-bin.zip"
+    }
+  ],
+  "versionCatalogs": [
+    {
+      "id": "gradle-all",
+      "name": "Gradle 正式版本",
+      "type": "json-path",
+      "url": "https://services.gradle.org/versions/all",
+      "path": "$[*].version",
+      "filterRegex": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "sort": "desc"
+    }
+  ]
+}

@@ -59,9 +59,29 @@ savedAptMark="$(apt-mark showmanual)"; \
 		zlib1g-dev \
 ;
 
-wget -O python.tar.xz "https://repo.huaweicloud.com/python/${PYTHON3_VERSION}/Python-${PYTHON3_VERSION}.tar.xz";
+download_ok=0
+while IFS= read -r url; do
+	[ -z "$url" ] && continue
+	echo "download: ${url}"
+	if wget -q -T 180 --tries=1 "$url" -O python.tar.xz && tar -tJf python.tar.xz >/dev/null 2>&1; then
+		download_ok=1
+		echo "downloaded: ${url}"
+		break
+	fi
+	echo "download failed, try next mirror"
+done <<EOF
+https://repo.huaweicloud.com/python/${PYTHON3_VERSION}/Python-${PYTHON3_VERSION}.tar.xz
+https://www.python.org/ftp/python/${PYTHON3_VERSION}/Python-${PYTHON3_VERSION}.tar.xz
+EOF
+if [ "${download_ok}" != 1 ]; then
+	echo "python ${PYTHON3_VERSION} download failed from all mirrors"
+	exit 1
+fi
 
-mkdir -p ${pythonTempPath} && tar -xvf python.tar.xz --strip-components 1 -C ${pythonTempPath}
+mkdir -p ${pythonTempPath} && tar -xJf python.tar.xz --strip-components 1 -C ${pythonTempPath} || {
+	echo "extract python failure"
+	exit 1
+}
 
 cd ${pythonTempPath};
 

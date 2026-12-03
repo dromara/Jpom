@@ -389,16 +389,24 @@
                   :placeholder="$t('i18n_af14cd6893')"
                 >
                   <template #tool_before>
-                    <a-segmented
-                      v-model:value="dslEditTabKey"
-                      :options="[
-                        {
-                          label: `DSL ${$t('i18n_224e2ccda8')}`,
-                          value: 'content'
-                        },
-                        { label: $t('i18n_da79c2ec32'), value: 'demo' }
-                      ]"
-                    />
+                    <a-space>
+                      <a-segmented
+                        v-model:value="dslEditTabKey"
+                        :options="[
+                          {
+                            label: `DSL ${$t('i18n_224e2ccda8')}`,
+                            value: 'content'
+                          },
+                          { label: $t('i18n_da79c2ec32'), value: 'demo' }
+                        ]"
+                      />
+                      <a-button size="small" @click="openPluginVersions()">
+                        <template #icon>
+                          <CloudServerOutlined />
+                        </template>
+                        {{ $t('i18n_4ea9da6039') }}
+                      </a-button>
+                    </a-space>
                   </template>
                 </code-editor>
                 <code-editor
@@ -1392,7 +1400,9 @@
             <a-form-item
               name="versionSnapshot"
               :label="$t('i18n_387b56ef22')"
-              :help="versionSnapshotSupported ? $t('i18n_ddf32c340f') : $t('i18n_build_version_snapshot_unsupported_help')"
+              :help="
+                versionSnapshotSupported ? $t('i18n_ddf32c340f') : $t('i18n_build_version_snapshot_unsupported_help')
+              "
             >
               <a-tooltip :title="versionSnapshotSupported ? '' : $t('i18n_build_version_snapshot_unsupported_help')">
                 <a-switch
@@ -1404,7 +1414,11 @@
                 />
               </a-tooltip>
             </a-form-item>
-            <a-form-item name="versionKeepCount" :label="$t('i18n_fbf8959896')" :help="$t('i18n_build_version_keep_count_help')">
+            <a-form-item
+              name="versionKeepCount"
+              :label="$t('i18n_fbf8959896')"
+              :help="$t('i18n_build_version_keep_count_help')"
+            >
               <a-input-number
                 v-model:value="tempExtraData.versionKeepCount"
                 :min="0"
@@ -1651,6 +1665,93 @@
         </a-collapse-panel>
       </a-collapse>
     </CustomModal>
+    <!-- 容器构建依赖插件可用版本：避免用户填了镜像里已经不存在的版本（如 maven 3.8.8） -->
+    <a-modal v-model:open="pluginVersionsVisible" :title="$t('i18n_4ea9da6039')" :footer="null" width="800px">
+      <a-spin :spinning="pluginVersionsLoading">
+        <a-alert
+          v-if="pluginVersionsLoadFailed"
+          type="warning"
+          show-icon
+          :message="$t('i18n_811a19adf1')"
+          style="margin-bottom: 8px"
+        >
+          <template #action>
+            <a-button size="small" @click="loadPluginVersions(true)">{{ $t('i18n_694fc5efa9') }}</a-button>
+          </template>
+        </a-alert>
+        <template v-else>
+          <a-alert type="info" show-icon :message="$t('i18n_a31d5d3c68')" style="margin-bottom: 8px" />
+          <a-empty v-if="!pluginVersions.length" :description="$t('i18n_811a19adf1')" />
+          <a-tabs v-else v-model:active-key="pluginVersionsActiveTab">
+            <a-tab-pane v-for="item in pluginVersions" :key="item.plugin" :tab="item.displayName">
+              <a-descriptions size="small" :column="2" bordered>
+                <a-descriptions-item :label="$t('i18n_607cc0411e')">{{ item.defaultVersion }}</a-descriptions-item>
+                <a-descriptions-item :label="$t('i18n_58b7f9f017')">
+                  {{ item.versionSource || '-' }}
+                </a-descriptions-item>
+              </a-descriptions>
+              <a-alert
+                v-if="item.degraded"
+                type="warning"
+                show-icon
+                :message="$t('i18n_4f10b1884b')"
+                style="margin: 8px 0"
+              />
+              <div style="margin: 8px 0">
+                <a-space wrap>
+                  <a-tag
+                    v-for="version in item.versions"
+                    :key="version"
+                    color="blue"
+                    style="cursor: pointer"
+                    @click="copyPluginVersion(version)"
+                  >
+                    {{ version }}
+                  </a-tag>
+                </a-space>
+              </div>
+              <!-- 实时探测某个版本在各镜像源的可用性（结果不走服务端缓存） -->
+              <div style="margin: 8px 0">
+                <a-space wrap>
+                  <a-select
+                    v-model:value="pluginProbeVersion[item.plugin]"
+                    size="small"
+                    style="width: 140px"
+                    :options="pluginVersionOptions(item)"
+                  />
+                  <a-button size="small" :loading="pluginProbeLoading[item.plugin]" @click="probePluginVersion(item)">{{
+                    $t('i18n_db06c78d1e')
+                  }}</a-button>
+                </a-space>
+              </div>
+              <div v-if="pluginProbeResult[item.plugin]" style="margin: 8px 0">
+                <a-space wrap>
+                  <a-tag
+                    v-for="probe in pluginProbeResult[item.plugin]"
+                    :key="`${probe.id}|${probe.url}`"
+                    :color="probe.available ? 'green' : 'red'"
+                  >
+                    {{ probe.name }} · {{ probe.status > 0 ? 'HTTP ' + probe.status : probe.message || '-' }}
+                  </a-tag>
+                </a-space>
+              </div>
+              <a-divider style="margin: 8px 0" />
+              <div>
+                <b>{{ $t('i18n_3ce9be753d') }}</b>
+              </div>
+              <ul style="margin: 4px 0 0 16px">
+                <li v-for="source in item.sources" :key="source.id">
+                  {{ source.name }}
+                  <span style="color: #999">{{ source.url }}</span>
+                  <div v-if="source.description" style="color: #999">{{ source.description }}</div>
+                </li>
+              </ul>
+              <div style="color: #999; margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>
+            </a-tab-pane>
+          </a-tabs>
+        </template>
+      </a-spin>
+    </a-modal>
   </div>
 </template>
 <script>
@@ -1658,6 +1759,7 @@ import codeEditor from '@/components/codeEditor'
 import repository from '@/pages/repository/list.vue'
 import scriptPage from '@/pages/script/script-list.vue'
 import DockerList from '@/pages/docker/list'
+import { message } from 'ant-design-vue'
 import CustomSelect from '@/components/customSelect'
 import { dockerSwarmListAll, dockerSwarmServicesList } from '@/api/docker-swarm'
 import {
@@ -1668,7 +1770,9 @@ import {
   releaseMethodMap,
   VERSION_SNAPSHOT_RELEASE_METHODS,
   getBuildGet,
-  getBuildNodeList
+  getBuildNodeList,
+  getDockerPluginVersions,
+  probeDockerPluginVersion
 } from '@/api/build-info'
 import { getSshListAll } from '@/api/ssh'
 import { getSshProjectList } from '@/api/ssh-project'
@@ -1724,6 +1828,16 @@ export default {
       buildNodeLoading: false,
       buildNodeLoadError: false,
       viewScriptTemplVisible: false,
+      // 容器构建依赖插件的可用版本弹窗
+      pluginVersionsVisible: false,
+      pluginVersionsLoading: false,
+      pluginVersionsLoadFailed: false,
+      pluginVersionsActiveTab: '',
+      pluginVersions: [],
+      // 弹窗内「按版本实时探测镜像源」：插件名 -> 版本 / 加载中 / 逐源结果
+      pluginProbeVersion: {},
+      pluginProbeLoading: {},
+      pluginProbeResult: {},
       buildScipts: [
         {
           title: this.$t('i18n_044b38221e'),
@@ -2102,6 +2216,89 @@ export default {
   },
   methods: {
     randomStr,
+    // 打开「插件可用版本」弹窗并按需加载
+    openPluginVersions() {
+      this.pluginVersionsVisible = true
+      if (this.pluginVersions.length) {
+        return
+      }
+      this.loadPluginVersions()
+    },
+    // 拉取各插件当前可下载的版本（服务端有界并行 + 短时缓存；外部站点不可用的插件标记 degraded）
+    // refresh=true 时要求服务端跳过缓存重新读取 sources.json（外部配置改完之后用）
+    loadPluginVersions(refresh) {
+      this.pluginVersionsLoading = true
+      this.pluginVersionsLoadFailed = false
+      getDockerPluginVersions(refresh ? { refresh: true } : {})
+        .then((res) => {
+          if (!res || res.code !== 200) {
+            this.pluginVersionsLoadFailed = true
+            return
+          }
+          this.pluginVersions = res.data || []
+          if (!this.pluginVersionsActiveTab && this.pluginVersions.length) {
+            this.pluginVersionsActiveTab = this.pluginVersions[0].plugin
+          }
+          this.pluginVersions.forEach((item) => {
+            if (!this.pluginProbeVersion[item.plugin]) {
+              this.pluginProbeVersion[item.plugin] = item.defaultVersion || (item.versions || [])[0] || ''
+            }
+          })
+        })
+        .catch(() => {
+          // 服务端抓取外部站点可能超过前端超时：给出可重试入口，不要留一个空白弹窗
+          this.pluginVersionsLoadFailed = true
+        })
+        .finally(() => {
+          this.pluginVersionsLoading = false
+        })
+    },
+    // 版本下拉选项（服务端已按受支持版本过滤）
+    pluginVersionOptions(item) {
+      return (item.versions || []).map((version) => ({
+        value: version,
+        label: version
+      }))
+    },
+    // 实时探测选中版本在各镜像源的可用性（不走服务端缓存，结果与该次构建的实际下载源一致）
+    probePluginVersion(item) {
+      const version = this.pluginProbeVersion[item.plugin] || item.defaultVersion
+      if (!version) {
+        return
+      }
+      this.pluginProbeLoading = { ...this.pluginProbeLoading, [item.plugin]: true }
+      probeDockerPluginVersion({ plugin: item.plugin, version })
+        .then((res) => {
+          if (!res || res.code !== 200) {
+            return
+          }
+          this.pluginProbeResult = { ...this.pluginProbeResult, [item.plugin]: res.data || [] }
+        })
+        .catch(() => {
+          this.pluginProbeResult = { ...this.pluginProbeResult, [item.plugin]: [] }
+        })
+        .finally(() => {
+          this.pluginProbeLoading = { ...this.pluginProbeLoading, [item.plugin]: false }
+        })
+    },
+    // 点击版本号复制，便于直接粘贴到 DSL 的 uses.version
+    copyPluginVersion(version) {
+      const done = () => message.success(this.$t('i18n_20a495364a'))
+      const fallback = () => {
+        const input = document.createElement('textarea')
+        input.value = version
+        document.body.appendChild(input)
+        input.select()
+        document.execCommand('copy')
+        document.body.removeChild(input)
+        done()
+      }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(version).then(done).catch(fallback)
+      } else {
+        fallback()
+      }
+    },
     // 版本快照：打开开关时若保留个数没填（默认 0），自动补默认值
     // 历史上 0 会被插件端当成「未启用」，发布成功但一条版本记录都不写，快速回滚进去永远是空列表
     onVersionSnapshotChange(checked) {
