@@ -687,7 +687,7 @@
                           {{ project.name }}: {{ project.path }}
                         </div>
                       </template>
-                      <span v-if="missingSshProjectIds.length" style="color: #ff4d4f">
+                      <span v-if="missingSshProjectIds.length" style="color: var(--jp-color-error)">
                         {{ $t('i18n_build_ssh_project_missing') }}{{ missingSshProjectIds.join(', ') }}
                       </span>
                     </template>
@@ -1742,11 +1742,11 @@
               <ul style="margin: 4px 0 0 16px">
                 <li v-for="source in item.sources" :key="source.id">
                   {{ source.name }}
-                  <span style="color: #999">{{ source.url }}</span>
-                  <div v-if="source.description" style="color: #999">{{ source.description }}</div>
+                  <span style="color: var(--jp-color-text-tertiary)">{{ source.url }}</span>
+                  <div v-if="source.description" style="color: var(--jp-color-text-tertiary)">{{ source.description }}</div>
                 </li>
               </ul>
-              <div style="color: #999; margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>
+              <div style="color: var(--jp-color-text-tertiary); margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>
             </a-tab-pane>
           </a-tabs>
         </template>

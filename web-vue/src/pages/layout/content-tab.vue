@@ -113,10 +113,8 @@ const onEdit = (key: Key | MouseEvent | KeyboardEvent, action: 'add' | 'remove')
 }
 
 // 关闭 tabs
+// 批量关闭本来是用户自己点的动作，再弹一条 success 只是噪声（一次关 5 个标签 = 5 条提示），这里不再提示
 const closeTabs = (data: any) => {
-  $notification.success({
-    message: $t('i18n_33130f5c46')
-  })
   menuStore.clearTabs(props.mode, data).then(() => {
     activeTab()
   })
@@ -124,9 +122,9 @@ const closeTabs = (data: any) => {
 </script>
 <style scoped>
 .my-tabs {
-  width: 50vw;
-  /* flex: auto; */
-  /* align-self: center; */
+  /* 占满头部可用宽度：右侧用户区（#rightExtra）自然贴右边，不再依赖父级算 100vw */
+  width: 100%;
+  min-width: 0;
   height: 40px;
 }
 </style>

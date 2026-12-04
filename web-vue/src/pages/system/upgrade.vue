@@ -99,7 +99,7 @@
                   <a-menu @click="onUploadMenuClick">
                     <a-menu-item key="java">
                       <span>{{ $t('i18n_6fb5d67e27') }}</span>
-                      <span class="upgrade-upload__tip" style="margin-left: 8px; color: #8c8c8c; font-size: 12px">
+                      <span class="upgrade-upload__tip" style="margin-left: 8px; color: var(--jp-color-text-tertiary); font-size: 12px">
                         .jar / .zip / .tar.gz
                       </span>
                     </a-menu-item>
@@ -831,10 +831,10 @@ export default {
         .filter((item) => item && item.isolationWarnings && item.isolationWarnings.length)
       const warningNodes = warned.length
         ? [
-            h('p', { style: 'color:#d4380d;font-weight:600;margin-bottom:4px' }, this.$t('i18n_3e7d5a92')),
+            h('p', { style: 'color:var(--jp-color-error-text);font-weight:600;margin-bottom:4px' }, this.$t('i18n_3e7d5a92')),
             h(
               'ul',
-              { style: 'color:#d4380d;margin:0 0 0 18px;padding:0' },
+              { style: 'color:var(--jp-color-error-text);margin:0 0 0 18px;padding:0' },
               warned.map((item) => h('li', item.isolationWarnings[0].message))
             )
           ]
@@ -1109,13 +1109,13 @@ export default {
 
 .upgrade-upload__tip {
   margin-left: 8px;
-  color: #8c8c8c;
+  color: var(--jp-color-text-tertiary);
   font-size: 12px;
 }
 
 .upgrade-upload__hint {
   margin-top: 8px;
-  color: #8c8c8c;
+  color: var(--jp-color-text-tertiary);
   font-size: 12px;
 }
 </style>

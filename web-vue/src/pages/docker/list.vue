@@ -43,24 +43,24 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <!-- 筛选项走 FilterBar：查询(default)/重置(text)/主操作(primary)，全页只保留一个 primary 作为视觉锚点 -->
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_d7ec2d3fea')"
             class="search-input-item"
             @press-enter="loadData"
           />
-
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button
-            type="primary"
-            :disabled="!tableSelections || !tableSelections.length"
-            @click="syncToWorkspaceShow"
-            >{{ $t('i18n_398ce396cd') }}</a-button
-          >
-        </a-space>
+          <template #actions>
+            <!-- 本页唯一的主操作：同步到工作空间（其余动作都在行内），保持 primary 作为视觉锚点 -->
+            <a-button
+              type="primary"
+              :disabled="!tableSelections || !tableSelections.length"
+              @click="syncToWorkspaceShow"
+              >{{ $t('i18n_398ce396cd') }}</a-button
+            >
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.tooltip">
@@ -120,7 +120,13 @@
       :mask-closable="false"
       @ok="handleEditOk"
     >
-      <a-form ref="editForm" :rules="rules" :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 18 }">
+      <a-form
+        ref="editForm"
+        :rules="rules"
+        :model="temp"
+        :label-col="{ flex: '112px' }"
+        :wrapper-col="{ flex: '1 1 0' }"
+      >
         <a-form-item :label="$t('i18n_a51cd0898f')" name="name">
           <a-input v-model:value="temp.name" :placeholder="$t('i18n_a51cd0898f')" />
         </a-form-item>
@@ -381,6 +387,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.loading = true

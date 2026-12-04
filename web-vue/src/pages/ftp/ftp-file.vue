@@ -1260,10 +1260,10 @@ export default {
 }
 .dir-container {
   padding: 10px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--jp-color-split);
 }
 .sider {
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--jp-color-border-secondary);
   /* overflow-x: auto; */
 }
 .file-content {
@@ -1286,7 +1286,7 @@ export default {
     align-items: center;
   }
   :deep(.ant-tree.ant-tree-directory .ant-tree-treenode .ant-tree-node-content-wrapper.ant-tree-node-selected) {
-    background-color: #1677ff;
+    background-color: var(--jp-color-primary);
   }
 }
 </style>

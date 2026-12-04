@@ -127,7 +127,7 @@
                     }
                   "
                 >
-                  <MinusCircleOutlined style="color: #ff0000" />
+                  <MinusCircleOutlined style="color: var(--jp-color-error)" role="button" :aria-label="$t('i18n_2f4aaddde3')" />
                 </div>
               </div>
             </a-space>
@@ -200,7 +200,7 @@
                     }
                   "
                 >
-                  <MinusCircleOutlined style="color: #ff0000" />
+                  <MinusCircleOutlined style="color: var(--jp-color-error)" role="button" :aria-label="$t('i18n_2f4aaddde3')" />
                 </div>
               </div>
             </a-space>

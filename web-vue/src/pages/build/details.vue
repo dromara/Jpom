@@ -47,7 +47,7 @@
 
         <a-descriptions-item :label="$t('i18n_66aafbdb72')">
           <span v-if="data.buildId <= 0"></span>
-          <a-tag v-else color="#108ee9">#{{ data.buildId }}</a-tag>
+          <a-tag v-else color="blue">#{{ data.buildId }}</a-tag>
         </a-descriptions-item>
         <a-descriptions-item :label="$t('i18n_248c9aa7aa')">
           <a-tooltip :title="data.statusMsg">

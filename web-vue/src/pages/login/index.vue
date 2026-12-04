@@ -526,7 +526,7 @@ onBeforeUnmount(() => {
 .rand-code img {
   width: 100%;
   height: 100%;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--jp-color-border);
   border-radius: 4px;
   display: inherit;
 }

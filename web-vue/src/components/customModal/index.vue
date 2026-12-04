@@ -30,14 +30,16 @@ import { increaseZIndex } from '@/utils/utils'
 export default defineComponent({
   name: 'CustomModal',
   props: initDefaultProps(modalProps(), {
-    width: 520,
+    // 默认宽度统一到 MODAL_WIDTH.MEDIUM（640），见 ./const.ts 的三档约定
+    width: 640,
     confirmLoading: false,
     okType: 'primary',
     wrapClassName: 'diy-custom-modal'
   }),
   slots: Object as CustomSlotsType<{ default: any; footer?: any; title?: any }>,
   setup(props, { emit, slots }) {
-    const diyBodyStyle: CSSProperties = { maxHeight: 'calc(100vh - 240px )', overflowY: 'auto', padding: '8px 0px' }
+    // 上下留出 header/footer 与窗口边距；内边距给到 16px，表单贴边问题在 141 个弹窗里统一解决
+    const diyBodyStyle: CSSProperties = { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', padding: '16px 4px 4px' }
     if (props?.bodyStyle?.height) {
       // 如果指定了高，内部不做限制（外部可能要求全屏）
       delete diyBodyStyle.maxHeight

@@ -11,6 +11,7 @@
 import { t } from '@/i18n'
 import axios from './config'
 import { parseTime, formatPercent2, renderSize, formatDuration } from '@/utils/const'
+import { themeColors } from '@/utils/theme-color'
 import * as echarts from 'echarts/core'
 import { GridComponent, TitleComponent, LegendComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
 import { LineChart } from 'echarts/charts'
@@ -73,7 +74,7 @@ const defaultData = {
   legend: {
     // data: legends,
   },
-  color: ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc'],
+  // 调色板在 drawChart 里按主题注入（chartPalette()），这里不写死色值
   grid: {
     left: '1%',
     right: '2%',
@@ -338,6 +339,27 @@ export function generateNodeNetworkTimeChart(data) {
  * @param {String} domId
  * @returns
  */
+/** 记录每个图表实例初始化时用的主题，用于主题切换后重建（echarts 的 theme 只在 init 时生效） */
+const chartThemeMap = new WeakMap<object, string>()
+
+/**
+ * 图表调色板：前四种取主题语义色（主色/成功/警告/错误），其余用中性色保证多序列可区分。
+ * ECharts 走 canvas 渲染，不认 CSS 变量，所以必须在绘制时读一次 `--jp-*`。
+ */
+export function chartPalette(): string[] {
+  return [
+    themeColors.primary(),
+    themeColors.success(),
+    themeColors.warning(),
+    themeColors.error(),
+    '#73c0de',
+    '#3ba272',
+    '#fc8452',
+    '#9a60b4',
+    '#ea7ccc'
+  ]
+}
+
 export function drawChart(data, domId, parseFn, theme) {
   const historyChartDom = document.getElementById(domId)
   if (!historyChartDom) {
@@ -345,15 +367,21 @@ export function drawChart(data, domId, parseFn, theme) {
     return
   }
   const option = parseFn(data)
-  const myChart = echarts.getInstanceByDom(historyChartDom)
-  if (myChart) {
-    myChart.setOption(option)
-    return myChart
+  // 调色板随主题走（亮/暗切换后重建实例时会重新取色）
+  option.color = chartPalette()
+  let myChart = echarts.getInstanceByDom(historyChartDom)
+  // 主题（亮/暗）切换后，旧的 echarts 实例仍是旧配色：先销毁再按新主题重建
+  if (myChart && chartThemeMap.get(myChart) !== theme) {
+    myChart.dispose()
+    myChart = undefined
   }
-  // 绘制图表
-  const historyChart = echarts.init(historyChartDom, theme)
-  historyChart.setOption(option)
-  return historyChart
+  if (!myChart) {
+    myChart = echarts.init(historyChartDom, theme)
+    chartThemeMap.set(myChart, theme)
+  }
+  // notMerge：切换指标（CPU/磁盘/网络）时清掉上一次的 series，避免旧曲线叠在新图上
+  myChart.setOption(option, true)
+  return myChart
 }
 
 // export const status = {

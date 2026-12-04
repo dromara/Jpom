@@ -557,13 +557,13 @@ export default {
 </script>
 <style scoped>
 .sider {
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--jp-color-border-secondary);
   height: calc(100vh - 80px);
   overflow-y: auto;
 }
 .dir-container {
   padding: 10px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--jp-color-split);
 }
 .file-content {
   height: calc(100vh - 80px);
@@ -574,6 +574,6 @@ export default {
 .log-filter {
   padding: 0 10px 10px;
   line-height: 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--jp-color-split);
 }
 </style>

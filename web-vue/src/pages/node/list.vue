@@ -69,9 +69,15 @@
         "
       >
         <template #title>
-          <a-space>
-            <a-input v-model:value="listQuery['%name%']" :placeholder="$t('i18n_b1785ef01e')" @press-enter="loadData" />
-
+          <!-- 筛选项走 FilterBar：查询(default)/重置(text)/主操作(primary) 三层，页面里不再出现 3 个 primary 并排 -->
+          <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
+            <a-input
+              v-model:value="listQuery['%name%']"
+              :placeholder="$t('i18n_b1785ef01e')"
+              class="search-input-item"
+              allow-clear
+              @press-enter="loadData"
+            />
             <a-select
               v-model:value="listQuery.group"
               show-search
@@ -91,30 +97,26 @@
             >
               <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
             </a-select>
-            <a-tooltip :title="$t('i18n_4838a3bd20')">
-              <a-button :loading="loading" type="primary" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-            </a-tooltip>
-            <a-button
-              type="primary"
-              @click="
-                () => {
-                  fastInstallNode = true
-                }
-              "
-              >{{ $t('i18n_70b5b45591') }}
-            </a-button>
-            <a-dropdown v-if="layoutType === 'table'">
+            <template #actions>
               <a-button
                 type="primary"
-                :disabled="!tableSelections || !tableSelections.length"
-                @click="syncToWorkspaceShow"
-                >{{ $t('i18n_398ce396cd') }}</a-button
-              >
-            </a-dropdown>
-            <a-tooltip v-else :title="$t('i18n_68af00bedb')">
-              <a-button :disabled="true" type="primary"> {{ $t('i18n_398ce396cd') }} </a-button>
-            </a-tooltip>
-          </a-space>
+                @click="
+                  () => {
+                    fastInstallNode = true
+                  }
+                "
+                >{{ $t('i18n_70b5b45591') }}
+              </a-button>
+              <a-dropdown v-if="layoutType === 'table'">
+                <a-button :disabled="!tableSelections || !tableSelections.length" @click="syncToWorkspaceShow">{{
+                  $t('i18n_398ce396cd')
+                }}</a-button>
+              </a-dropdown>
+              <a-tooltip v-else :title="$t('i18n_68af00bedb')">
+                <a-button :disabled="true"> {{ $t('i18n_398ce396cd') }} </a-button>
+              </a-tooltip>
+            </template>
+          </FilterBar>
         </template>
         <template #tableHelp>
           <a-tooltip placement="bottom">
@@ -144,13 +146,13 @@
           <template v-else-if="column.dataIndex === 'name'">
             <template v-if="record.openStatus !== 1">
               <a-tooltip :title="`${text}`">
-                <span>{{ text || '' }}</span>
+                <span class="node-name-text">{{ text || '' }}</span>
               </a-tooltip>
             </template>
             <template v-else>
               <a-tooltip :title="`${text} ${$t('i18n_8a4dbe88b8')}`" @click="handleNode(record)">
                 <a-button type="link" style="padding: 0" size="small">
-                  <FullscreenOutlined /><span>{{ text }}</span>
+                  <FullscreenOutlined /><span class="node-name-text">{{ text }}</span>
                 </a-button>
               </a-tooltip>
             </template>
@@ -363,11 +365,7 @@
                   <a-progress
                     type="circle"
                     :size="80"
-                    :stroke-color="{
-                      '0%': '#87d068',
-                      '30%': '#87d068',
-                      '100%': '#108ee9'
-                    }"
+                    :stroke-color="progressStrokeColor()"
                     status="active"
                     :percent="item.occupyCpu"
                   />
@@ -381,11 +379,7 @@
                   <a-progress
                     type="circle"
                     :size="80"
-                    :stroke-color="{
-                      '0%': '#87d068',
-                      '30%': '#87d068',
-                      '100%': '#108ee9'
-                    }"
+                    :stroke-color="progressStrokeColor()"
                     status="active"
                     :percent="item.occupyDisk"
                   />
@@ -399,11 +393,7 @@
                   <a-progress
                     :size="80"
                     type="circle"
-                    :stroke-color="{
-                      '0%': '#87d068',
-                      '30%': '#87d068',
-                      '100%': '#108ee9'
-                    }"
+                    :stroke-color="progressStrokeColor()"
                     status="active"
                     :percent="item.occupyMemory"
                   />
@@ -711,6 +701,7 @@ import CustomSelect from '@/components/customSelect'
 import fastInstall from './fast-install.vue'
 import { statusMap } from '@/api/system/assets-machine'
 import NodeTop from '@/pages/node/node-layout/node-top'
+import { themeColors } from '@/utils/theme-color'
 import { useUserStore } from '@/stores/user'
 import { useAppStore } from '@/stores/app'
 export default {
@@ -747,7 +738,9 @@ export default {
         {
           title: this.$t('i18n_b1785ef01e'),
           dataIndex: 'name',
-          width: 200,
+          // 180 + ellipsis：名称过长时截断（单元格已有 tooltip），把宽度让给右侧「插件运行」等列，
+          // 否则 auto 布局会把长名称撑到 240+，固定操作列就会盖住最后一列
+          width: 180,
           sorter: true,
           key: 'name',
           ellipsis: true
@@ -762,14 +755,14 @@ export default {
           title: this.$t('i18n_c1786d9e11'),
           dataIndex: 'url',
           key: 'url',
-          width: '190px',
+          width: 160,
           ellipsis: true
         },
         {
           title: this.$t('i18n_cdc478d90c'),
           dataIndex: 'osName',
           key: 'osName',
-          width: '100px',
+          width: 90,
           ellipsis: true
         },
         {
@@ -801,9 +794,10 @@ export default {
         {
           title: this.$t('i18n_5fffcb255d'),
           dataIndex: 'runTime',
-          width: '100px',
+          // 100px 装不下「插件运行」+ 时长（如 15小时32分），表头与单元格都会被硬截断；120px 起且带 tooltip 兜底
+          width: 120,
           key: 'runTime',
-          ellipsis: true
+          ellipsis: { showTitle: true }
         },
         {
           title: this.$t('i18n_eca37cb072'),
@@ -811,7 +805,9 @@ export default {
           ellipsis: true,
           sorter: true,
           customRender: ({ text }) => parseTime(text),
-          width: '170px'
+          width: '170px',
+          // 次要列默认收进「列设置」：14 列全开会把「插件运行」挤到固定操作列下面
+          defaultHidden: true
         },
         {
           title: this.$t('i18n_1303e638b5'),
@@ -819,13 +815,15 @@ export default {
           ellipsis: true,
           sorter: true,
           customRender: ({ text }) => parseTime(text),
-          width: '170px'
+          width: '170px',
+          defaultHidden: true
         },
         {
           title: this.$t('i18n_c35c1a1330'),
           dataIndex: 'sortValue',
           sorter: true,
-          width: '80px'
+          width: '80px',
+          defaultHidden: true
         },
         {
           title: this.$t('i18n_2b6bc0f293'),
@@ -901,6 +899,15 @@ export default {
   },
 
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
+    /** 环形进度渐变：取主题 token（原来写死 #87d068/#108ee9 旧版调色板） */
+    progressStrokeColor() {
+      return { '0%': themeColors.success(), '30%': themeColors.success(), '100%': themeColors.primary() }
+    },
     formatDuration,
     renderSize,
     // 状态标签颜色：正常绿色、检测超时橙色、其它异常粉色
@@ -1218,3 +1225,18 @@ export default {
   }
 }
 </script>
+<style scoped>
+/*
+ * 节点名称按像素截断：列宽声明在 auto 布局下会被长名称撑开（实测声明 180 实宽 246），
+ * 把整张表顶宽约 35px，最后一列「插件运行」就被固定操作列盖住。这里给内容本身一个宽度上限，
+ * 名称仍可通过 tooltip 看全。
+ */
+.node-name-text {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+</style>

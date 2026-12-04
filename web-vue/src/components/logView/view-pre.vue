@@ -248,8 +248,8 @@ export default {
 </script>
 <style scoped>
 .log-view-wrapper {
-  background: #292a2b;
-  color: #ffb86c;
+  background: var(--jp-terminal-bg, #292a2b);
+  color: var(--jp-terminal-fg, #ffb86c);
   padding: 10px;
   box-shadow: inset 0 0 10px 0 #e8e8e8;
   border-radius: 8px;

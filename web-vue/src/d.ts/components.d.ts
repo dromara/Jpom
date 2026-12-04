@@ -127,6 +127,7 @@ declare module 'vue' {
     FileOutlined: typeof import('@ant-design/icons-vue')['FileOutlined']
     FileTextOutlined: typeof import('@ant-design/icons-vue')['FileTextOutlined']
     FileZipOutlined: typeof import('@ant-design/icons-vue')['FileZipOutlined']
+    FilterBar: typeof import('./../components/filterBar/index.vue')['default']
     FolderAddOutlined: typeof import('@ant-design/icons-vue')['FolderAddOutlined']
     FullscreenOutlined: typeof import('@ant-design/icons-vue')['FullscreenOutlined']
     HighlightOutlined: typeof import('@ant-design/icons-vue')['HighlightOutlined']

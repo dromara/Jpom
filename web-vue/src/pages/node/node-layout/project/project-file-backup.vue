@@ -117,7 +117,7 @@
             </a-popconfirm>
 
             <a-space>
-              <a-tag v-if="uploadPath" color="#2db7f5">{{ $t('i18n_2c8109fa0b') }}{{ uploadPath || '' }}</a-tag>
+              <a-tag v-if="uploadPath" color="cyan">{{ $t('i18n_2c8109fa0b') }}{{ uploadPath || '' }}</a-tag>
             </a-space>
           </template>
 
@@ -574,13 +574,13 @@ export default {
   padding: 0;
 }
 .sider {
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--jp-color-border-secondary);
   height: calc(100vh - 80px);
   overflow-y: auto;
 }
 .dir-container {
   padding: 10px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--jp-color-split);
 }
 .file-content {
   height: calc(100vh - 100px);

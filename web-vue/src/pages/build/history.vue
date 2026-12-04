@@ -111,7 +111,7 @@
         </template>
         <template v-else-if="column.dataIndex === 'buildNumberId'">
           <a-tooltip :title="text + `( ${$t('i18n_aac62bc255')} )`">
-            <a-tag color="#108ee9" @click="handleBuildLog(record)">
+            <a-tag color="blue" @click="handleBuildLog(record)">
               #{{ text }}<template v-if="record.fromBuildNumberId">&lt;-{{ record.fromBuildNumberId }}</template>
             </a-tag>
           </a-tooltip>
@@ -289,8 +289,8 @@
           </template>
           <template v-else-if="column.dataIndex === 'exist'">
             <a-tooltip :title="versionBlockedReason(record)">
-              <CheckOutlined v-if="record.exist !== false" style="color: #52c41a" />
-              <CloseOutlined v-else style="color: #ff4d4f" />
+              <CheckOutlined v-if="record.exist !== false" style="color: var(--jp-color-success)" />
+              <CloseOutlined v-else style="color: var(--jp-color-error)" />
             </a-tooltip>
           </template>
           <template v-else-if="column.dataIndex === 'fileSize'">

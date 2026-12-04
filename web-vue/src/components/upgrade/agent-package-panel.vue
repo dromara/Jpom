@@ -224,7 +224,7 @@ export default {
 
 .agent-package__trigger-arrow {
   font-size: 10px;
-  color: #8c8c8c;
+  color: var(--jp-color-text-tertiary);
 }
 
 .agent-package__alert {
@@ -275,7 +275,7 @@ export default {
 
 .agent-package__row-meta {
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--jp-color-text-tertiary);
 }
 
 .agent-package__divider {
@@ -287,11 +287,11 @@ export default {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #595959;
+  color: var(--jp-color-text-secondary);
 }
 
 .agent-package__meta-sep {
-  color: #bfbfbf;
+  color: var(--jp-color-text-quaternary);
 }
 
 .agent-package__protocol {
@@ -303,6 +303,6 @@ export default {
 }
 
 .agent-package__protocol-label {
-  color: #595959;
+  color: var(--jp-color-text-secondary);
 }
 </style>

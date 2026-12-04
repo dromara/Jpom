@@ -556,8 +556,8 @@ export default {
   margin-top: 8px;
   padding: 10px;
   overflow: auto;
-  background: #292a2b;
-  color: #ffb86c;
+  background: var(--jp-terminal-bg, #292a2b);
+  color: var(--jp-terminal-fg, #ffb86c);
   border-radius: 8px;
   font-family:
     Operator Mono,

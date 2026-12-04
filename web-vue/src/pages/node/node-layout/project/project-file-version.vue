@@ -39,7 +39,7 @@
           <template v-if="column.dataIndex === 'versionId'">
             <a-space>
               <span>{{ record.versionId }}</span>
-              <a-tag v-if="isCurrent(record)" color="#52c41a">{{ $t('i18n_34601006f4') }}</a-tag>
+              <a-tag v-if="isCurrent(record)" color="green">{{ $t('i18n_34601006f4') }}</a-tag>
             </a-space>
           </template>
           <template v-else-if="column.dataIndex === 'source'">

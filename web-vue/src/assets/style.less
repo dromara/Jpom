@@ -9,12 +9,45 @@
  */
 :root {
   --increase-z-index: 1050;
+  /* 筛选栏控件统一宽度：所有列表页的搜索框 / 下拉共用同一档，避免同一行宽窄不一 */
+  --jp-filter-item-width: 160px;
+  /* 表格横向滚动条：4px 在 1440 以下几乎看不见，统一提到 8px 并在悬停时加深 */
+  --jp-table-scrollbar-size: 8px;
+  /* 终端（SSH / 日志控制台）配色：控制台统一走这两个变量，避免一处 #292a2b 一处 #ffb86c 各写各的 */
+  --jp-terminal-bg: #292a2b;
+  --jp-terminal-fg: #ffb86c;
 }
 
 .search-box {
   margin-bottom: 0 !important;
   box-sizing: border-box;
   padding: 8px 0;
+}
+
+/* 筛选栏里的「查询」是默认按钮，跟主操作（新增/导出）区分层级；这里只统一尺寸与间距 */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+
+  &__fields {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+  }
 }
 
 .text-overflow-hidden {
@@ -42,4 +75,34 @@
 
 .ant-progress-line {
   margin-right: 0;
+}
+
+/*
+ * 表格横向滚动条加粗 + 常显：列表页首屏经常需要横向滚动（固定操作列之后还有数据列），
+ * 4px 的滚动条在 1440 以下基本看不见，用户会以为「列被截断了」。
+ */
+.ant-table-wrapper .ant-table-body,
+.ant-table-wrapper .ant-table-content,
+.ant-table-wrapper .ant-table-header {
+  &::-webkit-scrollbar {
+    height: var(--jp-table-scrollbar-size);
+    width: var(--jp-table-scrollbar-size);
+  }
+}
+
+@media (max-width: 1440px) {
+  :root {
+    --jp-filter-item-width: 140px;
+  }
+}
+
+@media (max-width: 1200px) {
+  :root {
+    --jp-filter-item-width: 128px;
+  }
+
+  /* 窄屏（分屏 / 小笔记本）：内容区内边距收窄，把横向空间让给表格与筛选栏 */
+  .layout-content {
+    padding: 8px !important;
+  }
 }

@@ -414,9 +414,9 @@
           right: 0,
           bottom: 0,
           width: '100%',
-          borderTop: '1px solid #e9e9e9',
+          borderTop: '1px solid var(--jp-color-border-secondary)',
           padding: '10px 16px',
-          background: '#fff',
+          background: 'var(--jp-color-bg-container)',
           textAlign: 'right',
           zIndex: 1
         }"

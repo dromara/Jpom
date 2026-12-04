@@ -376,7 +376,7 @@
             <a-tooltip placement="topLeft">
               <template #title>
                 <div>
-                  <p style="color: #faa">
+                  <p style="color: var(--jp-color-error-text)">
                     {{ $t('i18n_43c61e76e7') }} "{{ $t('i18n_3bc5e602b2') }}" {{ $t('i18n_9e560a4162') }} <br />{{
                       $t('i18n_8c66392870')
                     }}
