@@ -42,6 +42,8 @@ ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 # 核心回归测试集：类名不包含包名（surefire -Dtest 语法）
 DEFAULT_TESTS=(
+	# 同步拉取为空时必须把节点「项目数/脚本数」归零（2026-12-04 群反馈：删掉最后一个项目后列表仍显示旧值）
+	NodeSyncEmptyPullStatTest
 	# 通用分页过滤：字段名白名单/值绑定/`:in` 后缀（2.11.13 工作空间隔离回归的守卫）
 	BaseDbServiceListPageFilterTest
 	BaseDbServiceBuildWhereTest
