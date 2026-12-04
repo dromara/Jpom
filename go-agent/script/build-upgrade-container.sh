@@ -108,8 +108,38 @@ JAVA
   sha256=$(sha256sum "$binary" | cut -d" " -f1)
   cp "$binary" "$work/root/go-agent/bin/$bin_name"
   chmod +x "$work/root/go-agent/bin/$bin_name"
+
+  # 3) 启动脚本随升级包一起下发：只换二进制的在线升级会让「脚本执行环境守卫 / cgroup 自检」永远停在旧版本，
+  #    用户升级完仍然用旧方式启动。脚本内容取自与发布包同一份真源，摘要写进 agent.json 供插件端校验。
+  local files_json="{}"
+  if [[ "$os" == "windows" ]]; then
+    # 缺脚本必须让构建失败：静默跳过的结果是「升级包只有二进制」，
+    # 在线升级后脚本里的守卫仍停在旧版本，发布产物校验也会拦下来。
+    if [[ ! -f script/AgentGo.bat ]]; then
+      echo "错误：缺少启动脚本 script/AgentGo.bat，无法为 windows 构建携带脚本的升级容器" >&2
+      return 1
+    fi
+    cp script/AgentGo.bat "$work/root/go-agent/bin/AgentGo.bat"
+    files_json="{\"bin/AgentGo.bat\":\"$(sha256sum script/AgentGo.bat | cut -d" " -f1)\"}"
+  else
+    if [[ ! -f script/AgentGo.sh ]]; then
+      echo "错误：缺少启动脚本 script/AgentGo.sh，无法为 $platform 构建携带脚本的升级容器" >&2
+      return 1
+    fi
+    if [[ ! -f ../script/agent-service/install-service.sh ]]; then
+      echo "错误：缺少 systemd 单元安装器 ../script/agent-service/install-service.sh，无法为 $platform 构建携带脚本的升级容器" >&2
+      return 1
+    fi
+    cp script/AgentGo.sh "$work/root/go-agent/bin/AgentGo.sh"
+    chmod +x "$work/root/go-agent/bin/AgentGo.sh"
+    files_json="{\"bin/AgentGo.sh\":\"$(sha256sum script/AgentGo.sh | cut -d" " -f1)\""
+    cp ../script/agent-service/install-service.sh "$work/root/go-agent/bin/install-service.sh"
+    chmod +x "$work/root/go-agent/bin/install-service.sh"
+    files_json="$files_json,\"bin/install-service.sh\":\"$(sha256sum ../script/agent-service/install-service.sh | cut -d" " -f1)\""
+    files_json="$files_json}"
+  fi
   cat > "$work/root/go-agent/agent.json" <<EOF
-{"version":"$VERSION","timeStamp":"$TIME_STAMP","minVersion":"$MIN_VERSION","platform":"$platform","sha256":"$sha256"}
+{"version":"$VERSION","timeStamp":"$TIME_STAMP","minVersion":"$MIN_VERSION","platform":"$platform","sha256":"$sha256","files":$files_json}
 EOF
 
   # 3) MANIFEST（旧 Server checkJpomJar 必需字段）

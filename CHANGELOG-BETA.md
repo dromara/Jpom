@@ -1,5 +1,56 @@
 # 🚀 版本日志
 
+## 2.11.15.7-beta
+
+### 🐞 解决BUG、优化功能
+
+1. 【server】修复 下载升级包没有超时：改分片（Range）下载，每片独立超时与重试、支持断点续传、失败提示带原因
+2. 【server】【web-vue】修复 下载升级包失败无任何提示（错误被注释）、按钮无 loading，现明确显示原因
+3. 【server】优化 分片下载成功后清理分片目录，残留分片按 TTL（默认 24 小时）自动清理，不留碎片
+4. 【agent】【agent-go】新增 插件端 /info 上报所在 systemd 单元与主机标识，供同机连带风险识别
+5. 【server】【web-vue】新增 在线升级页对同 systemd 单元的节点给出警示，升级前确认被连带的对端
+6. 【agent-go】修复 在线升级只换二进制不换 `bin/AgentGo.sh`，命令守卫与 cgroup 自检停在旧版本
+
+### ⚠️ 升级说明
+
+1. **下载升级包（插件端升级包 / Go 升级容器）现在有超时与重试**：连接超时默认 15 秒、读取空闲超时默认 120 秒
+   （`jpom.download.chunk-timeout-seconds`），单片最多尝试 3 次、两次之间默认等待 2 秒（`jpom.download.retry-delay-seconds`）；
+   此前底层超时为无限等待，下载中心（Cloudflare）对大文件连接重置时会一直挂住，页面表现为「点了没反应」、升级包永远停留在旧版本。
+   配置项：`jpom.download.chunk-size-kb`（分片大小，默认 4096）、`jpom.download.chunk-timeout-seconds`（读取空闲超时，默认 120）、`jpom.download.connect-timeout-seconds`（连接超时，默认 15）、`jpom.download.retry-delay-seconds`（重试间隔，默认 2）、`jpom.download.part-ttl-hours`（碎片保留，默认 24）。
+   说明：超时是「读空闲超时」——慢但连续的下载不受总时长限制；只有长时间没有数据才会中断并重试该分片。
+   旧的 `jpom.download.read-timeout-seconds` 已不再生效（下载改为按分片计的空闲超时，改由 `jpom.download.chunk-timeout-seconds` 控制），仍配置着会被忽略，可直接删除。
+   服务端不支持 Range（探测不返回 206，例如静态服务器忽略 Range 头）时会自动退化为单流下载，不会因为「每片都拿到完整文件」而整包失败。
+   失败时提示会带下载地址（已脱敏）与原因（第几片、期望与实际字节数或异常信息）；仍失败可在「在线升级 → 所有节点」用「上传升级包」规避下载中心。
+2. **同机多插件端必须各用独立 systemd 单元**：同一台机器上装两个插件端（不论 Java/Go）时，被另一个插件端
+   （或它的节点脚本）拉起的进程会落进对方的单元，对方升级/重启时 systemd 按 `KillMode=control-group` 连带终止它，
+   且没有守护就永久离线。本轮起：升级页对「与其它插件端共用同一单元」的节点显示红色「同单元风险」标记，
+   点「更新」时确认框会点名将被连带终止的对端；该提示依赖插件端上报托管事实，**老版本插件端不显示**（未知状态不臆测），
+   升级插件端后自动出现。排查/修复：在机器上执行 `systemctl status <单元>` 看 cgroup 里是否只有本插件端；
+   拆分方式为「独立目录 + 独立端口 + 独立单元」：`sudo bash bin/install-service.sh --base <安装目录> --engine <java|go> --instance <N> --user <运行用户> --group <运行组>`。
+   **当前只有 Go 插件端支持同机多实例**：Java 插件端传 `--engine java --instance N≥2` 会被安装器直接拒绝
+   （`Agent.sh` 用固定进程标记 `JPOM_AGENT_APPLICATION` 识别进程，同机第二个 Java 实例会误判「已在运行」，
+   `stop` 会把两个实例一起杀掉）；Java 需要多实例请改用独立用户/独立机器，或等后续版本支持。
+   本轮安装器同时修正：单元补齐 `[Install]` + `WantedBy=multi-user.target`，`systemctl enable` 失败不再被吞掉
+   （会打印错误并以非 0 退出，避免「装完看似成功、主机重启后插件端根本没起来」）；Java 单元会注入 `JAVA_HOME` 与
+   `PATH`（可用 `--java-home` 指定 JDK），`--base` 自动绝对化、路径含空格或 `%` 会正确加引号与转义，
+   换行等控制字符直接拒绝。
+3. **不再允许在节点脚本/机器自由脚本里启动插件端**（本轮之前已有此行为，此前未在升级说明写明）：脚本执行环境注入
+   `JPOM_SCRIPT_EXEC=1`，`Agent.sh`/`AgentGo.sh` 在**需要拉起新进程时**直接 `exit 3` 并说明原因。
+   已运行时 `start` 仍是幂等成功（`exit 0`），健康检查脚本与单元 `Restart` 不会被误伤；
+   `restart`/`upgrade` 改为**先判定再停止**——守卫拒绝时不会再去停止正在运行的插件端（此前会先打印
+   `jpom agent is stopped` 再拒绝，等于把节点直接停成离线）。
+   存量的「用节点脚本装插件端」做法升级后会启动失败，请改用上面的 `install-service.sh` 建立单元；临时放行可设
+   `JPOM_ALLOW_AGENT_IN_SCRIPT=1`（不推荐，仍会被连带终止）。
+4. **Go 在线升级包现在携带启动脚本**：升级后会替换 `bin/AgentGo.sh` 与 `bin/install-service.sh`（旧脚本备份在
+   `bin/oldJars`），脚本摘要与 `agent.json.files` 不一致时整包拒绝；脚本替换改为「同目录暂存 + `rename`」原子落盘，
+   任一脚本替换失败会用备份把本轮已替换的脚本恢复，不会留下「二进制已换、脚本截断/半套」。
+   发布产物校验同时要求容器内脚本存在且逐个 sha256 与 `agent.json.files` 一致。
+   **Java 插件端的启动脚本仍只随安装包发布**：在线升级只替换 `lib/` 下的 jar，**不会**替换 `bin/Agent.sh`。
+   本轮新增的脚本执行环境守卫、`restart` 顺序修复与 cgroup 自检都写在 `bin/Agent.sh` 里，
+   Java 节点必须用完整安装包覆盖 `bin/`（或手工替换该脚本）才会生效；只做在线升级的 Java 节点仍按旧脚本启停。
+
+------
+
 ## 2.11.15.6-beta (2026-12-03)
 
 ### 🚀 新增功能

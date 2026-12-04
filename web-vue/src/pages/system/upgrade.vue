@@ -116,7 +116,13 @@
               <!-- 按集群实际存在的插件端类型逐条展示升级包状态：混合部署时 Java 与 Go 各自一份 -->
               <template v-for="row in packageRows" :key="row.key">
                 <a-tag :color="row.color">{{ row.label }}</a-tag>
-                <a-button v-if="row.needDownload" type="link" size="small" @click="downloadPackageEvent(row)">
+                <a-button
+                  v-if="row.needDownload"
+                  type="link"
+                  size="small"
+                  :loading="packageDownloading"
+                  @click="downloadPackageEvent(row)"
+                >
                   <DownloadOutlined />{{ row.actionText }}
                 </a-button>
               </template>
@@ -127,7 +133,16 @@
             </a-space>
           </template>
           <template #tableBodyCell="{ column, text, record }">
-            <template v-if="column.tooltip">
+            <template v-if="column.dataIndex === 'name'">
+              <!-- 同单元风险：与其它插件端共用一个 systemd 单元时升级会连带终止对方，服务端给完整文案 -->
+              <a-space :size="4">
+                <span>{{ text }}</span>
+                <a-tooltip v-if="record.isolationWarnings && record.isolationWarnings.length" :title="record.isolationWarnings[0].message">
+                  <a-tag color="red" style="margin-right: 0">{{ $t('i18n_8b1f2c4d') }}</a-tag>
+                </a-tooltip>
+              </a-space>
+            </template>
+            <template v-else-if="column.tooltip">
               <a-tooltip :title="text">
                 <span>{{ text }}</span>
               </a-tooltip>
@@ -298,6 +313,9 @@ export default {
       },
       temp: {},
       percentage: 0,
+      // 升级包下载中：模板 :loading 与事件处理都直接读写该顶层属性，
+      // 放进 overview 里既不是响应式（Vue 3 只在 data 声明时做代理），也会在 overview 整体重建时丢失
+      packageDownloading: false,
       statusMap
     }
   },
@@ -801,10 +819,24 @@ export default {
           <li>${this.$t('i18n_1c040e6b87')}</li>
         </ul>
       `
+      // 同单元风险：systemd 会按 cgroup 连带终止对方，必须在确认框里点名（文案由服务端给出，含对端与单元名）
+      const warned = targetIds
+        .map((id) => this.list.find((item) => item.id === id))
+        .filter((item) => item && item.isolationWarnings && item.isolationWarnings.length)
+      const warningNodes = warned.length
+        ? [
+            h('p', { style: 'color:#d4380d;font-weight:600;margin-bottom:4px' }, this.$t('i18n_3e7d5a92')),
+            h(
+              'ul',
+              { style: 'color:#d4380d;margin:0 0 0 18px;padding:0' },
+              warned.map((item) => h('li', item.isolationWarnings[0].message))
+            )
+          ]
+        : []
       $confirm({
         title: this.$t('i18n_c4535759ee'),
         zIndex: 1009,
-        content: h('div', null, [h('p', { innerHTML: html }, null)]),
+        content: h('div', null, [h('p', { innerHTML: html }, null), ...warningNodes]),
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
         onOk: () => {
@@ -937,14 +969,30 @@ export default {
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
         onOk: () => {
-          return downloadRemote({ engine, platform }).then((res) => {
-            if (res.code === 200) {
-              $notification.success({ message: res.msg })
+          // 下载升级包可能有几十 MB（下载中心慢链路更久）：用 loading 防止重复点击，
+          // 失败必须把服务端原因显示出来（此前 error 提示被注释掉，用户只看到弹窗关闭，误以为「点了没反应」）
+          this.packageDownloading = true
+          return downloadRemote({ engine, platform })
+            .then((res) => {
+              if (res.code === 200) {
+                $notification.success({ message: res.msg })
+              } else {
+                $notification.error({
+                  message: this.$t('i18n_9a4f6e21c7'),
+                  description: res.msg
+                })
+              }
+            })
+            .catch((error) => {
+              $notification.error({
+                message: this.$t('i18n_9a4f6e21c7'),
+                description: (error && error.message) || String(error)
+              })
+            })
+            .finally(() => {
+              this.packageDownloading = false
               this.getNodeList()
-            } else {
-              //$notification.error({ message: res.msg });
-            }
-          })
+            })
         }
       })
     },

@@ -73,6 +73,8 @@ DEFAULT_TESTS=(
 	PermissionInterceptorNodeDataTest
 	# IP 访问判定：读不到 IP 配置必须回「配置读取失败」而不是 999 IP 拒绝（2026-11-21 重启计划群反馈）
 	IpInterceptorAccessTest
+	# 安装包下载超时/403/非 2xx 行为（历史缺陷：hutool 默认无限等待，导致「下载升级包」永久挂起、插件端升级每版失败）
+	RemoteVersionDownloadTimeoutTest
 	# WebSocket 握手鉴权（Origin / 会话 / 禁用账号）
 	ServerWebSocketInterceptorTest
 	# WebSocket 功能权限口径：资产页/系统级入口（无工作空间）交回系统管理员判定，不得拼 "null-<METHOD>" 查绑定（2026-12-03 优质用户群反馈）
@@ -220,6 +222,10 @@ DEFAULT_TESTS=(
 	AgentEngineDetectTest
 	# SSH 凭据失效后的失败退避/熔断：连续失败达阈值暂停自动监控、成功即清零、强制重试跳过下一轮（2026-12-03 群反馈）
 	ConnectFailureGuardTest
+	# 插件端托管事实解析：cgroup v1/v2、会话作用域/容器根、machine-id 只上报摘要（2026-12-03 复查遗留）
+	ProcessIsolationTest
+	# 同机多插件端落在同一 systemd 单元的连带风险：双侧告警、跨主机/跨单元/未上报不误报（2026-12-03 复查遗留）
+	AgentIsolationDiagnosticsTest
 )
 
 MVN_BIN=${MVN:-mvn}

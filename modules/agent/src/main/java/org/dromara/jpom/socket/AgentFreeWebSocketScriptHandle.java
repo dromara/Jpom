@@ -26,6 +26,7 @@ import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.configuration.AgentConfig;
 import org.dromara.jpom.model.EnvironmentMapBuilder;
+import org.dromara.jpom.script.ScriptExecEnv;
 import org.dromara.jpom.system.ExtConfigBean;
 import org.dromara.jpom.util.CommandUtil;
 import org.dromara.jpom.util.FileUtils;
@@ -185,6 +186,8 @@ public class AgentFreeWebSocketScriptHandle extends BaseAgentWebSocketHandle {
             this.environment.eachStr(lineHandler::handle);
             Map<String, String> environment = processBuilder.environment();
             environment.putAll(this.environment.environment());
+            // 与节点脚本一致：标记脚本执行环境，避免在机器自由脚本里启动常驻插件端
+            environment.put(ScriptExecEnv.NAME, ScriptExecEnv.VALUE);
             processBuilder.redirectErrorStream(true);
             processBuilder.command(command);
             //

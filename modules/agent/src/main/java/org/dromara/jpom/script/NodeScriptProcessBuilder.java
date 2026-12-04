@@ -80,6 +80,10 @@ public class NodeScriptProcessBuilder extends BaseRunScript implements Runnable 
         environmentMapBuilder = workspaceService.getEnv(workspaceId);
         environmentMapBuilder.putStr(paramMap);
         environment.putAll(environmentMapBuilder.environment());
+        // 标记「当前进程由 Jpom 脚本执行环境派生」：插件端启停脚本据此拒绝在脚本里启动常驻插件端。
+        // 脚本执行进程属于插件端进程树，拉起的常驻进程会继承插件端的 systemd cgroup，
+        // 插件端重启（KillMode=control-group）时会被连带终止。
+        environment.put(ScriptExecEnv.NAME, ScriptExecEnv.VALUE);
         processBuilder.redirectErrorStream(true);
         processBuilder.command(command);
         processBuilder.directory(scriptFile.getParentFile());

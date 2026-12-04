@@ -13,7 +13,11 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
+import cn.hutool.core.collection.CollUtil;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import org.dromara.jpom.common.update.AgentIsolationDiagnostics;
 import org.dromara.jpom.common.forward.NodeForward;
 import org.dromara.jpom.common.forward.NodeUrl;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -40,7 +44,9 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -75,14 +81,47 @@ public class MachineNodeController extends BaseGroupNameController {
 
     @PostMapping(value = "list-data", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
-    public IJsonMessage<PageResultDto<MachineNodeModel>> listJson(HttpServletRequest request) {
+    public IJsonMessage<PageResultDto<JSONObject>> listJson(HttpServletRequest request) {
         PageResultDto<MachineNodeModel> pageResultDto = machineNodeServer.listPage(request);
         // 长时间没有刷新检测结果的机器不能继续显示"正常"
         machineNodeServer.fillTimeoutStatus(pageResultDto.getResult());
         // 授权摘要等价于通讯凭据：列表接口不回显（密码已由 fillSelectResult 置空）
         machineNodeServer.clearSensitive(pageResultDto.getResult());
-        return JsonMessage.success("", pageResultDto);
+        return JsonMessage.success("", this.toListView(pageResultDto));
     }
+
+    /**
+     * 列表行转 JSON，并附加「与其它插件端共用同一个 systemd 单元」的警示
+     *
+     * <p>警示是「全表比对」的结论，不是某一行的持久属性，所以只在响应里附加、不落库：
+     * 落库会和心跳抢写，且同一行在不同时刻的结论会随对端出现/消失而变化。</p>
+     *
+     * @param pageResultDto 原始分页结果
+     * @return 带 {@code isolationWarnings} 的分页结果（老插件端未上报时不出现该字段内容）
+     */
+    private PageResultDto<JSONObject> toListView(PageResultDto<MachineNodeModel> pageResultDto) {
+        Map<String, AgentIsolationDiagnostics.SharedUnit> warnings = CollUtil.isEmpty(pageResultDto.getResult())
+            ? Collections.emptyMap() : machineNodeServer.isolationWarnings();
+        List<JSONObject> rows = new ArrayList<>();
+        for (MachineNodeModel model : pageResultDto.getResult()) {
+            JSONObject row = (JSONObject) JSON.toJSON(model);
+            AgentIsolationDiagnostics.SharedUnit warning = warnings.get(model.getId());
+            if (warning != null) {
+                JSONObject item = new JSONObject();
+                item.put("code", warning.getCode());
+                item.put("unit", warning.getUnit());
+                item.put("peers", new JSONArray(new ArrayList<>(warning.getPeers())));
+                item.put("message", AgentIsolationDiagnostics.message(warning));
+                row.put("isolationWarnings", Collections.singletonList(item));
+            }
+            rows.add(row);
+        }
+        PageResultDto<JSONObject> view = new PageResultDto<>(pageResultDto.getPage(), pageResultDto.getPageSize(), pageResultDto.getTotal());
+        view.setTotalPage(pageResultDto.getTotalPage());
+        view.setResult(rows);
+        return view;
+    }
+
 
     @GetMapping(value = "search", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
