@@ -35,33 +35,27 @@
           @refresh="getNodeList"
         >
           <template #title>
-            <a-alert
-              v-if="clusterAlert"
-              type="warning"
-              show-icon
-              :message="clusterAlert"
-              style="margin-bottom: 10px"
-            />
-            <a-row v-if="percentage">
-              <a-col span="24"><a-progress v-if="percentage" :percent="percentage" /> </a-col>
-            </a-row>
-            <a-space>
+            <!-- 顶部只保留「查询 + 动作」一段：与其他列表页同一套 search-box 版式；升级协议与包信息在工具栏的升级包面板里 -->
+            <a-space wrap class="search-box">
               <a-input
                 v-model:value="listQuery['%name%']"
                 class="search-input-item"
                 :placeholder="$t('i18n_b1785ef01e')"
+                allow-clear
                 @press-enter="getNodeList"
               />
               <a-input
                 v-model:value="listQuery['%jpomUrl%']"
                 class="search-input-item"
                 :placeholder="$t('i18n_c1786d9e11')"
+                allow-clear
                 @press-enter="getNodeList"
               />
               <a-input
                 v-model:value="listQuery['%jpomVersion%']"
                 class="search-input-item"
                 :placeholder="$t('i18n_a912a83e6f')"
+                allow-clear
                 @press-enter="getNodeList"
               />
               <a-select
@@ -83,54 +77,67 @@
               >
                 <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
               </a-select>
-              <a-button :loading="loading" type="primary" @click="getNodeList">{{ $t('i18n_e5f71fc31e') }}</a-button>
-
-              <a-select v-model:value="temp.protocol" :placeholder="$t('i18n_0836332bf6')" class="search-input-item">
-                <a-select-option value="WebSocket">WebSocket</a-select-option>
-                <a-select-option value="Http">Http</a-select-option>
-              </a-select>
-              <a-button type="primary" @click="batchUpdate">{{ $t('i18n_463e2bed82') }}</a-button>
-              |
-              <a-upload
-                name="file"
-                accept=".jar,.zip,.tar.gz"
-                action=""
-                :disabled="!!percentage"
-                :show-upload-list="false"
-                :multiple="false"
-                :before-upload="beforeUpload"
-              >
-                <LoadingOutlined v-if="percentage" />
-                <a-button v-else type="primary"> <UploadOutlined />{{ $t('i18n_080b914139') }} </a-button>
-              </a-upload>
-
-              <!-- 打包时间：{{ agentTimeStamp | version }}</div> -->
+              <a-button :loading="loading" type="primary" @click="getNodeList">
+                {{ $t('i18n_e5f71fc31e') }}
+              </a-button>
+              <!-- 上传进度就地显示在动作旁边，不单独占行 -->
+              <a-progress v-if="percentage" :percent="percentage" style="width: 120px; margin: 0" />
+              <a-tooltip :title="tableSelections.length ? undefined : $t('i18n_27f105b0c3')">
+                <a-button :disabled="!tableSelections.length" @click="batchUpdate">
+                  {{ $t('i18n_463e2bed82') }}
+                </a-button>
+              </a-tooltip>
+              <!-- 手动上传：先选目标升级包类型（混合集群 / Go 多平台时包类型不同），再选文件 -->
+              <a-dropdown :disabled="!!percentage" trigger="click">
+                <a-button :disabled="!!percentage" type="primary">
+                  <LoadingOutlined v-if="percentage" />
+                  <UploadOutlined v-else />
+                  {{ $t('i18n_080b914139') }}
+                  <DownOutlined />
+                </a-button>
+                <template #overlay>
+                  <a-menu @click="onUploadMenuClick">
+                    <a-menu-item key="java">
+                      <span>{{ $t('i18n_6fb5d67e27') }}</span>
+                      <span class="upgrade-upload__tip" style="margin-left: 8px; color: #8c8c8c; font-size: 12px">
+                        .jar / .zip / .tar.gz
+                      </span>
+                    </a-menu-item>
+                    <a-sub-menu :title="$t('i18n_baee195ca8')">
+                      <a-menu-item v-for="item in goPlatformOptions" :key="'go:' + item">{{ item }}</a-menu-item>
+                      <a-menu-item key="go:custom">{{ $t('i18n_bd1897dde8') }}</a-menu-item>
+                    </a-sub-menu>
+                    <a-menu-divider />
+                    <a-menu-item key="auto">{{ $t('i18n_0375083d8d') }}</a-menu-item>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+              <input
+                ref="agentFileInput"
+                type="file"
+                class="upgrade-upload__input"
+                :accept="uploadAccept"
+                @change="onAgentFileChange"
+              />
             </a-space>
           </template>
           <template #toolPrefix>
-            <a-space size="small" wrap>
-              <a-tooltip :title="`${$t('i18n_3f78f88499')}${agentTimeStamp || $t('i18n_1622dc9b6b')}`">
-                Agent{{ $t('i18n_2684c4634d') }}{{ version_filter(agentVersion) }}
-                <span v-if="packageTypeLabel"> · {{ $t('i18n_52d9520ee1') }}: {{ packageTypeLabel }}</span>
-              </a-tooltip>
-              <!-- 按集群实际存在的插件端类型逐条展示升级包状态：混合部署时 Java 与 Go 各自一份 -->
-              <template v-for="row in packageRows" :key="row.key">
-                <a-tag :color="row.color">{{ row.label }}</a-tag>
-                <a-button
-                  v-if="row.needDownload"
-                  type="link"
-                  size="small"
-                  :loading="packageDownloading"
-                  @click="downloadPackageEvent(row)"
-                >
-                  <DownloadOutlined />{{ row.actionText }}
-                </a-button>
-              </template>
-              <!-- 旧服务端（无 packages 字段）保持原有单包展示 -->
-              <a-tag v-if="!packageRows.length && temp.upgrade" color="pink" @click="downloadRemoteEvent">
-                {{ $t('i18n_ac2f4259f1') }}{{ temp.newVersion }} <DownloadOutlined />
-              </a-tag>
-            </a-space>
+            <!-- 按集群实际存在的插件端类型收敛成面板：状态徽标常驻，版本/打包时间/下载入口在 Popover 里 -->
+            <agent-package-panel
+              v-if="hasPackages"
+              v-model:protocol="temp.protocol"
+              :overview="overview"
+              :agent-version="agentVersion"
+              :agent-time-stamp="agentTimeStamp"
+              :package-type-label="packageTypeLabel"
+              :downloading="packageDownloading"
+              @download="downloadPackageEvent"
+              @upload="uploadPackageEvent"
+            />
+            <!-- 旧服务端（无 packages 字段）保持原有单包展示 -->
+            <a-tag v-else-if="temp.upgrade" color="pink" @click="downloadRemoteEvent">
+              {{ $t('i18n_ac2f4259f1') }}{{ temp.newVersion }} <DownloadOutlined />
+            </a-tag>
           </template>
           <template #tableBodyCell="{ column, text, record }">
             <template v-if="column.dataIndex === 'name'">
@@ -193,10 +200,22 @@
         </CustomTable>
       </a-tab-pane>
     </a-tabs>
+    <!-- Go 升级容器自定义平台：集群没上报该平台节点时手填 -->
+    <a-modal
+      v-model:open="goPlatformModal"
+      :title="$t('i18n_baee195ca8')"
+      :ok-text="$t('i18n_e83a256e4f')"
+      :cancel-text="$t('i18n_625fb26b4b')"
+      @ok="confirmGoPlatform"
+    >
+      <a-input v-model:value="goPlatformInput" placeholder="linux/amd64" allow-clear />
+      <div class="upgrade-upload__hint">{{ $t('i18n_3d7fcae8c6') }}</div>
+    </a-modal>
   </div>
 </template>
 <script>
 import upgrade from '@/components/upgrade'
+import agentPackagePanel from '@/components/upgrade/agent-package-panel'
 import { checkVersion, downloadRemote, uploadAgentFile, uploadAgentFileMerge } from '@/api/node'
 import { machineListData, machineListGroup, statusMap } from '@/api/system/assets-machine'
 import { mapState } from 'pinia'
@@ -207,7 +226,8 @@ import { uploadPieces } from '@/utils/upload-pieces'
 
 export default {
   components: {
-    upgrade
+    upgrade,
+    agentPackagePanel
   },
   inject: ['globalLoading'],
   data() {
@@ -311,8 +331,16 @@ export default {
         packages: [],
         latestVersion: ''
       },
-      temp: {},
+      temp: {
+        // 服务端未指定时按 WebSocket 推送（NodeUpdateHandler：非 http 一律按 ws），这里显式展示真实默认值
+        protocol: 'WebSocket'
+      },
       percentage: 0,
+      // 手动上传升级包：先选目标类型（java / go + 平台），未选表示按包内容自动识别
+      uploadTarget: null,
+      uploadAccept: '.jar,.zip,.tar.gz',
+      goPlatformModal: false,
+      goPlatformInput: '',
       // 升级包下载中：模板 :loading 与事件处理都直接读写该顶层属性，
       // 放进 overview 里既不是响应式（Vue 3 只在 data 声明时做代理），也会在 overview 整体重建时丢失
       packageDownloading: false,
@@ -350,61 +378,31 @@ export default {
       return `${type}${platform}`
     },
     /**
-     * 集群插件端类型：mixed（Java 与 Go 并存）/ java / go（服务端按资产表统计，不受列表分页影响）
+     * Go 升级容器的可选平台：优先取集群里 Go 节点上报的平台，补上已上传包的平台，兜底常见平台
      */
-    clusterType() {
-      const engines = this.overview.engines || {}
-      const java = engines.java || 0
-      const go = engines.go || 0
-      if (java > 0 && go > 0) {
-        return 'mixed'
-      }
-      return go > 0 ? 'go' : 'java'
-    },
-    /**
-     * 混合部署提示：需要分别准备两类升级包，缺哪类哪类升不了
-     */
-    clusterAlert() {
-      if (this.clusterType !== 'mixed') {
-        return ''
-      }
-      const engines = this.overview.engines || {}
-      return this.$t('i18n_b879f13b73', { java: engines.java || 0, go: engines.go || 0 })
-    },
-    /**
-     * 按引擎/平台展示的升级包状态行（混合时 Java 与 Go 各一行）
-     */
-    packageRows() {
-      const latest = this.overview.latestVersion
-      return (this.overview.packages || []).map((item) => {
-        const typeText = item.engine === 'go' ? this.$t('i18n_baee195ca8') : this.$t('i18n_6fb5d67e27')
-        const platformText = item.engine === 'go' && item.platform ? ` (${item.platform})` : ''
-        const actionText = item.engine === 'go' ? this.$t('i18n_74f40f3cea') : this.$t('i18n_df3f233fb3')
-        let label
-        let color
-        let needDownload = false
-        if (item.missing) {
-          label = `${typeText}${platformText}: ${this.$t('i18n_7c166a0415')}`
-          color = 'pink'
-          needDownload = true
-        } else if (item.latestKnown && !item.upToDate) {
-          label = `${typeText}${platformText}: ${item.version} → ${latest}`
-          color = 'orange'
-          needDownload = true
-        } else {
-          label = `${typeText}${platformText}: ${item.version || '---'}${item.upToDate ? ' ' + this.$t('i18n_72ac9a729b') : ''}`
-          color = 'green'
-        }
-        return {
-          key: `${item.engine}-${item.platform || ''}`,
-          engine: item.engine,
-          platform: item.platform,
-          label,
-          color,
-          needDownload,
-          actionText
+    goPlatformOptions() {
+      const platforms = new Set()
+      ;(this.list || []).forEach((item) => {
+        if (item.engine === 'go' && item.platform) {
+          platforms.add(item.platform)
         }
       })
+      ;(this.overview.packages || []).forEach((item) => {
+        if (item.engine === 'go' && item.platform) {
+          platforms.add(item.platform)
+        }
+      })
+      const options = Array.from(platforms)
+      if (!options.length) {
+        options.push('linux/amd64')
+      }
+      return Array.from(new Set(options)).sort()
+    },
+    /**
+     * 服务端是否给出了分类型包状态（旧服务端没有 packages 字段时仍走原有单包展示）
+     */
+    hasPackages() {
+      return (this.overview.packages || []).length > 0
     }
   },
   mounted() {
@@ -672,6 +670,14 @@ export default {
     downloadPackageEvent(row) {
       this.downloadRemoteEvent(row)
     },
+    /**
+     * 面板某一行点「上传包」：按该行类型/平台预选目标后直接选文件
+     */
+    uploadPackageEvent(target) {
+      this.uploadTarget = { engine: target.engine, platform: target.platform || '' }
+      this.uploadAccept = target.engine === 'go' ? '.jar' : '.jar,.zip,.tar.gz'
+      this.openAgentFilePicker()
+    },
     updateNodeHandler(record) {
       this.tableSelections = [record.id]
       this.updateNode()
@@ -835,7 +841,7 @@ export default {
         : []
       $confirm({
         title: this.$t('i18n_c4535759ee'),
-        zIndex: 1009,
+        zIndex: 1060,
         content: h('div', null, [h('p', { innerHTML: html }, null), ...warningNodes]),
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
@@ -851,78 +857,169 @@ export default {
         }
       })
     },
-    beforeUpload(file) {
-      const html = `
-        ${this.$t('i18n_835050418f')}
-        <ul style='color:red;'>
-          <li>${this.$t('i18n_527f7e18f1')}<b>${this.$t('i18n_ddf0c97bce')}</b></li>
-          <li>${this.$t('i18n_a5daa9be44')}</li>
-        </ul>
-      `
+    // 选择「要上传哪一类升级包」：混合集群与 Go 多平台时，包类型/平台必须由用户指定
+    onUploadMenuClick({ key }) {
+      if (key === 'go:custom') {
+        this.goPlatformInput = ''
+        this.goPlatformModal = true
+        return
+      }
+      if (key === 'auto') {
+        this.uploadTarget = null
+        this.uploadAccept = '.jar,.zip,.tar.gz'
+      } else if (key === 'java') {
+        this.uploadTarget = { engine: 'java', platform: '' }
+        this.uploadAccept = '.jar,.zip,.tar.gz'
+      } else if (key.indexOf('go:') === 0) {
+        this.uploadTarget = { engine: 'go', platform: key.slice(3) }
+        this.uploadAccept = '.jar'
+      }
+      this.openAgentFilePicker()
+    },
+    confirmGoPlatform() {
+      const platform = (this.goPlatformInput || '').trim()
+      if (!platform) {
+        $message.warning(this.$t('i18n_3d7fcae8c6'))
+        return
+      }
+      this.goPlatformModal = false
+      this.uploadTarget = { engine: 'go', platform }
+      this.uploadAccept = '.jar'
+      this.openAgentFilePicker()
+    },
+    openAgentFilePicker() {
+      const input = this.$refs.agentFileInput
+      if (!input) {
+        return
+      }
+      input.value = ''
+      input.click()
+    },
+    /**
+     * 目标升级包类型文案（未选择时为「自动识别」）
+     */
+    uploadTargetLabel(target) {
+      if (!target) {
+        return this.$t('i18n_0375083d8d')
+      }
+      const type = target.engine === 'go' ? this.$t('i18n_baee195ca8') : this.$t('i18n_6fb5d67e27')
+      return target.engine === 'go' && target.platform ? `${type} (${target.platform})` : type
+    },
+    /**
+     * 该类型/平台当前已有的升级包（上传会替换它）
+     */
+    currentSlotPackage(target) {
+      if (!target) {
+        return null
+      }
+      return (
+        (this.overview.packages || []).find(
+          (item) => item.engine === target.engine && (target.engine !== 'go' || item.platform === target.platform)
+        ) || null
+      )
+    },
+    onAgentFileChange(event) {
+      const files = event.target.files
+      const file = files && files[0]
+      event.target.value = ''
+      if (!file) {
+        return
+      }
+      this.confirmUploadPackage(file, this.uploadTarget)
+    },
+    /**
+     * 上传前确认：说明目标类型、被替换的包与 Go「每平台只保留一份」的影响
+     */
+    confirmUploadPackage(file, target) {
+      const current = this.currentSlotPackage(target)
+      const currentText = current
+        ? `${current.version || '---'}${current.platform ? ` (${current.platform})` : ''}${
+            current.timeStamp ? ` · ${this.$t('i18n_3f78f88499')}${current.timeStamp}` : ''
+          }`
+        : this.$t('i18n_1622dc9b6b')
+      const items = [
+        `${this.$t('i18n_b02b8bfbdc')}：<b>${this.uploadTargetLabel(target)}</b>`,
+        `${this.$t('i18n_e2744ab792')}：${currentText}`,
+        `${this.$t('i18n_2a0c4740f1')}：${file.name}`,
+        this.$t('i18n_d97e2d034f')
+      ]
+      if (target && target.engine === 'go') {
+        items.push(this.$t('i18n_817a09bb7a'))
+      }
+      const html = `<ul style='color:red;margin:0;padding-left:18px;'>${items
+        .map((item) => `<li>${item}</li>`)
+        .join('')}</ul>`
       $confirm({
         title: this.$t('i18n_c4535759ee'),
-        zIndex: 1009,
+        zIndex: 1060,
         content: h('div', null, [h('p', { innerHTML: html }, null)]),
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
-        onOk: () => {
-          this.percentage = 0
-          uploadPieces({
-            file,
-            resolveFileProcess: (msg) => {
-              this.globalLoading({
-                spinning: true,
-                tip: msg
+        onOk: () => this.doUploadPackage(file, target)
+      })
+    },
+    doUploadPackage(file, target) {
+      this.percentage = 0
+      uploadPieces({
+        file,
+        resolveFileProcess: (msg) => {
+          this.globalLoading({
+            spinning: true,
+            tip: msg
+          })
+        },
+        resolveFileEnd: () => {
+          this.globalLoading(false)
+        },
+        process: (process) => {
+          this.percentage = Math.max(this.percentage, process)
+        },
+        success: (uploadData) => {
+          // 准备合并：把用户选定的类型/平台一起提交，服务端按识别结果校验后保存
+          uploadAgentFileMerge({
+            ...uploadData[0],
+            engine: target ? target.engine : '',
+            platform: (target && target.platform) || ''
+          }).then((res) => {
+            if (res.code === 200) {
+              $notification.success({
+                message: res.msg || this.$t('i18n_a7699ba731')
               })
-            },
-            resolveFileEnd: () => {
-              this.globalLoading(false)
-            },
-            process: (process) => {
-              this.percentage = Math.max(this.percentage, process)
-            },
-            success: (uploadData) => {
-              // 准备合并
-              uploadAgentFileMerge({
-                ...uploadData[0]
-              }).then((res) => {
-                if (res.code === 200) {
-                  $notification.success({
-                    message: res.msg || this.$t('i18n_a7699ba731')
-                  })
-                  this.getNodeList()
-                }
-                setTimeout(() => {
-                  this.percentage = 0
-                }, 2000)
-              })
-            },
-            error: (msg) => {
+              this.checkAgentFileVersion()
+              this.getNodeList()
+            } else {
               $notification.error({
-                message: msg
-              })
-            },
-            uploadCallback: (formData) => {
-              return new Promise((resolve, reject) => {
-                // 上传文件
-                uploadAgentFile(formData)
-                  .then((res) => {
-                    if (res.code === 200) {
-                      resolve()
-                    } else {
-                      reject()
-                    }
-                  })
-                  .catch(() => {
-                    reject()
-                  })
+                message: this.$t('i18n_2bc6a864ad'),
+                description: res.msg
               })
             }
+            setTimeout(() => {
+              this.percentage = 0
+            }, 2000)
+          })
+        },
+        error: (msg) => {
+          $notification.error({
+            message: msg
+          })
+        },
+        uploadCallback: (formData) => {
+          return new Promise((resolve, reject) => {
+            // 上传文件
+            uploadAgentFile(formData)
+              .then((res) => {
+                if (res.code === 200) {
+                  resolve()
+                } else {
+                  reject()
+                }
+              })
+              .catch(() => {
+                reject()
+              })
           })
         }
       })
-
-      return false
     },
     // 下载远程最新文件（带 row 时下载指定类型的包；不带时兼容旧的单入口行为）
     downloadRemoteEvent(row) {
@@ -964,7 +1061,7 @@ export default {
 
       $confirm({
         title: this.$t('i18n_c4535759ee'),
-        zIndex: 1009,
+        zIndex: 1060,
         content: h('div', null, [h('p', { innerHTML: html }, null)]),
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
@@ -1004,3 +1101,21 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.upgrade-upload__input {
+  display: none;
+}
+
+.upgrade-upload__tip {
+  margin-left: 8px;
+  color: #8c8c8c;
+  font-size: 12px;
+}
+
+.upgrade-upload__hint {
+  margin-top: 8px;
+  color: #8c8c8c;
+  font-size: 12px;
+}
+</style>

@@ -508,7 +508,7 @@
   "i18n_2a049f4f5b": "Distribution failed",
   "i18n_2a04f7b9be": "If the button is not available, please go to the association of the asset management ftp list to add the authorization folder allowed to be managed in the current workspace",
   "i18n_2a0bea27c4": "execution domain",
-  "i18n_2a0c4740f1": "file",
+  "i18n_2a0c4740f1": "File",
   "i18n_2a1d1da97a": "Package testing environment package mvn clean package -Dmaven.test.skip = true -Ptest",
   "i18n_2a24902516": "Cluster ID:",
   "i18n_2a38b6c0ae": "The upgrade was not successful:",
@@ -3453,5 +3453,15 @@
   "i18n_c523a6ed00": "Failed to load share targets, close the dialog and retry",
   "i18n_f87b7cbaf1": "Only system administrators can configure cross-workspace sharing",
   "i18n_8b1f2c4d": "Shared unit",
-  "i18n_3e7d5a92": "The following agents share a systemd unit with another agent; upgrading them will terminate the other one:"
+  "i18n_3e7d5a92": "The following agents share a systemd unit with another agent; upgrading them will terminate the other one:",
+  "i18n_d02bd59f32": "Packages",
+  "i18n_47a8c16353": "{count} package(s) to prepare",
+  "i18n_bd1897dde8": "Custom platform",
+  "i18n_0375083d8d": "Auto detect",
+  "i18n_3d7fcae8c6": "Platform format: linux/amd64 (the container must contain the binary for this platform)",
+  "i18n_b02b8bfbdc": "Target type",
+  "i18n_e2744ab792": "Current package",
+  "i18n_d97e2d034f": "The package of this type will be replaced after upload",
+  "i18n_817a09bb7a": "Only one Go package per platform is kept; uploading another platform replaces the current one",
+  "i18n_2bc6a864ad": "Upload package failed"
 }
