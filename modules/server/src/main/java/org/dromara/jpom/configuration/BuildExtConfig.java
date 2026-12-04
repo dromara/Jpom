@@ -50,6 +50,19 @@ public class BuildExtConfig {
      */
     private int logReduceProgressRatio = 5;
 
+    /**
+     * 构建节点派发配额的排队上限（分钟）：机器资产「构建并发上限」占满后等待多久再判失败
+     * <p>
+     * 0 表示不排队（取不到配额直接失败）；默认 30。
+     * </p>
+     */
+    private int nodeWaitMinutes = 30;
+
+    public void setNodeWaitMinutes(int nodeWaitMinutes) {
+        // 修正值：负数没有意义，统一按「不排队」处理
+        this.nodeWaitMinutes = Math.max(nodeWaitMinutes, 0);
+    }
+
     public void setLogReduceProgressRatio(int logReduceProgressRatio) {
         // 修正值
         this.logReduceProgressRatio = Math.min(Math.max(logReduceProgressRatio, 1), 100);

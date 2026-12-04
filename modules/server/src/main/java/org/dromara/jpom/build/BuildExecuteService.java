@@ -34,6 +34,7 @@ import org.dromara.jpom.service.build.NodeBuildVersionService;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.DbBuildHistoryLogService;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.service.sshproject.SshProjectVersionService;
 import org.dromara.jpom.service.system.WorkspaceEnvVarService;
 import org.dromara.jpom.util.LogRecorder;
@@ -64,6 +65,7 @@ public class BuildExecuteService {
     private final BuildVersionService buildVersionService;
     private final NodeBuildVersionService nodeBuildVersionService;
     private final SshProjectVersionService sshProjectVersionService;
+    private final RepositoryAccessService repositoryAccessService;
 
     public BuildExecuteService(BuildInfoService buildService,
                                DbBuildHistoryLogService dbBuildHistoryLogService,
@@ -72,7 +74,8 @@ public class BuildExecuteService {
                                BuildExecutorPoolService buildExecutorPoolService,
                                BuildVersionService buildVersionService,
                                NodeBuildVersionService nodeBuildVersionService,
-                               SshProjectVersionService sshProjectVersionService) {
+                               SshProjectVersionService sshProjectVersionService,
+                               RepositoryAccessService repositoryAccessService) {
         this.buildService = buildService;
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.repositoryService = repositoryService;
@@ -81,6 +84,7 @@ public class BuildExecuteService {
         this.buildVersionService = buildVersionService;
         this.nodeBuildVersionService = nodeBuildVersionService;
         this.sshProjectVersionService = sshProjectVersionService;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
 
@@ -149,6 +153,8 @@ public class BuildExecuteService {
             // load repository
             RepositoryModel repositoryModel = repositoryService.getByKey(buildInfoModel.getRepositoryId(), false);
             Assert.notNull(repositoryModel, I18nMessageUtil.get("i18n.repository_info_does_not_exist.4142"));
+            // 共享撤销后，历史构建不允许继续用别人的仓库凭据拉代码
+            repositoryAccessService.assertVisibleForBuild(repositoryModel.getId(), buildInfoModel.getWorkspaceId());
             EnvironmentMapBuilder environmentMapBuilder = workspaceEnvVarService.getEnv(buildInfoModel.getWorkspaceId());
             // 解析外部变量
             environmentMapBuilder.putObjectArray(parametersEnv).putStr(StringUtil.parseEnvStr(buildInfoModel.getBuildEnvParameter()));
@@ -224,7 +230,20 @@ public class BuildExecuteService {
             //
             logRecorder.system(I18nMessageUtil.get("i18n.prepare_rollback.dba6"), fromBuildNumberId, buildId);
             //
-            buildExecutorPoolService.execute(() -> manage.rollback(item));
+            // 重发/回滚的发布进程历史上完全没有登记，导致「回滚中」取消不到；
+            // 这里登记执行体，取消时直接杀发布命令进程树。
+            String rollbackKey = item.getId();
+            buildExecutorPoolService.execute(() -> {
+                // 名称只用于诊断展示，直接用构建名，避免额外 i18n 键
+                ExecutionRegistry.Handle handle = ExecutionRegistry.register(rollbackKey, item.getName(), reason -> manage.killProcess());
+                handle.stage("release");
+                try {
+                    manage.rollback(item);
+                } finally {
+                    handle.stop();
+                    ExecutionRegistry.unregister(rollbackKey);
+                }
+            });
             return buildId;
         }
     }
@@ -260,6 +279,9 @@ public class BuildExecuteService {
         synchronized (item.getId().intern()) {
             String e = this.checkStatus(item);
             Assert.isNull(e, () -> e);
+            // 发布方式没有版本落点（SSH/本地命令/Docker/FTP/文件中心）时直接拒绝：不能让用户对着空列表反复重试
+            Assert.state(BuildVersionService.supportsSnapshot(oldLog.getReleaseMethod()),
+                I18nMessageUtil.get("i18n.build_version_snapshot_unsupported.6e3a"));
             Integer fromBuildNumberId = ObjectUtil.defaultIfNull(oldLog.getFromBuildNumberId(), oldLog.getBuildNumberId());
             boolean sshProject = BuildVersionService.isSshProject(oldLog);
             List<NodeBuildVersionModel> targets = sshProject ? null : nodeBuildVersionService.listByBuild(oldLog.getBuildDataId(), fromBuildNumberId);
@@ -434,7 +456,26 @@ public class BuildExecuteService {
     }
 
     public void updateStatus(String buildId, String logId, int buildNumberId, BuildStatus buildStatus, String msg) {
-        if (buildStatus != BuildStatus.Cancel && !buildStatus.isProgress() && CANCEL_REQUESTED.contains(buildId)) {
+        this.updateStatus(buildId, logId, buildNumberId, buildStatus, msg, true);
+    }
+
+    /**
+     * 写入状态（可关闭「取消意图归一」）
+     * <p>
+     * 取消路径必须关闭归一：它要根据「进程树是否确认退出」如实写 {@link BuildStatus#Cancel} 或
+     * {@link BuildStatus#AbnormalShutdown}；若走归一，异常关闭会被改写成「已取消」，
+     * 又回到「界面已取消、进程还在跑」的老问题。
+     * </p>
+     *
+     * @param buildId      构建 ID
+     * @param logId        历史记录 ID
+     * @param buildNumberId 构建编号
+     * @param buildStatus  目标状态
+     * @param msg          状态消息
+     * @param normalizeCancel 是否把取消后的终态归一为「已取消」
+     */
+    public void updateStatus(String buildId, String logId, int buildNumberId, BuildStatus buildStatus, String msg, boolean normalizeCancel) {
+        if (normalizeCancel && buildStatus != BuildStatus.Cancel && !buildStatus.isProgress() && CANCEL_REQUESTED.contains(buildId)) {
             // 取消后构建线程/节点回报的任何终态都归一为「已取消」
             buildStatus = BuildStatus.Cancel;
             msg = I18nMessageUtil.get("i18n.manual_cancel.8464");

@@ -19,6 +19,8 @@ import org.dromara.jpom.common.validator.ValidatorItem;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.NodeModel;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.model.node.NodeScriptCacheModel;
 import org.dromara.jpom.model.node.ProjectInfoCacheModel;
 import org.dromara.jpom.permission.ClassFeature;
@@ -61,6 +63,7 @@ public class NodeEditController extends BaseServerController {
     private final ProjectInfoCacheService projectInfoCacheService;
     private final NodeScriptServer nodeScriptServer;
     private final NodeScriptExecuteLogServer nodeScriptExecuteLogServer;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public NodeEditController(OutGivingServer outGivingServer,
                               MonitorService monitorService,
@@ -68,7 +71,8 @@ public class NodeEditController extends BaseServerController {
                               LogReadServer logReadServer,
                               ProjectInfoCacheService projectInfoCacheService,
                               NodeScriptServer nodeScriptServer,
-                              NodeScriptExecuteLogServer nodeScriptExecuteLogServer) {
+                              NodeScriptExecuteLogServer nodeScriptExecuteLogServer,
+                              PipelineReferenceFinder pipelineReferenceFinder) {
         this.outGivingServer = outGivingServer;
         this.monitorService = monitorService;
         this.buildService = buildService;
@@ -76,6 +80,7 @@ public class NodeEditController extends BaseServerController {
         this.projectInfoCacheService = projectInfoCacheService;
         this.nodeScriptServer = nodeScriptServer;
         this.nodeScriptExecuteLogServer = nodeScriptExecuteLogServer;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
 
@@ -137,6 +142,8 @@ public class NodeEditController extends BaseServerController {
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<String> del(@ValidatorItem String id, HttpServletRequest request) {
         this.checkDataBind(id, request, I18nMessageUtil.get("i18n.delete_action.2f4a"));
+        // 流水线的构建/命令阶段可以指定节点执行，删节点前必须确认没有流水线在用它
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.NODE, id, request);
         //
         {
             ProjectInfoCacheModel projectInfoCacheModel = new ProjectInfoCacheModel();

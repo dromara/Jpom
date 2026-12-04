@@ -171,6 +171,28 @@ class RemoteBuildSession {
         }
     }
 
+    /**
+     * 用节点任务状态注入终态：与收到 exit 帧等价，供日志流断流对账使用。
+     *
+     * @param state    节点任务状态（见 {@link BuildBuildNodeState}）
+     * @param exitCode 退出码
+     * @param message  说明
+     * @return true 表示本次真正注入了终态；已 exited 时返回 false
+     */
+    boolean applyTerminal(String state, int exitCode, String message) {
+        synchronized (monitor) {
+            if (exited) {
+                return false;
+            }
+            this.exited = true;
+            this.state = StrUtil.emptyToDefault(state, BuildBuildNodeState.FAILED);
+            this.exitCode = exitCode;
+            this.exitMessage = message;
+            monitor.notifyAll();
+            return true;
+        }
+    }
+
     void markLost(String message) {
         synchronized (monitor) {
             if (!exited) {

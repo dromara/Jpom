@@ -56,6 +56,10 @@
       {
         "id": "buildHistory",
         "title": "Building History"
+      },
+      {
+        "id": "pipelineList",
+        "title": "Pipeline"
       }
     ]
   },
@@ -69,12 +73,20 @@
         "id": "sshList"
       },
       {
+        "title": "SSH Tunnel",
+        "id": "sshTunnelList"
+      },
+      {
         "title": "Command Management",
         "id": "commandList"
       },
       {
         "title": "Command execution record",
         "id": "commandLogList"
+      },
+      {
+        "title": "Session Replay",
+        "id": "sshSessionList"
       }
     ]
   },

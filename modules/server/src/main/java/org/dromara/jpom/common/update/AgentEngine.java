@@ -9,8 +9,12 @@
  */
 package org.dromara.jpom.common.update;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import lombok.Getter;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 插件端运行引擎（Java 版 / Go 版）
@@ -58,5 +62,30 @@ public enum AgentEngine {
             return JAVA;
         }
         return StrUtil.equalsIgnoreCase(StrUtil.trim(value), GO.name) ? GO : JAVA;
+    }
+
+    /**
+     * 归一化「进程探测」得到的引擎列表（如 {@code java}、{@code go}、{@code java,go}）。
+     *
+     * <p>与 {@link #parse(String)} 不同，这里保留「什么都没探测到」的结果：没有进程号或值为空时
+     * 返回空串，表示该机器上没有可识别的插件端，界面据此展示「未安装」。同一台机器可能同时运行
+     * Java 与 Go 两种插件端，因此允许多值，Java 排在前（与历史展示顺序一致），重复值去除。</p>
+     *
+     * @param detected 探测结果（逗号分隔，大小写不敏感）
+     * @param pid      探测到的插件端进程号
+     * @return 归一化后的引擎名称（逗号分隔），未探测到时为空串
+     */
+    public static String normalizeDetected(String detected, Integer pid) {
+        if (pid == null || pid <= 0 || StrUtil.isBlank(detected)) {
+            return StrUtil.EMPTY;
+        }
+        List<String> engines = new ArrayList<>(values().length);
+        if (StrUtil.containsAnyIgnoreCase(detected, JAVA.name)) {
+            engines.add(JAVA.name);
+        }
+        if (StrUtil.containsAnyIgnoreCase(detected, GO.name)) {
+            engines.add(GO.name);
+        }
+        return CollUtil.join(engines, StrUtil.COMMA);
     }
 }

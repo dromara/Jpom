@@ -39,6 +39,10 @@
     >
       <template #title>
         <a-space wrap class="search-box">
+          <a-radio-group v-model:value="repoScope" button-style="solid" size="small" @change="handleScopeChange">
+            <a-radio-button value="own">{{ $t('i18n_66d89ff03e') }}</a-radio-button>
+            <a-radio-button value="shared">{{ $t('i18n_4faf744ea0') }}</a-radio-button>
+          </a-radio-group>
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -122,7 +126,17 @@
         </a-dropdown>
       </template>
       <template #tableBodyCell="{ column, text, record, index }">
-        <template v-if="column.tooltip">
+        <!-- 仓库名称：全局共享仓库直接带标识，避免「共享」列被列设置隐藏后分不清仓库归属（GitHub #126） -->
+        <template v-if="column.dataIndex === 'name' && column.tooltip">
+          <a-tooltip placement="topLeft" :title="text">
+            <span>{{ text }}</span>
+          </a-tooltip>
+          <a-tag v-if="record.workspaceId === 'GLOBAL'" style="margin-left: 4px">{{ $t('i18n_2be75b1044') }}</a-tag>
+          <a-tag v-if="record.shared" color="blue" style="margin-left: 4px"
+            >{{ $t('i18n_12daa4e02f') }}: {{ record.shareOwnerWorkspaceName }}</a-tag
+          >
+        </template>
+        <template v-else-if="column.tooltip">
           <a-tooltip placement="topLeft" :title="text">
             <span>{{ text }}</span>
           </a-tooltip>
@@ -145,11 +159,13 @@
         </template>
         <template v-else-if="column.dataIndex === 'operation'">
           <a-space>
-            <a-button type="primary" size="small" @click="handleEdit(record)">{{ $t('i18n_95b351c862') }}</a-button>
+            <a-button type="primary" size="small" :disabled="record.shared" @click="handleEdit(record)">{{
+              $t('i18n_95b351c862')
+            }}</a-button>
             <a-button v-if="global" type="primary" size="small" @click="viewBuild(record)">{{
               $t('i18n_1c3cf7f5f0')
             }}</a-button>
-            <a-button type="primary" danger size="small" @click="handleDelete(record)">{{
+            <a-button type="primary" danger size="small" :disabled="record.shared" @click="handleDelete(record)">{{
               $t('i18n_2f4aaddde3')
             }}</a-button>
 
@@ -164,7 +180,7 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :disabled="(listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
+                      :disabled="record.shared || (listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
                       @click="sortItemHander(record, index, 'top')"
                       >{{ $t('i18n_3d43ff1199') }}</a-button
                     >
@@ -173,7 +189,7 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :disabled="(listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
+                      :disabled="record.shared || (listQuery.page - 1) * listQuery.limit + (index + 1) <= 1"
                       @click="sortItemHander(record, index, 'up')"
                       >{{ $t('i18n_315eacd193') }}</a-button
                     >
@@ -182,7 +198,9 @@
                     <a-button
                       size="small"
                       type="primary"
-                      :disabled="(listQuery.page - 1) * listQuery.limit + (index + 1) === listQuery.total"
+                      :disabled="
+                        record.shared || (listQuery.page - 1) * listQuery.limit + (index + 1) === listQuery.total
+                      "
                       @click="sortItemHander(record, index, 'down')"
                     >
                       {{ $t('i18n_17acd250da') }}
@@ -203,6 +221,7 @@
       :confirm-loading="confirmLoading"
       :title="$t('i18n_ed39deafd8')"
       :mask-closable="false"
+      :ok-button-props="{ disabled: !shareReady }"
       width="60%"
       @ok="handleEditOk"
     >
@@ -214,8 +233,10 @@
           <custom-select
             v-model:value="temp.group"
             :data="groupList"
+            can-reload
             :input-placeholder="$t('i18n_bd0362bed3')"
             :select-placeholder="$t('i18n_9cac799f2f')"
+            @on-refresh-select="loadGroupList"
           >
             <template #suffix>
               <a-tooltip>
@@ -392,10 +413,30 @@
           </a-form-item>
         </template>
         <a-form-item v-if="workspaceId !== 'GLOBAL'" :label="$t('i18n_fffd3ce745')" name="global">
-          <a-radio-group v-model:value="temp.global">
+          <a-radio-group v-model:value="temp.global" @change="handleGlobalChange">
             <a-radio :value="true"> {{ $t('i18n_2be75b1044') }}</a-radio>
             <a-radio :value="false"> {{ $t('i18n_691b11e443') }}</a-radio>
           </a-radio-group>
+        </a-form-item>
+
+        <a-form-item
+          v-if="temp.shareable && !temp.global && canConfigShare"
+          :label="$t('i18n_fe07996c06')"
+          name="sharingWorkspaceIds"
+          :extra="$t('i18n_7c014972ca')"
+        >
+          <a-select
+            v-model:value="temp.sharingWorkspaceIds"
+            mode="multiple"
+            allow-clear
+            :loading="!shareLoaded"
+            :options="workspaceOptions()"
+            :placeholder="$t('i18n_fe07996c06')"
+          />
+        </a-form-item>
+        <!-- 非系统管理员看不到共享选择，但要说明原因：静默隐藏会让人以为是页面出错 -->
+        <a-form-item v-else-if="temp.shareable && !temp.global" :label="$t('i18n_fe07996c06')">
+          <a-alert type="info" show-icon :message="$t('i18n_f87b7cbaf1')" />
         </a-form-item>
 
         <a-form-item :label="$t('i18n_67425c29a5')" name="timeout">
@@ -563,11 +604,15 @@ import {
   exportData,
   importTemplate,
   importData,
-  listRepositoryGroup
+  listRepositoryGroup,
+  getSharedRepositoryList,
+  getRepositoryShareTargets
 } from '@/api/repository'
 import { CHANGE_PAGE, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, parseTime } from '@/utils/const'
-import { getWorkspaceEnvAll } from '@/api/workspace'
+import { getWorkspaceEnvAll, getWorkSpaceListAll } from '@/api/workspace'
 import CustomSelect from '@/components/customSelect'
+import { mapState } from 'pinia'
+import { useUserStore } from '@/stores/user'
 export default {
   components: {
     CustomInput,
@@ -599,6 +644,8 @@ export default {
       PAGE_DEFAULT_SIZW_OPTIONS: ['15', '20', '25', '30', '35', '40', '50'],
       listQuery: Object.assign({}, PAGE_DEFAULT_LIST_QUERY),
       list: [],
+      repoScope: 'own',
+      workspaceList: [],
       groupList: [],
       providerData: {
         gitee: {
@@ -609,6 +656,8 @@ export default {
       },
       total: 0,
       temp: {},
+      // 共享目标是否已回显完成：没加载完不允许提交，否则会把「空」当成「清空共享」
+      shareLoaded: true,
       isSystem: false,
       editVisible: false,
       giteeImportVisible: false,
@@ -774,6 +823,19 @@ export default {
     }
   },
   computed: {
+    ...mapState(useUserStore, ['userInfo']),
+    // 跨空间共享只允许系统管理员配置（与服务端 @SystemPermission 同一口径）
+    canConfigShare() {
+      const userInfo = this.userInfo || {}
+      return !!(userInfo.systemUser || userInfo.superSystemUser)
+    },
+    // 共享回显完成前禁用「确定」：避免打开即保存把既有共享清空
+    shareReady() {
+      if (!this.temp || !this.temp.shareable || !this.temp.id) {
+        return true
+      }
+      return this.shareLoaded
+    },
     // 分页
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
@@ -797,6 +859,10 @@ export default {
   watch: {},
   created() {
     this.loadData()
+    if (this.canConfigShare) {
+      // GET /system/workspace/list_all 需要服务端管理权限：非管理员请求只会拿到「没有服务端管理权限」通知
+      this.loadWorkspaceList()
+    }
     //
     providerInfo().then((response) => {
       if (response.code === 200) {
@@ -836,13 +902,40 @@ export default {
       if (this.workspaceId) {
         this.listQuery = { ...this.listQuery, workspaceId: this.workspaceId }
       }
-      getRepositoryList(this.listQuery).then((res) => {
+      const api = this.repoScope === 'shared' ? getSharedRepositoryList : getRepositoryList
+      api(this.listQuery).then((res) => {
         if (res.code === 200) {
           this.list = res.data.result
           this.listQuery.total = res.data.total
         }
         this.loading = false
       })
+    },
+    // 切换为全局共享时清空指定空间：两种语义互斥，避免切回时静默复现旧值
+    handleGlobalChange(event) {
+      if (event && event.target && event.target.value) {
+        this.temp.sharingWorkspaceIds = []
+      }
+    },
+    // 仓库来源切换（我的仓库 / 共享给我）
+    handleScopeChange(event) {
+      this.repoScope = event && event.target ? event.target.value : this.repoScope
+      this.listQuery.page = 1
+      this.loadData()
+    },
+    // 工作空间列表（共享目标）
+    loadWorkspaceList() {
+      getWorkSpaceListAll().then((res) => {
+        if (res.code === 200) {
+          this.workspaceList = res.data || []
+        }
+      })
+    },
+    // 可选的共享目标工作空间
+    workspaceOptions() {
+      return (this.workspaceList || [])
+        .filter((item) => item.id !== this.workspaceId)
+        .map((item) => ({ label: item.name, value: item.id }))
     },
     importChange(value) {
       this.giteeImportForm.address = this.providerData[value].baseUrl
@@ -853,13 +946,19 @@ export default {
     // },
     // 新增
     handleAdd() {
+      // 归属默认值必须显式给出：不赋值时「全局/当前空间」两个单选都不选中，用户看到的归属是猜的。
+      // 当前空间页面默认「当前空间」，全局仓库页面固定「全局」。
       this.temp = {
         repoType: 0,
-        protocol: 0
+        protocol: 0,
+        shareable: true,
+        sharingWorkspaceIds: [],
+        global: !this.global
       }
       if (!this.global) {
-        this.temp = { ...this.temp, workspaceId: 'GLOBAL', global: true }
+        this.temp = { ...this.temp, workspaceId: 'GLOBAL', shareable: false }
       }
+      this.shareLoaded = true
 
       this.editVisible = true
     },
@@ -937,12 +1036,43 @@ export default {
       if (this.temp.protocol === undefined) {
         this.temp.protocol = this.temp.gitUrl.indexOf('http') > -1 ? 0 : 1
       }
+      const isGlobal = record.workspaceId === 'GLOBAL'
       this.temp = {
         ...this.temp,
-        global: record.workspaceId === 'GLOBAL',
+        global: isGlobal,
+        shareable: !isGlobal && !record.shared,
+        sharingWorkspaceIds: [],
         workspaceId: ''
       }
+      const needShareEcho = !isGlobal && !record.shared && this.canConfigShare
+      this.shareLoaded = !needShareEcho
+      if (needShareEcho) {
+        getRepositoryShareTargets({ id: record.id })
+          .then((res) => {
+            if (res.code === 200) {
+              // 回显是异步的：用户可能已经先选了目标，不能被迟到的回显覆盖
+              const current = this.temp.sharingWorkspaceIds || []
+              if (current.length === 0) {
+                this.temp.sharingWorkspaceIds = res.data || []
+              }
+              this.shareLoaded = true
+            } else {
+              this.shareLoaded = false
+              this.notifyShareEchoFailed()
+            }
+          })
+          .catch(() => {
+            this.shareLoaded = false
+            this.notifyShareEchoFailed()
+          })
+      }
       this.editVisible = true
+    },
+    // 回显失败：明确告知原因，并且保持「确定」禁用，避免用空值覆盖既有共享
+    notifyShareEchoFailed() {
+      $notification.warning({
+        message: this.$t('i18n_c523a6ed00')
+      })
     },
     // 提交节点数据
     handleEditOk() {
@@ -950,7 +1080,14 @@ export default {
       this.$refs['editForm'].validate().then(() => {
         // 提交数据
         this.confirmLoading = true
-        editRepository(this.temp)
+        const payload = { ...this.temp }
+        if (this.canConfigShare && this.shareLoaded) {
+          payload.sharingWorkspaceIds = (this.temp.sharingWorkspaceIds || []).join(',')
+        } else {
+          // 未加载完成或无权配置时不携带该字段：服务端把「未传」当作本次不涉及共享，而不是清空
+          delete payload.sharingWorkspaceIds
+        }
+        editRepository(payload)
           .then((res) => {
             if (res.code === 200) {
               // 成功

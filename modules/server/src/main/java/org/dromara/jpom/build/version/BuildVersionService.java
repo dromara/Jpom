@@ -29,7 +29,11 @@ import org.dromara.jpom.service.sshproject.SshProjectVersionService;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 构建节点版本：发布前后与插件端交互，维护「构建历史 ↔ 节点版本」索引
@@ -63,6 +67,20 @@ public class BuildVersionService {
      */
     public static final int DEFAULT_VERSION_KEEP_COUNT = 3;
 
+    /**
+     * 版本快照支持的发布方式
+     * <p>
+     * 只有「节点分发」「项目」「SSH 项目」三种发布方式的产物落在 Jpom 项目/项目目录上，才能按构建编号留下完整版本；
+     * 「SSH」「本地命令」「Docker 镜像」「FTP」「文件中心」是把产物直接传/推到任意目标，没有版本落点。
+     * 前端据此禁用「版本快照」开关与「快速回滚」入口，服务端据此拒绝接口调用——判定只在这里一处。
+     * </p>
+     */
+    private static final Set<Integer> SNAPSHOT_RELEASE_METHODS = Collections.unmodifiableSet(
+        new LinkedHashSet<>(Arrays.asList(
+            BuildReleaseMethod.Outgiving.getCode(),
+            BuildReleaseMethod.Project.getCode(),
+            BuildReleaseMethod.SshProject.getCode())));
+
     private final NodeBuildVersionService nodeBuildVersionService;
     private final NodeService nodeService;
     private final SshProjectVersionService sshProjectVersionService;
@@ -95,6 +113,30 @@ public class BuildVersionService {
      */
     public boolean enabled(BuildExtraModule buildExtraModule) {
         return buildExtraModule != null && Boolean.TRUE.equals(buildExtraModule.getVersionSnapshot());
+    }
+
+    /**
+     * 该发布方式是否支持版本快照（发布后保留版本、快速回滚）
+     *
+     * @param releaseMethod 发布方式码（{@link BuildReleaseMethod}）
+     * @return true 支持
+     */
+    public static boolean supportsSnapshot(Integer releaseMethod) {
+        return releaseMethod != null && SNAPSHOT_RELEASE_METHODS.contains(releaseMethod);
+    }
+
+    /**
+     * 不支持的发布方式下，快速回滚/版本列表的统一响应
+     *
+     * @return 响应体（list 为空，前端按 message 说明原因）
+     */
+    public static JSONObject unsupportedSnapshotPayload() {
+        JSONObject result = new JSONObject();
+        result.put("supported", false);
+        result.put("targetType", "unsupported");
+        result.put("list", new JSONArray());
+        result.put("message", I18nMessageUtil.get("i18n.build_version_snapshot_unsupported.6e3a"));
+        return result;
     }
 
     /**
@@ -236,6 +278,10 @@ public class BuildVersionService {
      * @return json
      */
     public JSONObject listByLog(BuildHistoryLog buildHistoryLog) {
+        if (!supportsSnapshot(buildHistoryLog == null ? null : buildHistoryLog.getReleaseMethod())) {
+            // 发布方式本身没有版本落点（SSH/本地命令/Docker/FTP/文件中心）：直接说明，不再让前端排查「开关没开」
+            return unsupportedSnapshotPayload();
+        }
         if (isSshProject(buildHistoryLog)) {
             // SSH 项目：版本快照在目标机器上，直接按构建编号过滤远端版本
             return sshProjectVersionService.listByBuildLog(buildHistoryLog);
@@ -266,6 +312,7 @@ public class BuildVersionService {
             array.add(item);
         }
         JSONObject result = new JSONObject();
+        result.put("supported", true);
         result.put("buildNumberId", buildNumberId);
         result.put("list", array);
         return result;

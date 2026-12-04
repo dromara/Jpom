@@ -72,7 +72,11 @@ public class MachineSshModel extends BaseGroupNameModel implements ISshInfo {
     /**
      * ssh连接状态
      * <p>
-     * 状态{0，无法连接，1 正常，2 禁用监控}
+     * 状态{0 无法连接，1 正常，2 禁用监控（资产所在分组在禁用监控名单中），3 监控已暂停}
+     * <p>
+     * 3 表示连续认证失败后自动监控已被退避收敛暂停/停止：此时只是不再建立连接，
+     * 上一次监控到的 OS、java 版本、插件端进程、docker 等信息仍保留，提示里带失败次数、
+     * 剩余等待秒数与最后错误摘要；人工「立即重试」或修改密码/密钥后回到 0/1。
      */
     private Integer status;
     /**
@@ -81,6 +85,22 @@ public class MachineSshModel extends BaseGroupNameModel implements ISshInfo {
     private String statusMsg;
 
     private String allowEditSuffix;
+
+    /**
+     * 是否录制终端会话
+     * <p>
+     * 资产上切换后，下一次建立终端连接即按新值生效（无需重启服务）；已打开的会话不受影响。
+     * 为空按关闭处理。
+     */
+    private Boolean terminalRecord;
+
+    /**
+     * 是否向终端注入 shell integration 脚本（用于采集精确命令与退出码）
+     * <p>
+     * 注入会在终端里回显一行脚本，默认关闭；关闭时命令索引退化为按键推断（准确度较低但终端干净）。
+     */
+    private Boolean terminalRecordShellIntegration;
+
     /**
      * 系统名称
      */
@@ -152,6 +172,10 @@ public class MachineSshModel extends BaseGroupNameModel implements ISshInfo {
      * java 版本
      */
     private String javaVersion;
+    /**
+     * 监控探测到的插件端引擎（java/go，多个用逗号分隔，为空表示未探测到插件端）
+     */
+    private String jpomEngine;
     /**
      * 服务器中的 docker 信息
      */

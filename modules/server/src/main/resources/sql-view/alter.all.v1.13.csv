@@ -1,0 +1,5 @@
+alterType,tableName,name,type,len,defaultValue,comment,notNull
+ADD,PIPELINE_INFO,optionsJson,TEXT,,,流水线运行选项（JSON：差异构建/定时/缓存/保留策略 空表示全部关闭）,false
+ADD,PIPELINE_RUN,commitsJson,TEXT,,,本次运行各仓库源的实际提交（JSON 用于差异构建比对）,false
+ADD,PIPELINE_RUN,reReleaseFrom,TEXT,,,本次运行是「按上次产物重新发布」时记录的源运行 ID,false
+ADD,PIPELINE_INFO,yamlText,TEXT,,,流水线 YAML 配置原文（为空表示以编排/表单为准）,false

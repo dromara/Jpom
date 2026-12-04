@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dromara/Jpom/go-agent/internal/agentid"
 	"github.com/dromara/Jpom/go-agent/internal/config"
 	"github.com/dromara/Jpom/go-agent/internal/i18n"
 )
@@ -89,6 +90,9 @@ type App struct {
 
 	logger  *slog.Logger
 	logFile *os.File
+
+	// userAgent is the standardized outbound User-Agent (Java parity, see agentid)
+	userAgent string
 }
 
 type installInfo struct {
@@ -134,6 +138,7 @@ func New(confPath, baseDir, version, buildTime string) (*App, error) {
 	a := &App{
 		Version:    version,
 		BuildTime:  buildTime,
+		userAgent:  agentid.Host(version),
 		BaseDir:    base,
 		ConfPath:   conf,
 		Config:     cfg,
@@ -315,16 +320,13 @@ func (a *App) ListenAddr() string {
 
 // OsName matches the value reported by the Java agent manifest.
 func (a *App) OsName() string {
-	switch runtime.GOOS {
-	case "linux":
-		return "Linux"
-	case "windows":
-		return "Windows"
-	case "darwin":
-		return "Mac OS X"
-	default:
-		return runtime.GOOS
-	}
+	return agentid.OSName()
+}
+
+// UserAgent returns the standardized outbound User-Agent (Java JpomUserAgent parity).
+// Outbound requests must use it through internal/netx.
+func (a *App) UserAgent() string {
+	return a.userAgent
 }
 
 // Manifest returns the /info manifest object, byte compatible with the Java agent.
@@ -333,6 +335,9 @@ func (a *App) OsName() string {
 // string (pid/upTime), the package timestamp is "yyyy-MM-dd HH:mm:ss" and
 // debug means "version == dev".
 func (a *App) Manifest() map[string]any {
+	// 托管事实（systemd 单元 / 主机标识）：Server 据此识别「同机多插件端落在同一单元」的连带升级风险。
+	// 与 Java 插件端 JpomManifest#getServiceUnit/#getHostId 同名同义；旧服务端忽略未知字段。
+	isolation := DetectIsolation()
 	return map[string]any{
 		"version":   a.Version,
 		"timeStamp": a.packageTime(),
@@ -359,6 +364,8 @@ func (a *App) Manifest() map[string]any {
 		// Server 侧 AgentPackageResolver 据此判断节点能否被选为构建节点；老 agent
 		// 没有该字段 → 自动排除，不需要版本号比较。旧字段保持不变（只增）。
 		"capabilities": []string{"build"},
+		"serviceUnit":  isolation.ServiceUnit,
+		"hostId":       isolation.HostID,
 	}
 }
 

@@ -74,6 +74,34 @@ export function getRepositoryInfo(params) {
 }
 
 /**
+ * 共享给当前工作空间的仓库列表
+ *
+ * @param {Object} params 分页和查询参数
+ * @return {axios} 请求结果 axios 对象
+ */
+export function getSharedRepositoryList(params) {
+  return axios({
+    url: '/build/repository/shared-list',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 仓库已共享的工作空间
+ *
+ * @param {Object} params 仓库 id
+ * @return {axios} 请求结果 axios 对象
+ */
+export function getRepositoryShareTargets(params) {
+  return axios({
+    url: '/build/repository/share-targets',
+    method: 'get',
+    params
+  })
+}
+
+/**
  * 获取仓库信息
  *
  * @return {axios} 请求结果 axios 对象

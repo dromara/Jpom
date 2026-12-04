@@ -56,6 +56,10 @@
       {
         "id": "buildHistory",
         "title": "构建历史"
+      },
+      {
+        "id": "pipelineList",
+        "title": "流水线"
       }
     ]
   },
@@ -69,12 +73,20 @@
         "id": "sshList"
       },
       {
+        "title": "SSH 隧道",
+        "id": "sshTunnelList"
+      },
+      {
         "title": "命令管理",
         "id": "commandList"
       },
       {
         "title": "命令执行记录",
         "id": "commandLogList"
+      },
+      {
+        "title": "会话回看",
+        "id": "sshSessionList"
       }
     ]
   },

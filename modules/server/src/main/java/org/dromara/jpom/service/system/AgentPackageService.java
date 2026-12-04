@@ -233,7 +233,12 @@ public class AgentPackageService {
         if (StrUtil.isBlank(version)) {
             version = AgentPackageResolver.parseVersionInUrl(agentUrl);
         }
-        String goUrl = AgentPackageResolver.buildGoUpgradeUrl(agentUrl, version, targetPlatform);
+        // 优先用远端版本清单里显式声明的 Go 升级容器地址（按平台，auth 优先且替换 token），
+        // 清单没有该字段时回退到「Java 地址同目录推导」
+        String goUrl = remoteVersion.getGoUpgradeUrl(targetPlatform);
+        if (StrUtil.isBlank(goUrl)) {
+            goUrl = AgentPackageResolver.buildGoUpgradeUrl(agentUrl, version, targetPlatform);
+        }
         if (StrUtil.isBlank(goUrl)) {
             throw new IllegalStateException(I18nMessageUtil.get("i18n.new_version_exists_download_unavailable.4ba7"));
         }
@@ -245,8 +250,12 @@ public class AgentPackageService {
         File agentPath = serverConfig.getAgentPath();
         File downloadFile;
         try {
-            downloadFile = HttpUtil.downloadFileFromUrl(goUrl, agentPath);
-        } catch (HttpException e) {
+            // 统一走带超时的下载：hutool 默认无限等待，慢链路下会让「下载升级包」永久挂起
+            downloadFile = RemoteVersion.downloadWithTimeout(goUrl, agentPath);
+        } catch (RemoteVersion.DownloadAuthorizeException e) {
+            // 授权失败（403）不再回退别名地址，直接给出可读提示
+            throw this.downloadFailed(targetPlatform, e);
+        } catch (RuntimeException e) {
             if (!AgentPackageResolver.DEFAULT_PLATFORM.equals(targetPlatform)) {
                 throw this.downloadFailed(targetPlatform, e);
             }
@@ -255,12 +264,13 @@ public class AgentPackageService {
             if (StrUtil.isBlank(aliasUrl) || StrUtil.equals(aliasUrl, goUrl)) {
                 throw this.downloadFailed(targetPlatform, e);
             }
+            // 别名地址同样带 ?token=...，写日志前必须脱敏（与 downloadFailed 同口径）
             log.warn("{} {}", StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"), targetPlatform, this.sanitize(e.getMessage())),
-                "fallback to alias " + aliasUrl);
+                "fallback to alias " + this.sanitize(aliasUrl));
             try {
-                downloadFile = HttpUtil.downloadFileFromUrl(aliasUrl, agentPath);
+                downloadFile = RemoteVersion.downloadWithTimeout(aliasUrl, agentPath);
                 goUrl = aliasUrl;
-            } catch (HttpException fallbackException) {
+            } catch (RuntimeException fallbackException) {
                 throw this.downloadFailed(targetPlatform, fallbackException);
             }
         }

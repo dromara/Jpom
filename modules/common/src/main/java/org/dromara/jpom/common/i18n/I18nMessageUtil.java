@@ -27,6 +27,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -38,6 +39,16 @@ import java.util.function.Supplier;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 @Slf4j
 public class I18nMessageUtil {
+
+    /**
+     * 已解析的 MessageSource（null 表示尚未解析成功，下次调用会重试）
+     */
+    private static volatile MessageSource messageSource;
+
+    /**
+     * 解析失败只告警一次，避免启动期刷日志
+     */
+    private static final AtomicBoolean MESSAGE_SOURCE_WARNED = new AtomicBoolean(false);
     /**
      * 线程中的语言
      */
@@ -256,22 +267,44 @@ public class I18nMessageUtil {
     }
 
     private static String get(String key, Object[] params, Locale language) {
-        return getInstance().getMessage(key, params, language);
+        MessageSource messageSource = getInstance();
+        if (messageSource == null) {
+            // 没有容器 / 容器尚未就绪：退化为返回 key 本身，调用方仍能看到「是哪条提示」，也绝不抛错
+            return key;
+        }
+        return messageSource.getMessage(key, params, language);
     }
 
+    /**
+     * 取 MessageSource；解析失败（无容器、容器未就绪）返回 null，由调用方退化为返回 key
+     * <p>
+     * 历史写法把 {@code SpringUtil.getBean(MessageSource.class)} 放在静态内部类的 final 字段里：只要首次访问发生在
+     * 容器就绪之前（单测混跑、早期静态初始化），该内部类初始化异常会被 JVM 永久缓存成 {@code NoClassDefFoundError}，
+     * 之后进程内所有国际化提示到重启前都取不到。这里改为「解析失败不缓存、下次再试」，且只告警一次。
+     * </p>
+     */
     private static MessageSource getInstance() {
-        return Lazy.MESSAGE_SOURCE;
+        MessageSource resolved = messageSource;
+        if (resolved != null) {
+            return resolved;
+        }
+        synchronized (I18nMessageUtil.class) {
+            if (messageSource == null) {
+                try {
+                    messageSource = SpringUtil.getBean(MessageSource.class);
+                } catch (Throwable e) {
+                    if (MESSAGE_SOURCE_WARNED.compareAndSet(false, true)) {
+                        log.warn("i18n message source unavailable, fall back to message key: {}", e.toString());
+                    }
+                    return null;
+                }
+            }
+            return messageSource;
+        }
     }
 
     private static Locale getZhHkInstance() {
         return LazyZhHk.LOCALE;
-    }
-
-    /**
-     * 使用懒加载方式实例化messageSource国际化工具
-     */
-    private static class Lazy {
-        private static final MessageSource MESSAGE_SOURCE = SpringUtil.getBean(MessageSource.class);
     }
 
     private static class LazyZhHk {

@@ -27,6 +27,8 @@ import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.NodeModel;
 import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.enums.BuildReleaseMethod;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.model.log.SshTerminalExecuteLog;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
@@ -35,6 +37,7 @@ import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.SshTerminalExecuteLogService;
 import org.dromara.jpom.service.node.ssh.SshService;
+import org.dromara.jpom.service.sshtunnel.SshTunnelService;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,15 +65,21 @@ public class SshController extends BaseServerController {
     private final SshTerminalExecuteLogService sshTerminalExecuteLogService;
     private final BuildInfoService buildInfoService;
     private final MachineSshServer machineSshServer;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
+    private final SshTunnelService sshTunnelService;
 
     public SshController(SshService sshService,
                          SshTerminalExecuteLogService sshTerminalExecuteLogService,
                          BuildInfoService buildInfoService,
-                         MachineSshServer machineSshServer) {
+                         MachineSshServer machineSshServer,
+                         PipelineReferenceFinder pipelineReferenceFinder,
+                         SshTunnelService sshTunnelService) {
         this.sshService = sshService;
         this.sshTerminalExecuteLogService = sshTerminalExecuteLogService;
         this.buildInfoService = buildInfoService;
         this.machineSshServer = machineSshServer;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
+        this.sshTunnelService = sshTunnelService;
     }
 
 
@@ -168,9 +177,14 @@ public class SshController extends BaseServerController {
     public IJsonMessage<Object> del(@ValidatorItem(value = ValidatorRule.NOT_BLANK) String id, HttpServletRequest request) {
         boolean checkSsh = buildInfoService.checkReleaseMethodByLike(id, request, BuildReleaseMethod.Ssh);
         Assert.state(!checkSsh, I18nMessageUtil.get("i18n.ssh_with_build_items_message.0f6d"));
+        // 流水线发布目标（method=SSH）
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.SSH, id, request);
         // 判断是否绑定节点
         List<NodeModel> nodeBySshId = nodeService.getNodeBySshId(id);
         Assert.state(CollUtil.isEmpty(nodeBySshId), I18nMessageUtil.get("i18n.ssh_bound_to_node_message.7b64"));
+        // 隧道引用了这条 SSH 记录：先删隧道（否则转发端口会挂在一个不存在的配置上）
+        int tunnelCount = sshTunnelService.countBySshId(id);
+        Assert.state(tunnelCount <= 0, StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_ssh_bound.b109"), tunnelCount));
 
         sshService.delByKey(id, request);
         //
@@ -184,9 +198,14 @@ public class SshController extends BaseServerController {
     public IJsonMessage<Object> delFore(@ValidatorItem(value = ValidatorRule.NOT_BLANK) String id) {
         boolean checkSsh = buildInfoService.checkReleaseMethodByLike(id, BuildReleaseMethod.Ssh);
         Assert.state(!checkSsh, I18nMessageUtil.get("i18n.ssh_with_build_items_message.0f6d"));
+        // 流水线发布目标（method=SSH）
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.SSH, id, null);
         // 判断是否绑定节点
         List<NodeModel> nodeBySshId = nodeService.getNodeBySshId(id);
         Assert.state(CollUtil.isEmpty(nodeBySshId), I18nMessageUtil.get("i18n.ssh_bound_to_node_message.7b64"));
+        // 隧道引用了这条 SSH 记录：先删隧道（否则转发端口会挂在一个不存在的配置上）
+        int tunnelCount = sshTunnelService.countBySshId(id);
+        Assert.state(tunnelCount <= 0, StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_ssh_bound.b109"), tunnelCount));
 
         sshService.delByKey(id);
         //

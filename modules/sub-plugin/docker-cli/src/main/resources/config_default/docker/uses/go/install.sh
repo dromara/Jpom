@@ -9,8 +9,6 @@
 # See the Mulan PSL v2 for more details.
 #
 
-
-
 if [ $GO_VERSION ]; then
 	echo "GO_VERSION ${GO_VERSION}"
 else
@@ -19,9 +17,8 @@ else
 fi
 
 cd /tmp
-download_url=""
+
 ARCH_O=`uname -m`
-# https://studygolang.com/dl
 case "${ARCH_O}" in
 	aarch64|arm64)
 		ARCH='arm64';
@@ -35,7 +32,35 @@ case "${ARCH_O}" in
 	;;
 esac;
 
-# https://studygolang.com/dl/golang/go1.17.6.linux-amd64.tar.gz
+# 逐个候选地址尝试下载（多镜像源回退），成功返回 0 并打印实际使用的地址
+try_download() {
+	# $1 候选地址 $2 保存文件名
+	echo "download: $1"
+	if wget -q -T 120 --tries=1 "$1" -O "$2"; then
+		echo "downloaded: $1"
+		return 0
+	fi
+	echo "download failed, try next mirror"
+	return 1
+}
 
-wget https://studygolang.com/dl/golang/go${GO_VERSION}.linux-${ARCH}.tar.gz -O go.tar.gz
-tar -zxf go.tar.gz --strip-components 1 -C /opt/go/
+download_ok=0
+while IFS= read -r url; do
+	[ -z "$url" ] && continue
+	if try_download "$url" go.tar.gz && tar -tzf go.tar.gz >/dev/null 2>&1; then
+		download_ok=1
+		break
+	fi
+done <<EOF
+https://studygolang.com/dl/golang/go${GO_VERSION}.linux-${ARCH}.tar.gz
+https://go.dev/dl/go${GO_VERSION}.linux-${ARCH}.tar.gz
+https://mirrors.aliyun.com/golang/go${GO_VERSION}.linux-${ARCH}.tar.gz
+EOF
+if [ "$download_ok" != 1 ]; then
+	echo "go ${GO_VERSION} (${ARCH}) download failed from all mirrors"
+	exit 1
+fi
+tar -zxf go.tar.gz --strip-components 1 -C /opt/go/ || {
+	echo "extract go failure"
+	exit 1
+}

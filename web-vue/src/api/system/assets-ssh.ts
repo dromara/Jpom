@@ -47,6 +47,15 @@ export function machineSshEdit(params) {
   })
 }
 
+// 立即重试 ssh 监控（清空失败计数并马上执行一次）
+export function machineSshRetryMonitor(params) {
+  return axios({
+    url: '/system/assets/ssh/retry-monitor',
+    method: 'post',
+    data: params
+  })
+}
+
 // 删除 ssh
 export function machineSshDelete(params) {
   return axios({
@@ -135,5 +144,6 @@ export function importData(formData) {
 export const statusMap = {
   0: { desc: t('i18n_757a730c9e'), color: 'red' },
   1: { desc: t('i18n_fd6e80f1e0'), color: 'green' },
-  2: { desc: t('i18n_46158d0d6e'), color: 'orange' }
+  2: { desc: t('i18n_46158d0d6e'), color: 'orange' },
+  3: { desc: t('i18n_751ead594f'), color: 'orange' }
 }

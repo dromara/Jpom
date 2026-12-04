@@ -4049,6 +4049,12 @@
 "zh-HK": "升級包無法讀取版本信息: {}",
 "zh-TW": "升級包無法讀取版本資訊: {}"
 },
+"i18n.go_upgrade_script_sha256_mismatch.6d0a": {
+"en-US": "Upgrade package verification failed: sha256 of launch script {} does not match the manifest (nothing was replaced)",
+"zh-CN": "升级包校验失败，启动脚本 {} 的 sha256 与声明不一致（本次未做任何替换）",
+"zh-HK": "升級包校驗失敗，啟動腳本 {} 的 sha256 與聲明不一致（本次未做任何替換）",
+"zh-TW": "升級包校驗失敗，啟動腳本 {} 的 sha256 與宣告不一致（本次未做任何替換）"
+},
 "i18n.go_upgrade_sha256_mismatch": {
 "en-US": "Upgrade package verification failed: executable sha256 mismatch",
 "zh-CN": "升级包校验失败，可执行文件 sha256 不一致",

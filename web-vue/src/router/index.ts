@@ -64,6 +64,11 @@ const children = [
     component: () => import('../pages/ssh/ssh.vue')
   },
   {
+    path: '/pipeline/list',
+    name: 'pipeline-list',
+    component: () => import('../pages/pipeline/list.vue')
+  },
+  {
     path: '/ssh-project',
     name: 'ssh-project-list',
     component: () => import('../pages/ssh-project/list.vue')
@@ -82,6 +87,16 @@ const children = [
     path: '/ssh/command-log',
     name: 'node-command-log',
     component: () => import('../pages/ssh/command-log.vue')
+  },
+  {
+    path: '/ssh/session-list',
+    name: 'ssh-terminal-session',
+    component: () => import('../pages/ssh/session-list.vue')
+  },
+  {
+    path: '/ssh/tunnel',
+    name: 'ssh-tunnel-list',
+    component: () => import('../pages/ssh/tunnel.vue')
   },
   {
     path: '/ftp',

@@ -204,8 +204,15 @@
                     </template>
                   </a-menu-item>
                   <a-menu-item>
-                    <a-tooltip :title="$t('i18n_1f63281a79')">
-                      <a-button size="small" type="primary" @click="handleQuickRollback(record)"
+                    <!-- 发布方式没有版本落点（SSH / 本地命令 / Docker / FTP / 文件中心）时置灰并说明原因 -->
+                    <a-tooltip
+                      :title="quickRollbackSupported(record) ? $t('i18n_1f63281a79') : $t('i18n_quick_rollback_unsupported_tip')"
+                    >
+                      <a-button
+                        size="small"
+                        type="primary"
+                        :disabled="!quickRollbackSupported(record)"
+                        @click="handleQuickRollback(record)"
                         >{{ $t('i18n_c845ff5941') }}
                       </a-button>
                     </a-tooltip>
@@ -244,7 +251,7 @@
       @ok="handleSwitchVersion"
     >
       <a-alert
-        v-if="versionReachable === false || versionMessage"
+        v-if="versionReachable === false || (versionMessage && versionList.length > 0)"
         :type="versionReachable === false ? 'error' : 'warning'"
         show-icon
         :message="versionMessage || $t('i18n_5b8e2d7a13')"
@@ -252,7 +259,7 @@
       />
       <a-empty
         v-if="!versionLoading && versionList.length === 0"
-        :description="versionTargetType === 'sshProject' ? $t('i18n_7c1d5a9e42') : $t('i18n_4807c5a15f')"
+        :description="versionEmptyDescription"
       />
       <a-table
         v-else
@@ -337,6 +344,7 @@ import {
   releaseMethodMap,
   rollback,
   rollbackBuildVersion,
+  VERSION_SNAPSHOT_RELEASE_METHODS,
   statusMap,
   statusColor,
   triggerBuildTypeMap
@@ -528,6 +536,13 @@ export default {
     }
   },
   computed: {
+    // 快速回滚空态：服务端已给明确原因（如发布方式不支持）时优先用它，否则按目标类型给操作指引
+    versionEmptyDescription() {
+      if (this.versionMessage) {
+        return this.versionMessage
+      }
+      return this.versionTargetType === 'sshProject' ? this.$t('i18n_7c1d5a9e42') : this.$t('i18n_4807c5a15f')
+    },
     // 版本快照列：SSH 项目没有节点维度，不展示「节点」列（项目列显示 SSH 项目名称）
     versionColumns() {
       if (this.versionTargetType === 'sshProject') {
@@ -665,6 +680,10 @@ export default {
       }
       return map[status] || 'default'
     },
+    // 快速回滚：该构建的发布方式是否支持版本快照（与服务端 BuildVersionService#supportsSnapshot 同一组码值）
+    quickRollbackSupported(record) {
+      return !!record && VERSION_SNAPSHOT_RELEASE_METHODS.includes(record.releaseMethod)
+    },
     // 快速回滚：该版本是否可以切换
     versionSwitchable(record) {
       return record.exist !== false && record.reachable !== false
@@ -681,6 +700,10 @@ export default {
     },
     // 快速回滚：打开版本快照弹窗
     handleQuickRollback(record) {
+      if (!this.quickRollbackSupported(record)) {
+        // 防御：入口已置灰，这里再挡一层，避免接口被直接调用时给不出原因
+        return
+      }
       this.versionLogId = record.id
       this.versionList = []
       this.versionSelections = []

@@ -50,6 +50,10 @@ import lombok.Lombok;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.JpomApplication;
 import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.core.exec.ProcessKillResult;
+import org.dromara.jpom.core.release.ReleaseTarget;
+import org.dromara.jpom.core.release.ReleaseTargetRegistry;
+import org.dromara.jpom.core.exec.ProcessTree;
 import org.dromara.jpom.common.forward.NodeForward;
 import org.dromara.jpom.common.forward.NodeUrl;
 import org.dromara.jpom.build.version.BuildVersionService;
@@ -119,7 +123,15 @@ public class ReleaseManage {
 
     private final LogRecorder logRecorder;
     private File resultFile;
-    private Process process;
+    private volatile Process process;
+    /**
+     * 本次发布的构建信息（发布目标实现需要工作空间、名称、别名码等；由 {@link #start(Consumer, BuildInfoModel)} 注入）
+     */
+    private BuildInfoModel buildInfoModel;
+    /**
+     * 进程登记回调：让构建编排把发布命令的进程登记进执行体（取消「发布中」任务时才能杀掉）
+     */
+    private Consumer<Process> processListener;
 
     private static BuildExecuteService buildExecuteService;
     private static DockerInfoService dockerInfoService;
@@ -129,6 +141,23 @@ public class ReleaseManage {
     private static ScriptLibraryServer scriptLibraryServer;
     private static MachineFtpServer machineFtpServer;
 
+
+    /**
+     * 终止本次发布当前正在执行的命令进程（取消「发布中」任务用）
+     *
+     * @return true 确认进程已退出；false 表示杀不掉或本来就没有进程
+     */
+    public boolean killProcess() {
+        Process current = this.process;
+        if (current == null) {
+            return false;
+        }
+        ProcessKillResult result = ProcessTree.kill(current);
+        if (!result.isSuccess()) {
+            log.warn(I18nMessageUtil.get("i18n.process_tree_residual.d0c1"), result.getRemainingPids());
+        }
+        return result.isSuccess();
+    }
 
     private void loadService() {
         buildExecuteService = ObjectUtil.defaultIfNull(buildExecuteService, () -> SpringUtil.getBean(BuildExecuteService.class));
@@ -164,6 +193,7 @@ public class ReleaseManage {
      */
     public String start(Consumer<Long> consumer, BuildInfoModel buildInfoModel) throws Exception {
         this.init();
+        this.buildInfoModel = buildInfoModel;
         this.resultFile = buildExtraModule.resultDirFile(this.getRealBuildNumberId());
         this.buildEnv.put("BUILD_RESULT_FILE", FileUtil.getAbsolutePath(this.resultFile));
         this.buildEnv.put("BUILD_RESULT_DIR_FILE", buildExtraModule.getResultDirFile());
@@ -177,59 +207,128 @@ public class ReleaseManage {
         long resultFileSize = FileUtil.size(this.resultFile);
         logRecorder.system(I18nMessageUtil.get("i18n.start_executing_publishing_with_file_size.5039"), FileUtil.readableFileSize(resultFileSize));
         Optional.ofNullable(consumer).ifPresent(consumer1 -> consumer1.accept(resultFileSize));
-        // 先同步到文件管理中心
+        // 先同步到文件管理中心（与流水线「文件中心」发布方式共用同一段实现）
         Boolean syncFileStorage = this.buildExtraModule.getSyncFileStorage();
         if (syncFileStorage != null && syncFileStorage) {
-            // 处理保留天数
-            Integer fileStorageKeepDay =
-                Optional.ofNullable(this.buildExtraModule.getFileStorageKeepDay())
-                    .map(integer -> Convert.toInt(buildExtraModule.getFileStorageKeepDay()))
-                    .filter(integer -> integer > 0)
-                    .orElse(null);
-            String keepMsg = fileStorageKeepDay == null ? StrUtil.EMPTY : StrUtil.format(I18nMessageUtil.get("i18n.retention_days.3c7d"), fileStorageKeepDay);
-            logRecorder.system(I18nMessageUtil.get("i18n.start_syncing_to_file_management_center.0a03"), keepMsg);
-            boolean tarGz = this.buildEnv.getBool(BuildUtil.USE_TAR_GZ, false);
-            File dirPackage = BuildUtil.loadDirPackage(this.buildExtraModule.getId(), this.getRealBuildNumberId(), this.resultFile, tarGz, (unZip, file) -> file);
-            String string = I18nMessageUtil.get("i18n.build_source.2ef9");
-            String successMd5 = fileStorageService.addFile(dirPackage, 1,
-                buildInfoModel.getWorkspaceId(),
-                string + buildInfoModel.getName(),
-                // 默认的别名码为构建id
-                StrUtil.emptyToDefault(buildInfoModel.getAliasCode(), buildInfoModel.getId()),
-                fileStorageKeepDay);
-            if (successMd5 != null) {
-                logRecorder.system(I18nMessageUtil.get("i18n.build_product_sync_success.f7d1"), successMd5);
-            } else {
-                logRecorder.systemWarning(I18nMessageUtil.get("i18n.build_product_file_sync_failed.0e64"));
-            }
+            this.syncToFileStorage(buildInfoModel);
         }
         //
         int releaseMethod = this.buildExtraModule.getReleaseMethod();
         logRecorder.system(I18nMessageUtil.get("i18n.publish_method_format.4622"), BaseEnum.getDescByCode(BuildReleaseMethod.class, releaseMethod));
 
-        if (releaseMethod == BuildReleaseMethod.Outgiving.getCode()) {
-            //
-            this.doOutGiving();
-        } else if (releaseMethod == BuildReleaseMethod.Project.getCode()) {
-            this.doProject();
-        } else if (releaseMethod == BuildReleaseMethod.Ssh.getCode()) {
-            this.doSsh();
-        } else if (releaseMethod == BuildReleaseMethod.LocalCommand.getCode()) {
-            return this.localCommand();
-        } else if (releaseMethod == BuildReleaseMethod.DockerImage.getCode()) {
-            return this.doDockerImage();
-        } else if (releaseMethod == BuildReleaseMethod.SshProject.getCode()) {
-            this.doSshProject();
-        } else if (releaseMethod == BuildReleaseMethod.Ftp.getCode()) {
-            this.doFtp();
-        } else if (releaseMethod == BuildReleaseMethod.No.getCode()) {
-            return null;
-        } else {
+        // 装配点：发布方式 → 实现类由注册表决定，新增一种方式不再改这里
+        ReleaseTarget target = ReleaseTargetRegistry.get(releaseMethod);
+        if (target == null) {
             String format = StrUtil.format(I18nMessageUtil.get("i18n.no_implemented_publish_distribution.fcf8"), releaseMethod);
             logRecorder.systemError(format);
             return format;
         }
-        return null;
+        return target.release(this);
+    }
+
+    /**
+     * 当前发布的构建信息（发布目标实现用）
+     *
+     * @return 构建信息；未经 {@link #start(Consumer, BuildInfoModel)} 注入时为 null
+     */
+    BuildInfoModel getBuildInfoModel() {
+        return buildInfoModel;
+    }
+
+    /**
+     * 运行日志（发布目标实现要写日志时用）
+     *
+     * @return 日志记录器
+     */
+    LogRecorder getLogRecorder() {
+        return logRecorder;
+    }
+
+    /**
+     * 同步产物到文件中心
+     * <p>
+     * 两个调用方共用同一段实现：①在线构建的「同步到文件中心」开关（{@link #start}）；②流水线的
+     * 「文件中心」发布方式（{@code FileStorageReleaseTarget}）。抽取时保持日志与判定逐字不变，
+     * 老构建的行为不因新增发布方式而改变。
+     * </p>
+     *
+     * @param buildInfoModel 构建信息（工作空间、名称、别名码）
+     * @return 同步结果（不抛异常，失败原因在 message 里）
+     */
+    FileStorageSyncResult syncToFileStorage(BuildInfoModel buildInfoModel) {
+        // 处理保留天数
+        Integer fileStorageKeepDay =
+            Optional.ofNullable(this.buildExtraModule.getFileStorageKeepDay())
+                .map(integer -> Convert.toInt(buildExtraModule.getFileStorageKeepDay()))
+                .filter(integer -> integer > 0)
+                .orElse(null);
+        String keepMsg = fileStorageKeepDay == null ? StrUtil.EMPTY : StrUtil.format(I18nMessageUtil.get("i18n.retention_days.3c7d"), fileStorageKeepDay);
+        logRecorder.system(I18nMessageUtil.get("i18n.start_syncing_to_file_management_center.0a03"), keepMsg);
+        boolean tarGz = this.buildEnv == null ? false : this.buildEnv.getBool(BuildUtil.USE_TAR_GZ, false);
+        File dirPackage = BuildUtil.loadDirPackage(this.buildExtraModule.getId(), this.getRealBuildNumberId(), this.resultFile, tarGz, (unZip, file) -> file);
+        if (dirPackage == null || !dirPackage.exists()) {
+            String message = I18nMessageUtil.get("i18n.pipeline_file_storage_package_missing");
+            logRecorder.systemWarning(message);
+            return FileStorageSyncResult.failed(message);
+        }
+        String string = I18nMessageUtil.get("i18n.build_source.2ef9");
+        // 同名同 MD5 的产物在文件中心已存在时 addFile 会返回 null，这里单独判定，避免把「已存在」误报成失败
+        String fileMd5 = SecureUtil.md5(dirPackage);
+        boolean existed = fileStorageService.getByKey(fileMd5) != null;
+        String successMd5 = fileStorageService.addFile(dirPackage, 1,
+            buildInfoModel.getWorkspaceId(),
+            string + buildInfoModel.getName(),
+            // 默认的别名码为构建id
+            StrUtil.emptyToDefault(buildInfoModel.getAliasCode(), buildInfoModel.getId()),
+            fileStorageKeepDay);
+        if (successMd5 != null) {
+            logRecorder.system(I18nMessageUtil.get("i18n.build_product_sync_success.f7d1"), successMd5);
+        } else {
+            logRecorder.systemWarning(I18nMessageUtil.get("i18n.build_product_file_sync_failed.0e64"));
+        }
+        return new FileStorageSyncResult(successMd5, existed, dirPackage.getName());
+    }
+
+    /**
+     * 文件中心同步结果
+     * <p>
+     * {@code md5} 非空表示本次新写入；{@code existed} 表示同 MD5 产物早已在文件中心
+     * （在线构建历史上把它算作「同步失败」的告警，这里保留原判定，同时让流水线可以按「已存在＝成功」处理）。
+     * </p>
+     */
+    static final class FileStorageSyncResult {
+        private final String md5;
+        private final boolean existed;
+        private final String fileName;
+
+        FileStorageSyncResult(String md5, boolean existed, String fileName) {
+            this.md5 = md5;
+            this.existed = existed;
+            this.fileName = fileName;
+        }
+
+        static FileStorageSyncResult failed(String message) {
+            return new FileStorageSyncResult(null, false, message);
+        }
+
+        String getMd5() {
+            return md5;
+        }
+
+        boolean isExisted() {
+            return existed;
+        }
+
+        String getFileName() {
+            return fileName;
+        }
+
+        /**
+         * @return 产物是否已在文件中心（新写入或本来就存在）
+         */
+        boolean available() {
+            return md5 != null || existed;
+        }
     }
 
     /**
@@ -276,7 +375,7 @@ public class ReleaseManage {
             .collect(Collectors.joining(StrUtil.COMMA));
     }
 
-    private String doDockerImage() {
+    String doDockerImage() {
         // 生成临时目录
         File tempPath = FileUtil.file(JpomApplication.getInstance().getTempPath(), "build_temp", "docker_image", this.buildExtraModule.getId() + StrUtil.DASHED + this.buildNumberId);
         try {
@@ -313,61 +412,85 @@ public class ReleaseManage {
                 logRecorder.systemError(format);
                 return format;
             }
-            //String dockerBuildArgs = this.buildExtraModule.getDockerBuildArgs();
-            for (DockerInfoModel infoModel : dockerInfoModels) {
-                boolean done = this.doDockerImage(infoModel, envMap, dockerfile, baseDir, dockerTag, this.buildExtraModule);
-                if (!done) {
-                    logRecorder.systemWarning(I18nMessageUtil.get("i18n.container_build_exception.a98f"), infoModel.getName(), dockerTag);
-                    if (buildExtraModule.strictlyEnforce()) {
-                        return I18nMessageUtil.get("i18n.strict_mode_image_build_failure.ecea");
-                    }
-                }
+            // 逐台构建：任一失败在严格模式下直接失败，否则仅告警（沿用历史语义）
+            String buildError = this.buildImages(dockerInfoModels, envMap, dockerfile, baseDir, dockerTag);
+            if (buildError != null) {
+                return buildError;
             }
             // 推送 - 只选择一个 docker 服务来推送到远程仓库
             Boolean pushToRepository = this.buildExtraModule.getPushToRepository();
             Boolean pushToRepositoryAfterDelete = this.buildExtraModule.getPushToRepositoryAfterDelete();
             if (pushToRepository != null && pushToRepository) {
-                List<String> repositoryList = StrUtil.splitTrim(dockerTag, StrUtil.COMMA);
-                Map<String, Object> map2 = new HashMap<>(map);
-                for (String repositoryItem : repositoryList) {
-                    String registryUrl = StrUtil.emptyToDefault((String) map2.get("registryUrl"), StrUtil.EMPTY);
-                    Object name = map2.get("name");
-                    logRecorder.system(I18nMessageUtil.get("i18n.start_push_image_to_remote_repo.10a7"), name, registryUrl, repositoryItem, System.lineSeparator());
-                    //
-                    map2.put("repository", repositoryItem);
-                    Consumer<String> logConsumer = logRecorder::info;
-                    map2.put("logConsumer", logConsumer);
-                    IPlugin plugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_PLUGIN_NAME);
-                    try {
-                        plugin.execute("pushImage", map2);
-                    } catch (Exception e) {
-                        logRecorder.error(I18nMessageUtil.get("i18n.push_image_container_exception.2090"), e);
-                    }
-                }
+                this.pushImages(map, dockerTag);
             }
             // 发布 docker 服务
             this.updateSwarmService(dockerTag, this.buildExtraModule.getDockerSwarmId(), this.buildExtraModule.getDockerSwarmServiceName());
             // 推送后删除本地镜像
             if (pushToRepository != null && pushToRepository && pushToRepositoryAfterDelete != null && pushToRepositoryAfterDelete) {
-                // 删除本地镜像
-                List<String> repositoryList = StrUtil.splitTrim(dockerTag, StrUtil.COMMA);
-                Map<String, Object> map2 = new HashMap<>(map);
-                for (String repositoryItem : repositoryList) {
-                    Object name = map2.get("name");
-                    logRecorder.system(I18nMessageUtil.get("i18n.auto_delete_local_image_after_push.c13d"), name, repositoryItem, System.lineSeparator());
-                    map2.put("imageId", repositoryItem);
-                    IPlugin plugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_PLUGIN_NAME);
-                    try {
-                        plugin.execute("removeImage", map2);
-                    } catch (Exception e) {
-                        logRecorder.error(I18nMessageUtil.get("i18n.delete_local_image_failed.91fa"), e);
-                    }
-                }
+                this.removeLocalImages(map, dockerTag);
             }
         } finally {
             CommandUtil.systemFastDel(tempPath);
         }
         return null;
+    }
+
+    /**
+     * 逐台 Docker 服务构建镜像
+     *
+     * @return 错误信息；null 表示全部按策略完成
+     */
+    private String buildImages(List<DockerInfoModel> dockerInfoModels, Map<String, String> envMap,
+                               File dockerfile, File baseDir, String dockerTag) {
+        for (DockerInfoModel infoModel : dockerInfoModels) {
+            boolean done = this.doDockerImage(infoModel, envMap, dockerfile, baseDir, dockerTag, this.buildExtraModule);
+            if (!done) {
+                logRecorder.systemWarning(I18nMessageUtil.get("i18n.container_build_exception.a98f"), infoModel.getName(), dockerTag);
+                if (buildExtraModule.strictlyEnforce()) {
+                    return I18nMessageUtil.get("i18n.strict_mode_image_build_failure.ecea");
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 推送镜像到远程仓库（逐个 tag）
+     */
+    private void pushImages(Map<String, Object> map, String dockerTag) {
+        Map<String, Object> map2 = new HashMap<>(map);
+        for (String repositoryItem : StrUtil.splitTrim(dockerTag, StrUtil.COMMA)) {
+            String registryUrl = StrUtil.emptyToDefault((String) map2.get("registryUrl"), StrUtil.EMPTY);
+            Object name = map2.get("name");
+            logRecorder.system(I18nMessageUtil.get("i18n.start_push_image_to_remote_repo.10a7"), name, registryUrl, repositoryItem, System.lineSeparator());
+            map2.put("repository", repositoryItem);
+            Consumer<String> logConsumer = logRecorder::info;
+            map2.put("logConsumer", logConsumer);
+            IPlugin plugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_PLUGIN_NAME);
+            try {
+                plugin.execute("pushImage", map2);
+            } catch (Exception e) {
+                logRecorder.error(I18nMessageUtil.get("i18n.push_image_container_exception.2090"), e);
+            }
+        }
+    }
+
+    /**
+     * 推送完成后删除本地镜像（逐个 tag）
+     */
+    private void removeLocalImages(Map<String, Object> map, String dockerTag) {
+        Map<String, Object> map2 = new HashMap<>(map);
+        for (String repositoryItem : StrUtil.splitTrim(dockerTag, StrUtil.COMMA)) {
+            Object name = map2.get("name");
+            logRecorder.system(I18nMessageUtil.get("i18n.auto_delete_local_image_after_push.c13d"), name, repositoryItem, System.lineSeparator());
+            map2.put("imageId", repositoryItem);
+            IPlugin plugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_PLUGIN_NAME);
+            try {
+                plugin.execute("removeImage", map2);
+            } catch (Exception e) {
+                logRecorder.error(I18nMessageUtil.get("i18n.delete_local_image_failed.91fa"), e);
+            }
+        }
     }
 
     private void updateSwarmService(String dockerTag, String swarmId, String serviceName) {
@@ -418,7 +541,7 @@ public class ReleaseManage {
     /**
      * 本地命令执行
      */
-    private String localCommand() {
+    String localCommand() {
         // 执行命令
         String releaseCommand = this.buildExtraModule.getReleaseCommand();
         if (StrUtil.isEmpty(releaseCommand)) {
@@ -436,10 +559,13 @@ public class ReleaseManage {
         int waitFor = JpomApplication.getInstance()
             .execScript(s1 + releaseCommand, file -> {
                 try {
-                    return CommandUtil.execWaitFor(file, sourceFile, envFileMap, StrUtil.EMPTY, (s, process) -> {
-                        ReleaseManage.this.process = process;
-                        logRecorder.info(s);
-                    });
+                    // 进程启动即登记（发布命令同样可能是无输出命令）
+                    return CommandUtil.execWaitFor(file, sourceFile, envFileMap, StrUtil.EMPTY,
+                        (s, process) -> logRecorder.info(s),
+                        process -> {
+                            ReleaseManage.this.process = process;
+                            Optional.ofNullable(ReleaseManage.this.processListener).ifPresent(listener -> listener.accept(process));
+                        });
                 } catch (IOException | InterruptedException e) {
                     throw Lombok.sneakyThrow(e);
                 }
@@ -451,6 +577,37 @@ public class ReleaseManage {
             return waitFor == 0 ? null : StrUtil.format(I18nMessageUtil.get("i18n.publish_command_non_zero_exit_code.ea80"), waitFor);
         }
         return null;
+    }
+
+    /**
+     * 记录发布命令退出码，并按「严格执行」决定是否把该目标判失败
+     * <p>
+     * 收口点：SSH 发布前命令、SSH 发布后命令、SSH 项目重启三处共用，避免各写一套判断。
+     * 口径见 {@link ReleaseCommandExitCode}：未知（-1）只提示；非 0 且开启严格执行才抛错。
+     *
+     * @param phaseLabel 阶段文案
+     * @param exitCode   退出码
+     * @param logRecorder 日志
+     */
+    private void recordReleaseCommandExit(String phaseLabel, int exitCode, LogRecorder logRecorder) {
+        boolean strictlyEnforce = this.buildExtraModule.strictlyEnforce();
+        if (ReleaseCommandExitCode.unknown(exitCode)) {
+            if (ReleaseCommandExitCode.shouldFailTarget(exitCode, strictlyEnforce)) {
+                // 严格模式下「读不到退出码」＝不能证明成功，按失败处理（2026-11-25 群反馈复测口径）
+                String message = ReleaseCommandExitCode.unknownFailureMessage(phaseLabel);
+                logRecorder.systemError(message);
+                throw new JpomRuntimeException(message);
+            }
+            logRecorder.systemWarning(I18nMessageUtil.get("i18n.release_command_exit_unknown.a7f6"), phaseLabel);
+            return;
+        }
+        logRecorder.system(I18nMessageUtil.get("i18n.execute_script_exit_code.64a8"), phaseLabel, exitCode);
+        if (!ReleaseCommandExitCode.shouldFailTarget(exitCode, strictlyEnforce)) {
+            return;
+        }
+        String message = ReleaseCommandExitCode.failureMessage(phaseLabel, exitCode);
+        logRecorder.systemError(message);
+        throw new JpomRuntimeException(message);
     }
 
     /**
@@ -488,7 +645,7 @@ public class ReleaseManage {
     /**
      * ssh 发布（支持多目标；失败策略见 {@link #releaseTargets}）
      */
-    private void doSsh() {
+    void doSsh() {
         SshService sshService = SpringUtil.getBean(SshService.class);
         this.releaseTargets(this.buildExtraModule.getReleaseMethodDataId(), targetId -> {
             SshModel item = sshService.getByKey(targetId, false);
@@ -514,7 +671,8 @@ public class ReleaseManage {
             if (StrUtil.isNotEmpty(this.buildExtraModule.getReleaseBeforeCommand())) {
                 //
                 logRecorder.system(I18nMessageUtil.get("i18n.start_executing_pre_release_command.6c7e"), item.getName());
-                JschUtils.execCallbackLine(session, charset, timeout, this.buildExtraModule.getReleaseBeforeCommand(), StrUtil.EMPTY, envFileMap, logRecorder::info);
+                int beforeExitCode = JschUtils.execCallbackLine(session, charset, timeout, this.buildExtraModule.getReleaseBeforeCommand(), StrUtil.EMPTY, envFileMap, logRecorder::info);
+                this.recordReleaseCommandExit(I18nMessageUtil.get("i18n.release_phase_before_command.a7f1"), beforeExitCode, logRecorder);
             }
 
             if (StrUtil.isEmpty(releasePath)) {
@@ -550,7 +708,8 @@ public class ReleaseManage {
             }
             //
             logRecorder.system(I18nMessageUtil.get("i18n.start_executing_post_release_command.fd06"), item.getName());
-            JschUtils.execCallbackLine(session, charset, timeout, this.buildExtraModule.getReleaseCommand(), StrUtil.EMPTY, envFileMap, logRecorder::info);
+            int afterExitCode = JschUtils.execCallbackLine(session, charset, timeout, this.buildExtraModule.getReleaseCommand(), StrUtil.EMPTY, envFileMap, logRecorder::info);
+            this.recordReleaseCommandExit(I18nMessageUtil.get("i18n.release_phase_after_command.a7f2"), afterExitCode, logRecorder);
         } finally {
             JschUtil.close(channelSftp);
             JschUtil.close(session);
@@ -564,7 +723,7 @@ public class ReleaseManage {
      * 与「发布到项目」一致支持版本快照：发布前登记基线、发布成功后登记本次版本，
      * 构建历史里的「快速回滚」据此把远端目录切回历史版本（不重新传输产物）。
      */
-    private void doSshProject() {
+    void doSshProject() {
         SshProjectService sshProjectService = SpringUtil.getBean(SshProjectService.class);
         this.releaseTargets(this.buildExtraModule.getReleaseMethodDataId(), targetId -> {
             SshProjectModel project = sshProjectService.getByKey(targetId);
@@ -607,7 +766,7 @@ public class ReleaseManage {
                     }
                 }
                 sftp.syncUpload(this.resultFile, normalizePath);
-                logRecorder.system("ssh project upload done: {}", project.getName());
+                logRecorder.system(I18nMessageUtil.get("i18n.ssh_project_upload_done.a7fa"), project.getName());
             } finally {
                 JschUtil.close(channelSftp);
                 JschUtil.close(session);
@@ -620,19 +779,21 @@ public class ReleaseManage {
                     .execute(project, ConsoleCommandOp.restart.name(), line -> logRecorder.info(line));
             } catch (Exception e) {
                 // 项目没有配置任何生命周期脚本时不影响产物发布结果，只提示
-                logRecorder.systemWarning("ssh project has no lifecycle script, skip restart: {}", e.getMessage());
+                logRecorder.systemWarning(I18nMessageUtil.get("i18n.ssh_project_no_lifecycle_script.a7f9"), project.getName(), e.getMessage());
             }
             if (result == null) {
                 return;
             }
             if (result.isSuccess()) {
-                logRecorder.system("ssh project restart done: {}", project.getName());
-            } else {
-                // 重启失败不改变「产物是否已经发到目标」的判定：与历史行为一致，只记录错误，
-                // 失败即终止策略只针对目标不存在 / 连接与上传异常（否则老配置会因脚本退出码被改判发布失败）
-                logRecorder.systemError("ssh project restart failed: {}",
-                    StrUtil.emptyToDefault(result.getMessage(), String.valueOf(result.getExitCode())));
+                logRecorder.system(I18nMessageUtil.get("i18n.ssh_project_restart_done.a7f8"), project.getName());
+                return;
             }
+            // 重启失败默认只记录错误（保持 2.11.15 行为，避免老配置被改判）；
+            // 开启「严格执行」时按同一条退出码口径判该目标失败（见 ReleaseCommandExitCode）
+            String restartPhase = I18nMessageUtil.get("i18n.release_phase_ssh_restart.a7f3");
+            logRecorder.systemError(I18nMessageUtil.get("i18n.ssh_project_restart_failed.a7f7"), project.getName(),
+                StrUtil.emptyToDefault(result.getMessage(), String.valueOf(result.getExitCode())));
+            this.recordReleaseCommandExit(restartPhase, result.getExitCode(), logRecorder);
         } finally {
             if (versionBegun && publishSuccess) {
                 this.sshProjectVersionCommit(sshProjectVersionService, project);
@@ -688,7 +849,7 @@ public class ReleaseManage {
      * 2026-11-23 复测：原来目标已删除只记一条错误日志、发布目录为空只告警，构建仍算成功，
      * 与 SSH / SSH 项目「目标缺失或上传异常算失败」的口径不一致，这里统一走 releaseTargets。
      */
-    private void doFtp() {
+    void doFtp() {
         FtpService ftpService = SpringUtil.getBean(FtpService.class);
         this.releaseTargets(this.buildExtraModule.getReleaseMethodDataId(), targetId -> {
             FtpModel item = ftpService.getByKey(targetId, false);
@@ -820,7 +981,7 @@ public class ReleaseManage {
     /**
      * 发布项目
      */
-    private void doProject() {
+    void doProject() {
         //AfterOpt afterOpt, boolean clearOld, boolean diffSync
         AfterOpt afterOpt = BaseEnum.getEnum(AfterOpt.class, this.buildExtraModule.getAfterOpt(), AfterOpt.No);
         boolean clearOld = this.buildExtraModule.isClearOld();
@@ -941,7 +1102,7 @@ public class ReleaseManage {
     /**
      * 分发包
      */
-    private void doOutGiving() throws ExecutionException, InterruptedException {
+    void doOutGiving() throws ExecutionException, InterruptedException {
         String releaseMethodDataId = this.buildExtraModule.getReleaseMethodDataId();
         String projectSecondaryDirectory = this.buildExtraModule.getProjectSecondaryDirectory();
         //

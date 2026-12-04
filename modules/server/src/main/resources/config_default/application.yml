@@ -141,6 +141,17 @@ jpom:
       # 指定分组不启用监控功能（如果想禁用所有配置 * 即可）
       disable-monitor-group-name:
         - 禁用监控
+      # 是否启用连接失败收敛：连续认证失败后暂停/停止自动监控，false 时完全按监控频率重试（默认 true）
+      # 只有认证类失败（密码/密钥被拒、认证被取消）才计数；主机不可达、连接或命令执行超时不计入
+      monitor-fail-guard-enabled: true
+      # 连续失败达到该次数后开始退避（下一次尝试按指数间隔推迟），最小 1，默认 3
+      monitor-fail-pause-after: 3
+      # 连续失败达到该次数后停止自动监控，等人工「立即重试」或修改密码/密钥后恢复，最小 1，默认 5
+      monitor-fail-stop-after: 5
+      # 退避起始间隔（秒），最小 1，默认 60
+      monitor-pause-base-seconds: 60
+      # 退避间隔上限（秒），最小 1，默认 1800
+      monitor-pause-max-seconds: 1800
     # ftp 资产
     ftp:
       # 监控频率

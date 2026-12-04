@@ -23,7 +23,9 @@
 #   5. 解压运行目录存在且含 bin/
 #   6. --verify-go：go-agent/dist 下的 Go 插件端产物（5 平台安装包 + 5 平台升级容器）：
 #      命名、sha1、压缩包完整性、安装包目录结构（bin/agent(.exe)+conf）、升级容器 MANIFEST/
-#      agent.json（platform 必须与文件名平台一致）/容器内对应平台可执行文件 sha256
+#      agent.json（platform 必须与文件名平台一致）/容器内对应平台可执行文件 sha256/
+#      容器内启动脚本（linux、darwin 必须含 go-agent/bin/AgentGo.sh 与 go-agent/bin/install-service.sh，
+#      windows 必须含 go-agent/bin/AgentGo.bat）且逐个 sha256 与 agent.json.files 一致
 #      Go 安装包 5 平台统一为 .tar.gz（Windows 也是 tar.gz，内含 bin/agent.exe）
 #
 # 用法：
@@ -198,9 +200,23 @@ verify_go_container() {
 	grep -q '^Jpom-Timestamp: ' "$manifest" || die "${jar##*/} MANIFEST 缺少 Jpom-Timestamp"
 	grep -q '^Jpom-Min-Version: ' "$manifest" || die "${jar##*/} MANIFEST 缺少 Jpom-Min-Version"
 	grep -q '^Main-Class: ' "$manifest" || die "${jar##*/} MANIFEST 缺少 Main-Class"
+	# 启动脚本必须随升级容器下发：只换二进制的在线升级会让脚本里的脚本执行守卫/cgroup 自检停在旧版本。
+	# 平台期望与 build-upgrade-container.sh 的打包规则一致（windows 只带 .bat，其余带 .sh + 安装器）。
+	local expected_scripts=() entry script_file
+	local script_args=()
+	case "$go_os" in
+	windows) expected_scripts=("go-agent/bin/AgentGo.bat") ;;
+	*) expected_scripts=("go-agent/bin/AgentGo.sh" "go-agent/bin/install-service.sh") ;;
+	esac
+	for entry in "${expected_scripts[@]}"; do
+		grep -qx "$entry" "$entries" || die "${jar##*/} 缺少 ${entry}（升级包必须携带启动脚本）"
+		script_file="${jar_dir}/script-${go_os}-${go_arch}-$(basename "$entry")"
+		unzip -p "$jar" "$entry" >"$script_file" || die "无法从 ${jar##*/} 提取 ${entry}"
+		script_args+=("${entry#go-agent/}" "$script_file")
+	done
 	unzip -p "$jar" go-agent/agent.json >"$agent_json"
 	unzip -p "$jar" "$expected_bin" >"$agent_bin"
-	python3 - "$version" "$expected_platform" "$agent_json" "$agent_bin" <<'PY' || die "${jar##*/} 的 agent.json/可执行文件校验失败"
+	python3 - "$version" "$expected_platform" "$agent_json" "$agent_bin" "${script_args[@]}" <<'PY' || die "${jar##*/} 的 agent.json/可执行文件/启动脚本校验失败"
 import hashlib
 import json
 import re
@@ -225,8 +241,36 @@ with open(agent_bin, "rb") as fh:
     actual = hashlib.sha256(fh.read()).hexdigest()
 if actual != expected:
     raise SystemExit("agent.json.sha256 与容器内可执行文件不一致: %r != %r" % (actual, expected))
+
+# 逐个校验容器携带的启动脚本：既要在 files 里声明摘要，也要与容器内实际内容一致
+files = data.get("files")
+if not isinstance(files, dict) or not files:
+    raise SystemExit("agent.json.files 为空：升级容器必须声明随包下发的启动脚本摘要")
+declared = {}
+for key, value in files.items():
+    declared[str(key).strip()] = str(value or "").strip().lower()
+checked = []
+pairs = list(zip(sys.argv[5::2], sys.argv[6::2]))
+if not pairs:
+    raise SystemExit("没有可校验的启动脚本")
+for relative, path in pairs:
+    checked.append(relative)
+    if relative not in declared:
+        raise SystemExit("agent.json.files 缺少启动脚本摘要: %r" % relative)
+    script_expected = declared[relative]
+    if not re.fullmatch(r"[0-9a-f]{64}", script_expected):
+        raise SystemExit("agent.json.files[%r] 不是合法 sha256: %r" % (relative, script_expected))
+    with open(path, "rb") as fh:
+        script_actual = hashlib.sha256(fh.read()).hexdigest()
+    if script_actual != script_expected:
+        raise SystemExit(
+            "agent.json.files[%r] 与容器内脚本不一致: %r != %r" % (relative, script_actual, script_expected)
+        )
+extra = sorted(set(declared) - set(checked))
+if extra:
+    raise SystemExit("agent.json.files 声明了本平台容器未携带的脚本: %r" % extra)
 PY
-	log "OK  Go 升级容器 ${jar##*/}（platform=${expected_platform}，MANIFEST/agent.json/可执行文件 sha256）"
+	log "OK  Go 升级容器 ${jar##*/}（platform=${expected_platform}，MANIFEST/agent.json/可执行文件与启动脚本 sha256）"
 }
 
 main() {

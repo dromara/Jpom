@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.build;
 
+import cn.keepbx.jpom.model.JsonMessage;
+import org.dromara.jpom.util.CommandUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.IoUtil;
@@ -20,6 +22,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
+import org.dromara.jpom.configuration.BuildExtConfig;
 import org.dromara.jpom.common.update.AgentEngine;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
@@ -50,7 +53,9 @@ import java.util.zip.ZipInputStream;
 /**
  * 远程构建执行器：把「拉代码 + 执行命令 + 收集产物」下发给 Go 插件端节点执行。
  * <p>
- * 协议见 {@code archive/2026-11-build-node-on-go-agent/PROTOCOL.md}。本类的关键职责：
+ * 事件流由 {@link RemoteBuildSession} 消费：节点按 {@code stage → log… → stage(end) → result → exit} 顺序推帧，
+ * 会话内部只维护三样状态——{@code seq} 去重（补发/重连帧）、按 stage 名记的退出码、终态与结果体；
+ * Runner 只按到达顺序推进阶段，不另建状态机。本类的关键职责：
  * 1) 组装 job 并下发（节点繁忙排队、能力不足直接失败）；
  * 2) 消费节点事件流，日志原样落到 Server 构建日志文件（前端/历史/下载全部零改动）；
  * 3) 三个阶段各自等待对应 stage 结束，保持 webhook 与状态语义与本地构建一致；
@@ -60,7 +65,7 @@ import java.util.zip.ZipInputStream;
  * @since 2.11.15
  */
 @Slf4j
-class RemoteBuildRunner implements BuildRunner {
+public class RemoteBuildRunner implements BuildRunner {
 
     /**
      * 拉取代码阶段等待上限
@@ -87,8 +92,16 @@ class RemoteBuildRunner implements BuildRunner {
      * 传给节点的默认任务超时（秒），节点侧 watchdog 用
      */
     private static final long DEFAULT_JOB_TIMEOUT_SEC = TimeUnit.HOURS.toSeconds(2);
+    /**
+     * 日志流空闲判定阈值：节点每 10s 发一次 ping，25s 无帧即视为断流
+     */
+    private static final long LOG_STREAM_IDLE_MS = TimeUnit.SECONDS.toMillis(25);
+    /**
+     * 断流看门狗轮询间隔
+     */
+    private static final long LOG_STREAM_WATCHDOG_INTERVAL_MS = TimeUnit.SECONDS.toMillis(2);
 
-    private final BuildExecuteManage owner;
+    private final BuildRunnerOwner owner;
     private final TaskData taskData;
     private final BuildExtraModule buildExtraModule;
     private final LogRecorder logRecorder;
@@ -99,16 +112,36 @@ class RemoteBuildRunner implements BuildRunner {
     private MachineNodeModel machineNodeModel;
     private BuildNodeClient client;
     private RemoteBuildSession session;
-    private IProxyWebSocket socket;
+    private volatile IProxyWebSocket socket;
+    /**
+     * 最近一次收到节点帧的时间（断流看门狗判活）
+     */
+    private volatile long lastFrameAt;
+    /**
+     * 断流看门狗线程
+     */
+    private volatile Thread logWatchdog;
+    /**
+     * 看门狗停止标记
+     */
+    private volatile boolean logWatchdogStopped;
 
     private boolean started;
     private String startError;
+    /**
+     * 是否已取得服务端派发配额（取到必须在收尾归还）
+     */
+    private boolean dispatchQuotaHeld;
+    /**
+     * 持有配额的机器资产 id
+     */
+    private String dispatchQuotaMachineId;
     /**
      * 节点返回的产物信息
      */
     private JSONObject artifact;
 
-    RemoteBuildRunner(BuildExecuteManage owner, TaskData taskData, BuildExtraModule buildExtraModule,
+    public RemoteBuildRunner(BuildRunnerOwner owner, TaskData taskData, BuildExtraModule buildExtraModule,
                       LogRecorder logRecorder, String logId, String buildNodeId) {
         this.owner = owner;
         this.taskData = taskData;
@@ -241,20 +274,59 @@ class RemoteBuildRunner implements BuildRunner {
     }
 
     @Override
-    public void cancel(String reason) {
+    public boolean cancel(String reason) {
+        boolean confirmed = false;
         try {
             if (client != null && session != null && !session.isExited()) {
                 client.cancel(logId);
+                // 等节点回执：节点侧对进程组发 TERM → 5s → KILL，等它真正结束再判「已取消」，
+                // 否则就是历史上的「发射后不管」——服务端已放弃，节点进程还在跑。
+                session.awaitExit(NODE_CANCEL_WAIT_MILLIS);
+                confirmed = true;
+            } else if (session != null && session.isExited()) {
+                confirmed = true;
             }
         } catch (Exception e) {
             log.warn(I18nMessageUtil.get("i18n.build_node_cancel_failed.7b52"), e);
+            // 回执超时不等于没取消：节点可能已经杀掉进程但终帧丢在关闭的 WS 里。
+            // 这里再查一次任务状态，终态即视为确认（实测 sleep 600 已被杀，但回执没等到）。
+            confirmed = this.confirmByStatus();
         } finally {
-            if (session != null) {
+            this.stopLogWatchdog();
+            if (session != null && !session.isExited()) {
                 session.markLost(StrUtil.emptyToDefault(reason, I18nMessageUtil.get("i18n.system_interruption.e37c")));
             }
             this.closeSocket();
         }
+        return confirmed;
     }
+
+    /**
+     * 用节点任务状态兜底确认取消结果
+     *
+     * @return true 表示节点任务已处于终态
+     */
+    private boolean confirmByStatus() {
+        if (this.client == null) {
+            return false;
+        }
+        try {
+            JsonMessage<JSONObject> status = this.client.status(this.logId);
+            if (status == null || status.getData() == null) {
+                return false;
+            }
+            Object state = status.getData().get("state");
+            String text = state == null ? StrUtil.EMPTY : String.valueOf(state);
+            return StrUtil.equalsAnyIgnoreCase(text, "success", "failed", "cancelled", "canceled", "lost", "timeout");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 等待节点回执的超时时间（节点侧 TERM → 5s → KILL，这里留足余量）
+     */
+    private static final long NODE_CANCEL_WAIT_MILLIS = 15_000L;
 
     // ------------------------------------------------------------------ 内部实现
 
@@ -300,6 +372,9 @@ class RemoteBuildRunner implements BuildRunner {
         Assert.state(AgentPackageResolver.hasCapability(info, AgentPackageResolver.CAPABILITY_BUILD),
             I18nMessageUtil.get("i18n.build_node_unsupported_capability.6b02"));
 
+        // 服务端派发配额：机器资产的「构建并发上限」真正生效的地方，插件端配额继续做本机硬上限兜底
+        this.acquireDispatchQuota();
+
         String script = owner.preparedScript();
         Assert.notNull(script, I18nMessageUtil.get("i18n.no_command_to_execute.340b"));
 
@@ -319,7 +394,7 @@ class RemoteBuildRunner implements BuildRunner {
         job.put("cacheBuild", buildExtraModule.getCacheBuild() == null || buildExtraModule.getCacheBuild());
         job.put("timeoutSec", DEFAULT_JOB_TIMEOUT_SEC);
         job.put("script", script);
-        job.put("shellSuffix", org.dromara.jpom.util.CommandUtil.SUFFIX);
+        job.put("shellSuffix", CommandUtil.SUFFIX);
         job.put("strict", buildExtraModule.strictlyEnforce());
         job.put("resultDirFile", buildInfoModel.getResultDirFile());
         job.put("excludeReleaseAnt", StrUtil.emptyToDefault(buildExtraModule.getExcludeReleaseAnt(), StrUtil.EMPTY));
@@ -375,7 +450,7 @@ class RemoteBuildRunner implements BuildRunner {
 
     private void submitJob(JSONObject job) {
         for (int i = 0; i < BUSY_RETRY_COUNT; i++) {
-            cn.keepbx.jpom.model.JsonMessage<JSONObject> message = client.start(job);
+            JsonMessage<JSONObject> message = client.start(job);
             int code = message.getCode();
             if (code == 200) {
                 return;
@@ -407,6 +482,130 @@ class RemoteBuildRunner implements BuildRunner {
             throw new IllegalStateException(StrUtil.emptyToDefault(this.socket.getCloseStatusMsg(),
                 I18nMessageUtil.get("i18n.build_node_log_connect_failed.0e8c")));
         }
+        this.lastFrameAt = System.currentTimeMillis();
+        this.startLogWatchdog();
+    }
+
+    /**
+     * 启动断流看门狗：事件流静默断开时按节点任务状态对账，避免构建一直停在「构建中」。
+     * <p>
+     * 节点侧订阅者可能因输出洪峰被摘除（插件端会自行续订），但连接仍可能被对端关闭；
+     * 本类只注册了 onMessage，没有 onClose 回调，只能靠「心跳停止/连接断开」判活。
+     */
+    private void startLogWatchdog() {
+        this.logWatchdogStopped = false;
+        Thread thread = new Thread(this::watchLogStream, "jpom-build-log-watchdog-" + this.logId);
+        thread.setDaemon(true);
+        this.logWatchdog = thread;
+        thread.start();
+    }
+
+    private void stopLogWatchdog() {
+        this.logWatchdogStopped = true;
+        Thread thread = this.logWatchdog;
+        if (thread != null) {
+            thread.interrupt();
+        }
+    }
+
+    private void watchLogStream() {
+        while (!this.logWatchdogStopped && this.session != null && !this.session.isExited()) {
+            try {
+                TimeUnit.MILLISECONDS.sleep(LOG_STREAM_WATCHDOG_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (this.logWatchdogStopped || this.session.isExited()) {
+                return;
+            }
+            try {
+                this.reconcileLogStream();
+            } catch (Exception e) {
+                log.warn(I18nMessageUtil.get("i18n.build_node_log_stream_reconcile_failed.5c7e"), e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 断流对账：流已断开或长时间无帧时，先查节点任务状态；终态直接收敛，仍在运行则带 seq 续传。
+     */
+    private void reconcileLogStream() {
+        IProxyWebSocket current = this.socket;
+        boolean disconnected = current == null || !current.isConnected();
+        long idle = System.currentTimeMillis() - this.lastFrameAt;
+        if (!disconnected && idle < LOG_STREAM_IDLE_MS) {
+            return;
+        }
+        JSONObject data = this.queryNodeStatus();
+        if (data == null) {
+            return;
+        }
+        String state = data.getString("state");
+        if (isTerminalNodeState(state)) {
+            int exitCode = data.getIntValue("exitCode");
+            String message = data.getString("message");
+            this.stopLogWatchdog();
+            if (this.session.applyTerminal(state, exitCode, message)) {
+                this.systemLog(I18nMessageUtil.get("i18n.build_node_log_stream_lost_reconciled.7d2a"), state);
+            }
+            return;
+        }
+        this.reconnectLogStream();
+    }
+
+    private JSONObject queryNodeStatus() {
+        if (this.client == null) {
+            return null;
+        }
+        try {
+            JsonMessage<JSONObject> status = this.client.status(this.logId);
+            return status == null ? null : status.getData();
+        } catch (Exception e) {
+            log.warn(I18nMessageUtil.get("i18n.build_node_log_stream_reconcile_failed.5c7e"), e.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean isTerminalNodeState(String state) {
+        return StrUtil.equalsAnyIgnoreCase(state, BuildBuildNodeState.SUCCESS, BuildBuildNodeState.FAILED,
+            BuildBuildNodeState.CANCELLED, BuildBuildNodeState.TIMEOUT, BuildBuildNodeState.SKIPPED,
+            BuildBuildNodeState.LOST);
+    }
+
+    /**
+     * 断流续传：从已消费的最大 seq 重新订阅，事件流继续推进（不误判失败）。
+     */
+    private void reconnectLogStream() {
+        if (this.session == null || this.session.isExited() || this.client == null) {
+            return;
+        }
+        try {
+            int fromSeq = (int) this.session.getLastSeq();
+            this.closeSocket();
+            IProxyWebSocket renewed = this.client.openLog(this.logId, fromSeq);
+            renewed.onMessage(this::onFrame);
+            if (!renewed.connectBlocking()) {
+                IoUtil.close(renewed);
+                return;
+            }
+            this.socket = renewed;
+            this.lastFrameAt = System.currentTimeMillis();
+            this.systemLog(I18nMessageUtil.get("i18n.build_node_log_stream_reconnected.9f31"), String.valueOf(fromSeq));
+        } catch (Exception e) {
+            log.warn(I18nMessageUtil.get("i18n.build_node_log_stream_reconnect_failed.1a44"), e.getMessage());
+        }
+    }
+
+    /**
+     * 写一条系统日志；构建已收尾（日志关闭）时忽略
+     */
+    private void systemLog(String message, String arg) {
+        try {
+            this.logRecorder.system(message, arg);
+        } catch (Exception ignore) {
+            // 日志已关闭：对账结果已经进入 session，不影响构建推进
+        }
     }
 
     /**
@@ -418,6 +617,7 @@ class RemoteBuildRunner implements BuildRunner {
         if (StrUtil.isEmpty(message)) {
             return;
         }
+        this.lastFrameAt = System.currentTimeMillis();
         JSONObject json;
         try {
             json = JSON.parseObject(message);
@@ -510,7 +710,7 @@ class RemoteBuildRunner implements BuildRunner {
         log.warn(I18nMessageUtil.get("i18n.build_node_stage_exception.1c47"), stage, e.getMessage());
         try {
             if (client != null) {
-                cn.keepbx.jpom.model.JsonMessage<JSONObject> message = client.status(this.logId);
+                JsonMessage<JSONObject> message = client.status(this.logId);
                 JSONObject data = message.getData();
                 if (data != null) {
                     String state = data.getString("state");
@@ -617,6 +817,60 @@ class RemoteBuildRunner implements BuildRunner {
         } catch (Exception e) {
             log.warn(I18nMessageUtil.get("i18n.build_node_history_update_failed.9c1b"), e.getMessage());
         }
+    }
+
+    /**
+     * 取服务端派发配额（机器资产的「构建并发上限」）：取不到就排队等，等待超时/被取消直接失败
+     * <p>
+     * 配额来源是机器资产字段（默认 1，最小 1），等待上限是 {@code jpom.build.node-wait-minutes}（默认 30 分钟，
+     * 填 0 表示不排队）。插件端的 {@code jpom.build.max-concurrency} 仍是本机硬上限：服务端配额比它大时，
+     * 多余任务会在插件端拿到 409 并按既有逻辑重试。
+     * </p>
+     */
+    private void acquireDispatchQuota() {
+        Integer configured = this.machineNodeModel.getBuildMaxConcurrency();
+        int limit = configured == null || configured <= 0 ? 1 : configured;
+        BuildExtConfig buildExtConfig = SpringUtil.getBean(BuildExtConfig.class);
+        int waitMinutes = Math.max(buildExtConfig.getNodeWaitMinutes(), 0);
+        long waitMillis = TimeUnit.MINUTES.toMillis(waitMinutes);
+        String machineId = this.machineNodeModel.getId();
+        String machineName = StrUtil.emptyToDefault(this.machineNodeModel.getName(), machineId);
+        String buildId = this.taskData.buildInfoModel.getId();
+        this.dispatchQuotaMachineId = machineId;
+        BuildNodeDispatchQueue.Result result = BuildNodeDispatchQueue.acquire(machineId, limit, waitMillis,
+            (running, capacity) -> logRecorder.system(I18nMessageUtil.get("i18n.build_node_quota_waiting.7d21"),
+                machineName, running, capacity),
+            () -> ExecutionRegistry.isCancelRequested(buildId));
+        if (result == BuildNodeDispatchQueue.Result.ACQUIRED) {
+            this.dispatchQuotaHeld = true;
+            return;
+        }
+        if (result == BuildNodeDispatchQueue.Result.CANCELLED) {
+            throw new DiyInterruptException(I18nMessageUtil.get("i18n.manual_cancel.8464"));
+        }
+        throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.build_node_quota_timeout.4b8e"),
+            machineName, limit, waitMinutes));
+    }
+
+    /**
+     * 归还派发配额（幂等）
+     */
+    private void releaseDispatchQuota() {
+        if (!this.dispatchQuotaHeld) {
+            return;
+        }
+        this.dispatchQuotaHeld = false;
+        BuildNodeDispatchQueue.release(this.dispatchQuotaMachineId);
+    }
+
+    /**
+     * 收尾：归还派发配额并关闭事件流连接（幂等）
+     */
+    @Override
+    public void close() {
+        this.stopLogWatchdog();
+        this.releaseDispatchQuota();
+        this.closeSocket();
     }
 
     private void closeSocket() {

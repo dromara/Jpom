@@ -1,0 +1,48 @@
+{
+  "plugin": "maven",
+  "displayName": "Apache Maven",
+  "versionMode": "exact",
+  "defaultVersion": "3.9.16",
+  "fallbackVersions": [
+    "3.10.2",
+    "3.9.16"
+  ],
+  "downloadSources": [
+    {
+      "id": "tuna",
+      "name": "清华大学 TUNA 镜像",
+      "kind": "mirror",
+      "url": "https://mirrors.tuna.tsinghua.edu.cn/apache/maven/maven-3/${version}/binaries/apache-maven-${version}-bin.tar.gz"
+    },
+    {
+      "id": "huaweicloud",
+      "name": "华为云镜像",
+      "kind": "mirror",
+      "url": "https://repo.huaweicloud.com/apache/maven/maven-3/${version}/binaries/apache-maven-${version}-bin.tar.gz"
+    },
+    {
+      "id": "apache-archive",
+      "name": "Apache 归档（历史版本）",
+      "kind": "archive",
+      "url": "https://archive.apache.org/dist/maven/maven-3/${version}/binaries/apache-maven-${version}-bin.tar.gz"
+    }
+  ],
+  "versionCatalogs": [
+    {
+      "id": "apache-current",
+      "name": "Apache 当前发布",
+      "type": "html-regex",
+      "url": "https://dlcdn.apache.org/maven/maven-3/",
+      "pattern": "(\\d+\\.\\d+\\.\\d+)/",
+      "sort": "desc"
+    },
+    {
+      "id": "apache-archive",
+      "name": "Apache 归档（全量）",
+      "type": "html-regex",
+      "url": "https://archive.apache.org/dist/maven/maven-3/",
+      "pattern": "(\\d+\\.\\d+\\.\\d+)/",
+      "sort": "desc"
+    }
+  ]
+}

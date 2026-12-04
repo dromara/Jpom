@@ -135,6 +135,11 @@ instance.interceptors.response.use(
       })
     } else if (!error.response.config.headers[NO_NOTIFY_KEY]) {
       const { status, statusText, data } = error.response
+      if (isResponseBody(data) || data instanceof Blob) {
+        // 响应体是服务端标准 IResponse（HTTP 状态码不再是 200 的唯一出口）或 blob 下载类的错误体：
+        // 提示与流程由 request() 统一处理，这里再弹一条「网络错误 状态码 xxx」只会盖住真正的业务提示
+        return Promise.reject(error)
+      }
       if (!status) {
         $notification.error({
           key: 'network-error-no-response',
@@ -152,6 +157,34 @@ instance.interceptors.response.use(
     return Promise.reject(error)
   }
 )
+
+/**
+ * 判断响应体是否是服务端标准 IResponse 结构
+ * <p>
+ * 只有这种结构才带业务错误码（code/msg/data）；HTML 错误页、网关纯文本之类的响应体不算
+ * @param data 响应体
+ */
+function isResponseBody(data: any): data is IResponse<any> {
+  return !!data && typeof data === 'object' && typeof (data as IResponse<any>).code === 'number'
+}
+
+/**
+ * 取出错误响应里的标准 IResponse
+ * <p>
+ * responseType 为 blob 的下载类接口，错误体也会被包成 Blob，需要先解析成文本再判断
+ * @param error axios 错误
+ */
+async function readErrorBody<T>(error: unknown): Promise<IResponse<T> | undefined> {
+  let data: any = (error as AxiosError<IResponse<T>>)?.response?.data
+  if (data instanceof Blob) {
+    try {
+      data = JSON.parse(await data.text())
+    } catch {
+      return undefined
+    }
+  }
+  return isResponseBody(data) ? (data as IResponse<T>) : undefined
+}
 
 /**
  * 请求封装
@@ -172,7 +205,19 @@ async function request<T = any>(arg: string | AxiosRequestConfig, config?: Axios
           ...config
         }
       : arg
-  const response = await instance.request<IResponse<T>>(options)
+  let response: AxiosResponse<IResponse<T>>
+  try {
+    response = await instance.request<IResponse<T>>(options)
+  } catch (error) {
+    // 服务端错误响应使用真实 HTTP 状态码（404/5xx），但响应体仍是标准 IResponse：
+    // 继续按响应体 code 走下面的提示与流程，调用方拿到的结果与旧版（HTTP 一律 200）完全一致
+    const body = await readErrorBody<T>(error)
+    if (!body) {
+      throw error
+    }
+    const failed = (error as AxiosError<IResponse<T>>).response as AxiosResponse<IResponse<T>>
+    response = { ...failed, data: body }
+  }
   const { data } = response
   // 登录失效
   if (data.code === 800) {

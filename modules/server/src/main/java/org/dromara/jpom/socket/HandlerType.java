@@ -34,11 +34,11 @@ public enum HandlerType {
     /**
      * 系统日志
      */
-    systemLog(SystemLogHandler.class, null),
+    systemLog(SystemLogHandler.class, null, true),
     /**
      * 插件端日志
      */
-    agentLog(AgentLogHandler.class, null),
+    agentLog(AgentLogHandler.class, null, true),
     /**
      * 项目控制台和首页监控
      */
@@ -67,11 +67,16 @@ public enum HandlerType {
      * 容器 终端
      */
     docker(DockerCliHandler.class, DockerInfoService.class, MachineDockerServer.class, "machineDockerId"),
-    freeScript(FreeScriptHandler.class, null),
+    freeScript(FreeScriptHandler.class, null, true),
     ;
     final Class<?> handlerClass;
 
     final Class<? extends BaseWorkspaceService<?>> serviceClass;
+    /**
+     * 系统级入口：数据不属于任何工作空间（服务端日志、插件端日志、机器自由脚本），
+     * 授权按系统管理员判定，不做工作空间功能权限校验
+     */
+    final boolean systemLevel;
     final Class<? extends BaseDbService<?>> assetsServiceClass;
     /**
      * 资产关联字段
@@ -84,6 +89,17 @@ public enum HandlerType {
         this.serviceClass = serviceClass;
         this.assetsServiceClass = null;
         this.assetsLinkDataId = null;
+        this.systemLevel = false;
+    }
+
+    HandlerType(Class<?> handlerClass,
+                Class<? extends BaseWorkspaceService<?>> serviceClass,
+                boolean systemLevel) {
+        this.handlerClass = handlerClass;
+        this.serviceClass = serviceClass;
+        this.assetsServiceClass = null;
+        this.assetsLinkDataId = null;
+        this.systemLevel = systemLevel;
     }
 
     HandlerType(Class<?> handlerClass,
@@ -94,5 +110,6 @@ public enum HandlerType {
         this.serviceClass = serviceClass;
         this.assetsServiceClass = assetsServiceClass;
         this.assetsLinkDataId = assetsLinkDataId;
+        this.systemLevel = false;
     }
 }

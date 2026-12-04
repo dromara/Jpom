@@ -22,6 +22,16 @@
 
     <fileSets>
         <!-- 打包Jpom 管理命令文件-->
+        <!--统一插件端 systemd 单元安装器：与 Go 插件端共用同一份（单一真源在 script/agent-service/）-->
+        <fileSet>
+            <directory>../../script/agent-service</directory>
+            <outputDirectory>bin</outputDirectory>
+            <includes>
+                <include>install-service.sh</include>
+            </includes>
+            <fileMode>0755</fileMode>
+            <lineEnding>unix</lineEnding>
+        </fileSet>
         <fileSet>
             <directory>./src/main/bin</directory>
             <outputDirectory>bin</outputDirectory>

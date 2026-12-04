@@ -13,6 +13,15 @@ import axios from './config'
 import { loadRouterBase } from './config'
 
 /**
+ * 支持「版本快照 / 快速回滚」的发布方式（与服务端 BuildVersionService#supportsSnapshot 同一组码值）
+ * <p>
+ * 1 = 节点分发、2 = 项目、7 = SSH 项目；其余发布方式（SSH / 本地命令 / Docker 镜像 / FTP / 文件中心）
+ * 是把产物直接推到任意目标，没有版本落点，前端据此禁用开关与回滚入口。
+ * </p>
+ */
+export const VERSION_SNAPSHOT_RELEASE_METHODS = [1, 2, 7]
+
+/**
  * 构建列表
  * @param {
  *  group: 分组名称
@@ -367,7 +376,9 @@ export const statusMap = {
   7: t('i18n_b4fc1ac02c'),
   8: t('i18n_979b7d10b0'),
   9: t('i18n_81afd9e713'),
-  10: t('i18n_8160b4be4e')
+  10: t('i18n_8160b4be4e'),
+  // 取消中（2.11.16 追加）：已受理取消、等待进程树退出，必须与「已取消」区分展示
+  11: t('i18n_2c7b0a61f3')
 }
 export const statusColor = {
   1: 'orange',
@@ -379,7 +390,8 @@ export const statusColor = {
   7: '',
   8: 'blue',
   9: 'orange',
-  10: 'red'
+  10: 'red',
+  11: 'blue'
 }
 
 export const releaseMethodMap = {
@@ -390,7 +402,9 @@ export const releaseMethodMap = {
   4: t('i18n_b71a7e6aab'),
   5: t('i18n_9136e1859a'),
   6: 'FTP',
-  7: t('i18n_8215da30b4')
+  7: t('i18n_8215da30b4'),
+  // 8 = 文件中心（产物存入 系统管理 → 文件中心，不落到节点/项目）
+  8: t('i18n_pipeline_target_file_storage')
 }
 
 export const triggerBuildTypeMap = {
@@ -404,4 +418,32 @@ export const buildModeMap = {
   0: t('i18n_69c3b873c1'),
   1: t('i18n_685e5de706'),
   2: t('i18n_c6f399f36c')
+}
+
+/**
+ * 容器构建依赖插件（uses: java/maven/node/go/gradle/python3）当前可下载的版本
+ *
+ * 服务端有界并行抓取各插件的版本目录（总预算 10s），单个插件超时降级为内置推荐版本并标记 degraded。
+ *
+ * @param params { plugin?: string, refresh?: boolean } 不传 plugin 返回全部插件；
+ *  refresh=true 时要求服务端清空元数据与版本缓存后重新读取 sources.json（含外部配置）
+ */
+export function getDockerPluginVersions(params) {
+  return axios({
+    url: '/build/docker/plugin-versions',
+    method: 'get',
+    params
+  })
+}
+
+/**
+ * 实时探测某个插件版本在各个镜像源的可用性
+ * @param params { plugin: string, version: string }
+ */
+export function probeDockerPluginVersion(params) {
+  return axios({
+    url: '/build/docker/plugin-version-probe',
+    method: 'get',
+    params
+  })
 }

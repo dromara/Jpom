@@ -1,0 +1,3 @@
+alterType,tableName,name,type,len,defaultValue,comment,notNull
+ADD,MACHINE_NODE_INFO,jpomServiceUnit,String,120,,插件端所在的 systemd 单元（空串表示未由单元托管 空值表示老版本未上报）,false
+ADD,MACHINE_NODE_INFO,jpomHostId,String,40,,插件端上报的主机标识摘要（machine-id 摘要 用于识别同机多插件端）,false

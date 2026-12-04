@@ -292,6 +292,7 @@ func (e *Executor) newExecution(item map[string]any, executeID, args string, par
 		return nil, err
 	}
 	environment.PutStr(params)
+	environment.PutStr(scriptExecMark())
 	command := buildCommand(scriptPath, args)
 	execution := &Execution{
 		ID:         executeID,
@@ -337,6 +338,15 @@ func buildCommand(scriptPath, args string) []string {
 }
 
 // mergeEnvironment overlays values on top of the inherited process environment.
+// scriptExecEnv 由 Jpom 脚本执行环境注入，插件端启停脚本据此拒绝「在脚本里启动常驻插件端」
+const scriptExecEnv = "JPOM_SCRIPT_EXEC"
+
+// scriptExecMark 返回脚本执行环境标记（抽成函数便于单测与两处复用）。
+// 脚本进程属于插件端进程树，拉起的常驻进程会继承其 systemd cgroup，插件端重启时会被连带终止。
+func scriptExecMark() map[string]string {
+	return map[string]string{scriptExecEnv: "1"}
+}
+
 func mergeEnvironment(values map[string]string) []string {
 	inherited := os.Environ()
 	result := make([]string, 0, len(inherited)+len(values))

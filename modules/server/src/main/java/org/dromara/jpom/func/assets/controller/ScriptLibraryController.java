@@ -31,6 +31,8 @@ import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceFinder;
+import org.dromara.jpom.pipeline.ref.PipelineReferenceKind;
 import org.dromara.jpom.permission.SystemPermission;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
@@ -55,9 +57,12 @@ import java.util.List;
 public class ScriptLibraryController extends BaseServerController {
 
     private final ScriptLibraryServer scriptLibraryServer;
+    private final PipelineReferenceFinder pipelineReferenceFinder;
 
-    public ScriptLibraryController(ScriptLibraryServer scriptLibraryServer) {
+    public ScriptLibraryController(ScriptLibraryServer scriptLibraryServer,
+                                   PipelineReferenceFinder pipelineReferenceFinder) {
         this.scriptLibraryServer = scriptLibraryServer;
+        this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
     @PostMapping(value = "list-data", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -154,6 +159,8 @@ public class ScriptLibraryController extends BaseServerController {
     @RequestMapping(value = "del", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<String> del(String id, HttpServletRequest request) {
+        // 流水线通知阶段把脚本库条目当通知渠道，删掉会让通知静默失败
+        pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.SCRIPT_LIBRARY, id, request);
         ScriptLibraryModel server = scriptLibraryServer.getByKey(id);
         if (server != null) {
             // 删除节点中的脚本

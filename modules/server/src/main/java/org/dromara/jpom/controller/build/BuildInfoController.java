@@ -52,6 +52,7 @@ import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.data.SshProjectModel;
 import org.dromara.jpom.model.enums.BuildMode;
 import org.dromara.jpom.model.enums.BuildReleaseMethod;
+import org.dromara.jpom.util.BuildExtraDataUtil;
 import org.dromara.jpom.model.script.ScriptModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
@@ -60,6 +61,7 @@ import org.dromara.jpom.plugin.PluginFactory;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.DbBuildHistoryLogService;
 import org.dromara.jpom.service.dblog.RepositoryService;
+import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.dromara.jpom.service.docker.DockerInfoService;
 import org.dromara.jpom.service.node.NodeService;
 import org.dromara.jpom.service.node.ftp.FtpService;
@@ -106,6 +108,7 @@ public class BuildInfoController extends BaseServerController {
     private final NodeService nodeService;
     private final MachineNodeServer machineNodeServer;
     private final SshProjectService sshProjectService;
+    private final RepositoryAccessService repositoryAccessService;
 
     public BuildInfoController(DbBuildHistoryLogService dbBuildHistoryLogService,
                                SshService sshService, FtpService ftpService,
@@ -118,7 +121,8 @@ public class BuildInfoController extends BaseServerController {
                                MachineDockerServer machineDockerServer,
                                NodeService nodeService,
                                MachineNodeServer machineNodeServer,
-                               SshProjectService sshProjectService) {
+                               SshProjectService sshProjectService,
+                               RepositoryAccessService repositoryAccessService) {
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.sshService = sshService;
         this.ftpService = ftpService;
@@ -132,6 +136,7 @@ public class BuildInfoController extends BaseServerController {
         this.nodeService = nodeService;
         this.machineNodeServer = machineNodeServer;
         this.sshProjectService = sshProjectService;
+        this.repositoryAccessService = repositoryAccessService;
     }
 
     /**
@@ -351,8 +356,8 @@ public class BuildInfoController extends BaseServerController {
                                             String buildEnvParameter,
                                             String buildNodeId,
                                             HttpServletRequest request) {
-        // 根据 repositoryId 查询仓库信息
-        RepositoryModel repositoryModel = repositoryService.getByKey(repositoryId, request);
+        // 根据 repositoryId 查询仓库信息（含共享给当前空间的仓库）
+        RepositoryModel repositoryModel = repositoryAccessService.getVisible(repositoryId, request, true);
         Assert.notNull(repositoryModel, I18nMessageUtil.get("i18n.invalid_repository_info.b4ad"));
         // 如果是 GIT 需要检测分支是否存在
         if (RepositoryModel.RepoType.Git.getCode() == repositoryModel.getRepoType()) {
@@ -428,7 +433,8 @@ public class BuildInfoController extends BaseServerController {
         Assert.notNull(releaseMethod1, I18nMessageUtil.get("i18n.incorrect_publish_method.e095"));
         buildInfoModel.setReleaseMethod(releaseMethod1.getCode());
         // 把 extraData 信息转换成 JSON 字符串 ,不能直接使用 io.jpom.build.BuildExtraModule
-        JSONObject jsonObject = JSON.parseObject(extraData);
+        // extraData 是可选参数：接口直连（脚本/第三方对接）可能不传，历史/异常输入也不能变成 500 空指针
+        JSONObject jsonObject = BuildExtraDataUtil.parse(extraData);
 
         // 验证发布方式 和 extraData 信息
         if (releaseMethod1 == BuildReleaseMethod.Project) {
@@ -703,7 +709,7 @@ public class BuildInfoController extends BaseServerController {
         // 根据 repositoryId 查询仓库信息（按当前工作空间校验仓库归属，避免跨工作空间访问）
         // 注意：这里必须 fill=false，RepositoryService.fillSelectResult 会把密码/私钥脱敏置空，
         // 传给 git 插件后就是空凭证，表现为 HTTP 账号密码认证失败、SSH Auth fail for methods 'publickey'
-        RepositoryModel repositoryModel = repositoryService.getByKey(repositoryId, request, false);
+        RepositoryModel repositoryModel = repositoryAccessService.getVisible(repositoryId, request, false);
         Assert.notNull(repositoryModel, I18nMessageUtil.get("i18n.invalid_repository_info.b4ad"));
         //
         Assert.state(repositoryModel.getRepoType() == 0, I18nMessageUtil.get("i18n.only_git_repositories_have_branch_info.d7f7"));

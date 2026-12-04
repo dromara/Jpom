@@ -45,12 +45,26 @@ DEFAULT_TESTS=(
 	# 通用分页过滤：字段名白名单/值绑定/`:in` 后缀（2.11.13 工作空间隔离回归的守卫）
 	BaseDbServiceListPageFilterTest
 	BaseDbServiceBuildWhereTest
+	# 启动时空分组修复：group / groupName 两种字段都要覆盖，NULL 与空串都必须被修复（2026-11-26 流水线分组）
+	BaseDbServiceGroupRepairSqlTest
+	# 在线升级页升级包总览：混合集群必须同时给出 Java 与 Go 两类包状态（2026-11-26 群反馈）
+	AgentUpgradeOverviewServiceTest
+	# 版本清单里的 Go 升级容器地址解析（jpom-core RemoteVersion）：auth/顶层、token 替换、平台 key 兼容
+	RemoteVersionGoUrlTest
 	# 服务端强制过滤条件 vs 客户端同字段参数冲突（P1-1 / P1-2 / P2-1 的守卫）
 	BaseDbServiceForcedFilterTest
 	ProjectManageControlExportDataTest
 	RepositoryControllerWorkspaceTest
+	# 流水线引用完整性：删除被引用实体前拦截 + 保存时校验引用存在（2026-11-27 悬空仓库导致编辑页报「无效的仓库信息」）
+	PipelineReferenceFinderTest
+	# 流水线 YAML 配置读写：键表/别名/行列定位/导出导入自洽（2026-11-27 流水线 YAML 配置面）
+	PipelineYamlCodecTest
+	# 节点构建日志流：断流续传 + 终态对账 + 看门狗退出（2026-11-28 群反馈「节点构建一直停在构建中」）
+	RemoteBuildSessionTest
 	# 构建「获取分支」必须用 fill=false 取仓库凭证（2.11.13 起仓库密码/私钥被脱敏导致 git 认证失败的守卫）
 	BuildInfoControllerBranchListTest
+	# 构建扩展数据解析：空/非法 extraData 不得变成 500 空指针（#126 复测发现）
+	BuildExtraDataUtilTest
 	# 仓库编辑凭据回填必须走 scoped 查询：跨工作空间仓库 id 不得把别的仓库密码交给调用者的 gitUrl（2026-11-19 安全报告）
 	RepositoryControllerEditCredentialTest
 	RepositoryServiceFillSelectResultTest
@@ -59,8 +73,12 @@ DEFAULT_TESTS=(
 	PermissionInterceptorNodeDataTest
 	# IP 访问判定：读不到 IP 配置必须回「配置读取失败」而不是 999 IP 拒绝（2026-11-21 重启计划群反馈）
 	IpInterceptorAccessTest
+	# 安装包下载超时/403/非 2xx 行为（历史缺陷：hutool 默认无限等待，导致「下载升级包」永久挂起、插件端升级每版失败）
+	RemoteVersionDownloadTimeoutTest
 	# WebSocket 握手鉴权（Origin / 会话 / 禁用账号）
 	ServerWebSocketInterceptorTest
+	# WebSocket 功能权限口径：资产页/系统级入口（无工作空间）交回系统管理员判定，不得拼 "null-<METHOD>" 查绑定（2026-12-03 优质用户群反馈）
+	ServerWebSocketInterceptorWorkspaceScopeTest
 	# 文件日志监听器会话/Tailer 生命周期（agent 控制台 OOM 回归守卫）
 	BaseFileTailWatcherTest
 	# 文件系统统计过滤：macOS APFS 同容器多卷 / Linux tmpfs+网络盘不得重复累加硬盘总量（2026-11-20 重启计划群反馈回归守卫）
@@ -85,6 +103,10 @@ DEFAULT_TESTS=(
 	TunnelRequestBodyTest
 	# 严格构建：中间命令失败立即中断（仅严格 + sh 注入 set -e/pipefail，Gitee ICW9KZ）
 	BuildExecuteManageScriptTest
+	# 构建节点派发配额：机器资产「构建并发上限」真正生效（2026-11-27 群反馈「两处都配、只有一处生效」）
+	BuildNodeDispatchQueueTest
+	# 版本快照支持矩阵：SSH/FTP/Docker/本地命令/文件中心 不产生版本（2026-11-27 群反馈「SSH 发布看不到版本」）
+	BuildVersionServiceReleaseScopeTest
 	# 节点在线升级：引擎判定（engine/旧 Go 端 jarFile 兜底）、Go 升级容器解析、下载地址推导、版本/降级/最低兼容
 	AgentPackageResolverTest
 	# 在线升级发布包解析：tar.gz/.tgz 提取 lib jar（tar.gz 优先、回退 zip 的下载地址推导），zip/jar 历史行为不回退
@@ -93,6 +115,15 @@ DEFAULT_TESTS=(
 	# 远端版本信息刷新语义：动作侧重试→缓存兜底→可读文案（2.11.14.7 升级/下载链路，共享 common 收口）
 	RemoteVersionResolverTest
 	RemoteVersionDownloadMessageTest
+	# 流水线运行日志按窗口读取（长日志不再每次整文件进内存）
+	PipelineLogReaderTest
+	# 流水线仓库源：克隆深度必须切系统 git（2026-11-26 群反馈「浅克隆不生效」的守卫）+ 源码缓存行为
+	PipelineSourceSyncParameterTest
+	PipelineSourceCacheTest
+	# 流水线触发上下文：开放接口纯 token 触发必须绑定触发用户/系统身份（2026-11-26「没有对应的用户」缺陷的守卫）
+	PipelineRunnerTriggerUserContextTest
+	# 触发器统一收口点：查不到 405 / token 生成与重置唯一路径 / 响应 key 与历史一致（B-041 同类缺陷的守卫）
+	TriggerUrlAssemblerTest
 	UploadShardingExtensionTest
 	# 安全修复的既有单测（文件中心 SQL 注入 / 查询值绑定 / 日志路径穿越 / token 等）
 	FileStorageApiControllerSortTest
@@ -131,6 +162,8 @@ DEFAULT_TESTS=(
 	BuildExtraModuleReleaseFailFastTest
 	# 多目标发布行为：全部成功 / 首个失败即停并跳过剩余 / 关闭开关继续但仍判失败 / 空目标 / 异常无消息 / 首尾空白
 	MultiTargetReleaseTest
+	# 发布命令退出码口径：-1（读不到）在严格执行下判失败、非 0 未开严格只记录（2026-11-25 群反馈）
+	ReleaseCommandExitCodeTest
 	# 「被构建引用」匹配：SSH 项目多选后必须按成员精确匹配（整体等值会漏、like 子串会误伤）
 	BuildInfoReleaseTargetMatcherTest
 	# SSH 项目多选发布保存：目标去重 / 保序 / 忽略空值（接口直传与前端数组 join 同一口径）
@@ -140,6 +173,59 @@ DEFAULT_TESTS=(
 	# SSH 项目（无插件端）接口契约 + 版本快照远端解析/过滤（构建历史快速回滚，2026-11-20）
 	SshProjectControllerTest
 	SshProjectVersionServiceTest
+	# 流水线事件钩子（脚本/webhook）与运行状态机（2.11.16）：事件匹配、单条失败不影响其它、终态不可被改写
+	PipelineHookDispatchTest
+	PipelineRunStateTest
+	PipelineEngineListenerTest
+	ScriptHookHandlerTest
+	# SSH 终端会话录制（asciicast v2 写入、OSC 133/633 命令标记解析）：开关关闭零产物、标记跨包解析、写入异常不影响会话
+	AsciicastTerminalRecorderTest
+	OscMarkerScannerTest
+	# 文件中心发布方式注册（码值 8 只追加）与事件钩子配置校验（未知事件/非法地址必须在保存时拦下）
+	FileStorageReleaseTargetTest
+	PipelineDefinitionHooksTest
+	# 流水线补齐在线构建等价能力（2026-11）：变量/选项/差异构建/产物收口/保留策略
+	PipelineVariableResolverTest
+	PipelineOptionsTest
+	PipelineDiffGuardTest
+	PipelineArtifactStoreTest
+	PipelineRunRetentionTest
+	PipelineRunModeTest
+	PipelineArtifactResolverTest
+	PipelineVersionFacadeTest
+	PipelineWorkspaceReuseTest
+	# 流水线分阶段日志：区间索引与字节游标读取、运行日志记录器、阶段索引边界（2026-11-28 阶段日志与执行节点合并）
+	PipelineRunLogTest
+	PipelineStageLogIndexTest
+	PipelineLogReaderRangeTest
+	# SSH 隧道（端口转发）：参数校验/端口探测、SOCKS5 报文、保存时的资产归属覆盖与端口冲突（2026-11-30）
+	SshTunnelChecksTest
+	Socks5ProtocolTest
+	SshTunnelModelTest
+	SshTunnelServiceSaveTest
+	# 错误响应使用真实 HTTP 状态码：未匹配路径 404、响应体 code 与状态码同口径（2026-11-30）
+	MyErrorControllerTest
+	# 节点构建生命周期：阶段失败/抛异常也必须归还派发配额与事件流连接（2026-11-30 复核修复）
+	PipelineNodeBuildRunnerLifecycleTest
+	# 国际化取文降级：MessageSource 解析失败不得把进程毒成 NoClassDefFoundError（2026-11-30 复核修复）
+	I18nMessageUtilFallbackTest
+	# 插件端升级失败可诊断：重连超时提示含等待时长/最后错误/恢复命令（按引擎给 AgentGo.sh / Agent.sh，2026-12-01）
+	AgentUpgradeDiagnosticsTest
+	# 容器构建插件下载源：sources.json 与 install.sh 一致、URL 渲染、版本目录解析、探测摘要（2026-12-03）
+	PluginSourceRegistryTest
+	# 仓库跨工作空间共享：共享内核注册表、可见性判定（当前空间 + GLOBAL + 被共享）、撤销后即刻拒绝（2026-12-03）
+	ShareableRegistryTest
+	RepositoryAccessServiceTest
+	# 分组下拉口径：工作空间 + GLOBAL 两空间合并（改回单空间必失败）与共享仓库分组进入下拉（2026-12-03）
+	BaseGlobalOrWorkspaceServiceGroupTest
+	# SSH 资产监控探测到的插件端引擎归一化：只有 Go 插件端时必须是 go、两种都在时 java,go、无进程为空（不能默认 java）
+	AgentEngineDetectTest
+	# SSH 凭据失效后的失败退避/熔断：连续失败达阈值暂停自动监控、成功即清零、强制重试跳过下一轮（2026-12-03 群反馈）
+	ConnectFailureGuardTest
+	# 插件端托管事实解析：cgroup v1/v2、会话作用域/容器根、machine-id 只上报摘要（2026-12-03 复查遗留）
+	ProcessIsolationTest
+	# 同机多插件端落在同一 systemd 单元的连带风险：双侧告警、跨主机/跨单元/未上报不误报（2026-12-03 复查遗留）
+	AgentIsolationDiagnosticsTest
 )
 
 MVN_BIN=${MVN:-mvn}
@@ -197,9 +283,8 @@ if [ "$ALL_TESTS" = "1" ]; then
 	echo "==> 运行 modules/server 全部单测（--all）"
 else
 	test_filter=$(IFS=,; echo "${DEFAULT_TESTS[*]}")
-	if [ -n "$EXTRA_TESTS" ]; then
-		test_filter="${test_filter},${EXTRA_TESTS}"
-	fi
+	# 额外测试不拼进这条超长 -Dtest（surefire 2.22 在超长列表下会静默跳过尾部类，2026-11-25 实测），
+	# 改为后面单独一条 mvn 命令执行，见文末「运行额外测试」。
 	mvn_args+=(-Dmaven.test.skip=false -DskipTests=false -Dtest="$test_filter" -DfailIfNoTests=false)
 	echo "==> 运行回归测试：${test_filter}"
 fi
@@ -222,5 +307,21 @@ if ! "$MVN_BIN" "${mvn_args[@]}" test; then
 	echo "回归测试失败：请修复后再提交/发版。共享基础类改动必须补行为级单测（不能只测工具函数）。" >&2
 	echo "如需查看已注册的核心测试：bash script/run-regression-tests.sh --list" >&2
 	exit 1
+fi
+if [ "$ALL_TESTS" != "1" ] && [ -n "${EXTRA_TESTS}" ]; then
+	filtered=()
+	for a in "${mvn_args[@]}"; do
+		case "$a" in
+			-Dtest=*) continue ;;
+			*) filtered+=("$a") ;;
+		esac
+	done
+	echo "==> 运行额外测试：${EXTRA_TESTS}"
+	echo "+ mvn ${filtered[*]} -Dtest=${EXTRA_TESTS} -DfailIfNoTests=false test"
+	if ! "$MVN_BIN" "${filtered[@]}" -Dtest="${EXTRA_TESTS}" -DfailIfNoTests=false test; then
+		echo "" >&2
+		echo "额外测试失败：请修复后再提交/发版。" >&2
+		exit 1
+	fi
 fi
 echo "==> 回归测试通过"

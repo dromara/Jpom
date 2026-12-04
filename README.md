@@ -69,6 +69,7 @@
 - [整体架构](#architecture)
 - [交流与反馈](#community)
 - [周边商品](#merch)
+- [AI 订阅代充（合作分站）](#ai-subscription)
 - [贡献指南](#contributing)
   - [贡献者](#contributors)
 - [知识星球](#planet)
@@ -511,6 +512,21 @@ mvn -f xxxx/pom.xml clean package
 <p align="center">
 <img src="https://jpom.top/images/qrcode/weixin-shop-jpom66.png" alt="周边商品">
 </p>
+
+<a name="ai-subscription"></a>
+## 🤖 AI 订阅代充（合作分站）
+
+如果您需要 **ChatGPT Plus / Pro** 或 **Gemini Pro / Ultra** 会员，可以通过我们的合作分站下单，收益同样用于维持开源项目的持续运营（与[周边商品](#merch)、[赞赏](https://jpom.top/pages/praise/) 同一性质）：
+
+**👉 [AiShop · AI 订阅充值](https://aishop.jpom.top/)**
+
+- **ChatGPT**：站内自助下单，付款后卡密发到订单页与邮箱，按站内「使用介绍」自助充值
+- **Gemini**：微信下单，人工开通或发 CDK（报档位 + 账号邮箱）
+- **发票**：按订单实付金额 + 6% 税点开具
+- **说明**：该分站是独立运营的第三方站点，不是 Jpom 官方服务，也不是 OpenAI / Google 官方渠道；代充属于第三方服务、可能受 AI 服务商条款限制，卡密 / CDK 不等于订阅已开通，充值失败全额退或补单，官方风控封号不在质保范围；售后、退款与开票由分站负责
+- 服务方式与边界详见文档：[https://jpom.top/pages/aishop/](https://jpom.top/pages/aishop/)
+
+> 只想支持项目、暂时不需要会员的话，直接[赞赏](https://jpom.top/pages/praise/)就好，感谢每一份支持 💖
 
 <a name="contributing"></a>
 ## 🔨 贡献指南

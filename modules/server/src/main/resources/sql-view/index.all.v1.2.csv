@@ -1,0 +1,3 @@
+indexType,tableName,name,field
+ADD-UNIQUE,RESOURCE_SHARE,SHARE_RESOURCE_TARGET,resourceType+resourceId+targetWorkspaceId
+ADD,RESOURCE_SHARE,SHARE_TARGET,resourceType+targetWorkspaceId

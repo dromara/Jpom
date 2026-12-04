@@ -65,7 +65,7 @@ public class MachineDockerServer extends BaseDbService<MachineDockerModel> imple
     private final DockerInfoService dockerInfoService;
     private final DockerSwarmInfoService dockerSwarmInfoService;
     private final ClusterInfoService clusterInfoService;
-    private final AssetsConfig.DockerConfig dockerConfig;
+    private final AssetsConfig assetsConfig;
     private final AssetsExecutorPoolService assetsExecutorPoolService;
     @Resource
     @Lazy
@@ -82,7 +82,7 @@ public class MachineDockerServer extends BaseDbService<MachineDockerModel> imple
         this.dockerInfoService = dockerInfoService;
         this.dockerSwarmInfoService = dockerSwarmInfoService;
         this.clusterInfoService = clusterInfoService;
-        this.dockerConfig = assetsConfig.getDocker();
+        this.assetsConfig = assetsConfig;
         this.assetsExecutorPoolService = assetsExecutorPoolService;
     }
 
@@ -153,7 +153,7 @@ public class MachineDockerServer extends BaseDbService<MachineDockerModel> imple
 
     @Override
     public void startLoad() {
-        String monitorCron = dockerConfig.getMonitorCron();
+        String monitorCron = this.assetsConfig.getDocker().getMonitorCron();
         String cron = Opt.ofBlankAble(monitorCron).orElse("0 0/1 * * * ?");
         CronUtils.add(CRON_ID, cron, () -> MachineDockerServer.this);
     }

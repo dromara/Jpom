@@ -13,7 +13,6 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HttpDownloader;
-import cn.hutool.http.HttpUtil;
 import cn.keepbx.jpom.Type;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -98,16 +97,46 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
         String tarGzUrl = tarGzUrlOf(remoteUrl);
         if (!StrUtil.equals(tarGzUrl, remoteUrl)) {
             try {
-                log.debug("try download tar.gz package: {}", tarGzUrl);
+                log.debug("try download tar.gz package: {}", sanitizeDownloadMessage(tarGzUrl));
                 return downloadFileFromUrl(tarGzUrl, savePath);
             } catch (DownloadAuthorizeException e) {
                 // 授权失败（403 等）不降级，直接抛出原有提示
                 throw e;
             } catch (Exception e) {
-                log.debug("download tar.gz package failed, fallback to original url: {} ({})", tarGzUrl, e.getMessage());
+                // 地址与异常信息都可能带 token，统一脱敏
+                log.debug("download tar.gz package failed, fallback to original url: {} ({})",
+                    sanitizeDownloadMessage(tarGzUrl), sanitizeDownloadMessage(e.getMessage()));
             }
         }
         return downloadFileFromUrl(remoteUrl, savePath);
+    }
+
+    /**
+     * 带超时的安装包下载（升级包 / 升级容器都走这里）
+     *
+     * <p>历史缺陷：此前直接用 {@code HttpUtil.downloadFileFromUrl(url, dir)}，hutool 默认超时为 -1（无限等待），
+     * 下载中心对大文件响应慢或连接半开时，请求线程会一直挂住——表现为「页面点下载升级包没有反应」、
+     * 升级包永远停留在旧版本，进而每次发版的插件端升级都失败（只能人工上传包绕过）。</p>
+     *
+     * <p>现在：连接超时、单片读取空闲超时与重试全部由 {@link HttpRangeDownloader} 负责（配置项 {@code jpom.download.*}）；
+     * 服务端不支持 Range（探测不返回 206）时自动退化为单流下载；超时/非 2xx/403 都抛可读异常（地址已脱敏）。</p>
+     *
+     * @param remoteUrl 下载地址（可能带授权 token，异常信息会脱敏）
+     * @param saveDir   保存目录
+     * @return 保存的文件
+     */
+    public static File downloadWithTimeout(String remoteUrl, File saveDir) {
+        // 分片（Range）下载：每片独立超时/重试、支持断点续传，成功后清理分片目录，
+        // 残留分片按 TTL 自动清理（见 HttpRangeDownloader）
+        try {
+            return HttpRangeDownloader.download(remoteUrl, saveDir);
+        } catch (HttpRangeDownloader.DownloadException e) {
+            String message = sanitizeDownloadMessage(e.getMessage());
+            if (e.isAuthorize()) {
+                throw new DownloadAuthorizeException(message);
+            }
+            throw new DownloadFailedException(message, e);
+        }
     }
 
     /**
@@ -119,7 +148,7 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
      */
     private static File downloadFileFromUrl(String remoteUrl, String savePath) {
         try {
-            return HttpUtil.downloadFileFromUrl(remoteUrl, savePath);
+            return downloadWithTimeout(remoteUrl, FileUtil.file(savePath));
         } catch (RuntimeException e) {
             // HttpException（非 2xx）与 IORuntimeException（连接失败/超时）都要落到可读提示
             String message = sanitizeDownloadMessage(e.getMessage());
@@ -151,7 +180,7 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
     }
 
     /**
-     * 下载地址可能带授权 token，异常信息回显前统一脱敏（§0.27）
+     * 下载地址可能带授权 token，异常信息回显前统一脱敏：日志、界面提示、上报字符串都要过这里
      *
      * @param message 原始异常信息
      * @return 脱敏后的信息
