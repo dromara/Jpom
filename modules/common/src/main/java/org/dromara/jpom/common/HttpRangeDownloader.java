@@ -25,7 +25,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -64,6 +66,10 @@ public final class HttpRangeDownloader {
     private static final int DEFAULT_RETRY_DELAY_SECONDS = 2;
     private static final int DEFAULT_PART_TTL_HOURS = 24;
     private static final int CHUNK_MAX_ATTEMPTS = 3;
+    /**
+     * 单流回退的总尝试次数：首次失败后整体重试一次（半包/连接中断这类瞬时故障，重试一次即可恢复）
+     */
+    private static final int SINGLE_STREAM_MAX_ATTEMPTS = 2;
 
     private HttpRangeDownloader() {
     }
@@ -79,6 +85,8 @@ public final class HttpRangeDownloader {
         cleanupStaleParts(saveDir, partTtlMillis());
         String fileName = fileNameOf(remoteUrl);
         File target = FileUtil.file(saveDir, fileName);
+        // 文件名来自远端 URL：落盘前确认最终路径仍在保存目录内（文件名过滤之外的兜底）
+        assertWithinSaveDir(saveDir, target);
         long startAt = System.currentTimeMillis();
         long totalSize = probeSize(remoteUrl);
         if (totalSize <= 0) {
@@ -192,10 +200,14 @@ public final class HttpRangeDownloader {
                 String total = StrUtil.subAfter(range, '/', true);
                 return Convert.toLong(total, 0L);
             }
-            String length = response.header("Content-Length");
-            return Convert.toLong(length, 0L);
+            // 非 206（典型：服务端忽略 Range 直接返回 200 全量）说明不支持分片下载。
+            // 此时 Content-Length 是「整个文件」的长度，绝不等于任一单片应得的字节数：
+            // 若按它算分片数，每一片都会拿到完整文件、长度校验必然不等 expect，重试 3 次后整包失败。
+            // 因此只在 206 时返回总长度，其余一律交给单流下载。
+            log.info("probe download size: server ignores Range (HTTP {}), fallback to single stream: {}", status, mask(remoteUrl));
+            return 0L;
         } catch (HttpException | IORuntimeException e) {
-            log.warn("probe download size failed, fallback to single stream: {} ({})", mask(remoteUrl), e.getMessage());
+            log.debug("probe download size failed, fallback to single stream: {} ({})", mask(remoteUrl), briefReason(e));
             return 0L;
         }
     }
@@ -251,15 +263,17 @@ public final class HttpRangeDownloader {
                 ThreadUtil.sleep(delay * 1000L);
             } catch (IOException | HttpException | IORuntimeException e) {
                 FileUtil.del(tmp);
+                // 用户可见消息只保留异常类别与短原因：e.getMessage() 里带本机绝对路径
+                //（如 /tmp/.../part-4.tmp），回显出去既无助于排查也泄露目录结构
                 last = new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2") + ": "
-                    + StrUtil.blankToDefault(e.getMessage(), e.getClass().getSimpleName())
-                    + " [chunk " + index + ", " + mask(remoteUrl) + "]", false);
+                    + briefReason(e) + " [chunk " + index + ", " + mask(remoteUrl) + "]", false);
                 if (attempt >= CHUNK_MAX_ATTEMPTS) {
                     throw last;
                 }
                 int delay = timeoutSeconds(RETRY_DELAY_ENV, DEFAULT_RETRY_DELAY_SECONDS, 0, 60);
                 log.warn("chunk {}/{} attempt {}/{} io error, retry in {}s: {}", index + 1, chunks, attempt,
-                    CHUNK_MAX_ATTEMPTS, delay, e.getMessage());
+                    CHUNK_MAX_ATTEMPTS, delay, briefReason(e));
+                log.debug("chunk {} io error detail, remote={}", index, mask(remoteUrl), e);
                 ThreadUtil.sleep(delay * 1000L);
             }
         }
@@ -274,15 +288,66 @@ public final class HttpRangeDownloader {
             }
         } catch (IOException e) {
             FileUtil.del(tmp);
-            throw new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2") + ": merge " + e.getMessage(), false);
+            // 同上：合并失败只给异常类别，绝对路径进 debug 日志
+            log.debug("merge download parts failed: {}", target.getName(), e);
+            throw new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2") + ": merge " + briefReason(e), false);
         }
         FileUtil.move(tmp, target, true);
         FileUtil.del(parts.isEmpty() ? null : parts.get(0).getParentFile());
     }
 
+    /**
+     * 单流回退下载（服务端不支持 Range 时走这里）
+     *
+     * <p>回退路径同样必须校验完整性：服务端通过 {@code Content-Length} 声明了长度、却只发送一半就断开时，
+     * 读流会「正常」读到结尾（-1），若只以「读完了」为成功条件，就会把半包文件当成升级包落盘
+     * （实测：声明 307200 字节、实际 153600 字节，被当作下载成功）。因此这里比对「声明的长度」与
+     * 「实际写入的字节」，不一致即失败；并且失败后整体重试一次（总尝试 {@value #SINGLE_STREAM_MAX_ATTEMPTS} 次）。</p>
+     *
+     * <p>失败时删除 {@code .tmp} 与目标文件：半截包留在磁盘上比没有文件更危险，调用方只看到异常。</p>
+     *
+     * @param remoteUrl 下载地址（日志/异常均脱敏）
+     * @param target    目标文件
+     * @param startAt   开始时间（统计耗时）
+     * @return 目标文件
+     */
     private static File downloadSingleStream(String remoteUrl, File target, long startAt) {
+        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+        DownloadException last = null;
+        for (int attempt = 1; attempt <= SINGLE_STREAM_MAX_ATTEMPTS; attempt++) {
+            try {
+                long total = downloadSingleStreamOnce(remoteUrl, tmp);
+                FileUtil.move(tmp, target, true);
+                log.info("single stream download done: {} bytes={} elapsed={}s", target.getName(), total, elapsedSeconds(startAt));
+                return target;
+            } catch (DownloadException e) {
+                last = e;
+                discardSingleStreamArtifacts(tmp, target);
+                // 403/404 等确定性失败重试无意义；其余失败允许整体重试一次
+                if (e.isDiscardParts() || e.isAuthorize() || attempt >= SINGLE_STREAM_MAX_ATTEMPTS) {
+                    throw e;
+                }
+                int delay = timeoutSeconds(RETRY_DELAY_ENV, DEFAULT_RETRY_DELAY_SECONDS, 0, 60);
+                log.warn("single stream download attempt {}/{} failed, retry in {}s: {}", attempt,
+                    SINGLE_STREAM_MAX_ATTEMPTS, delay, e.getMessage());
+                ThreadUtil.sleep(delay * 1000L);
+            }
+        }
+        throw last == null ? new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2") + ": " + mask(remoteUrl), false) : last;
+    }
+
+    /**
+     * 单流下载的一次尝试：写入 {@code tmp}，返回实际写入字节数
+     *
+     * @param remoteUrl 下载地址
+     * @param tmp       临时文件
+     * @return 实际写入字节数
+     */
+    private static long downloadSingleStreamOnce(String remoteUrl, File tmp) {
         long total = 0;
-        try (HttpResponse response = HttpUtil_Request(remoteUrl).execute()) {
+        // 明确要求不压缩：否则 Content-Length 是压缩后的长度，与实际写出的解码字节不可比
+        HttpRequest request = HttpUtil_Request(remoteUrl).header("Accept-Encoding", "identity");
+        try (HttpResponse response = request.execute()) {
             int status = response.getStatus();
             if (status == 403) {
                 throw new DownloadException(mask(remoteUrl) + " " + I18nMessageUtil.get("i18n.error_message.44ce"), true, true);
@@ -291,7 +356,8 @@ public final class HttpRangeDownloader {
                 throw new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2")
                     + ": HTTP " + status + " " + mask(remoteUrl), true);
             }
-            File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+            // 服务端声明的长度（chunked 传输时为 -1/0，此时无法校验，只能按读到的字节为准）
+            long declared = Convert.toLong(StrUtil.trim(response.header("Content-Length")), -1L);
             try (InputStream in = response.bodyStream(); OutputStream out = Files.newOutputStream(tmp.toPath())) {
                 byte[] buffer = new byte[64 * 1024];
                 int read;
@@ -300,13 +366,33 @@ public final class HttpRangeDownloader {
                     total += read;
                 }
             }
-            FileUtil.move(tmp, target, true);
+            if (declared > 0 && total != declared) {
+                // 半包：服务端声明了长度却提前断开，绝不能当成功
+                throw new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2")
+                    + ": incomplete body received=" + total + " expected=" + declared + " [" + mask(remoteUrl) + "]", false);
+            }
+            return total;
         } catch (IOException | HttpException | IORuntimeException e) {
+            log.debug("single stream download io error: {} {}", mask(remoteUrl), e);
             throw new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2") + ": "
-                + StrUtil.blankToDefault(e.getMessage(), e.getClass().getSimpleName()) + " [" + mask(remoteUrl) + "]", false);
+                + briefReason(e) + " [" + mask(remoteUrl) + "]", false);
         }
-        log.info("single stream download done: {} bytes={} elapsed={}s", target.getName(), total, elapsedSeconds(startAt));
-        return target;
+    }
+
+    /**
+     * 删除单流下载的中间产物：{@code .tmp} 与目标文件
+     *
+     * <p>目标文件只有单流成功时才会由 {@code .tmp} 移动生成，失败时若已存在，必定是历史残留的半截包，
+     * 留着会被后续流程当成「已下载的升级包」，因此一并删除。</p>
+     *
+     * @param tmp    临时文件
+     * @param target 目标文件
+     */
+    private static void discardSingleStreamArtifacts(File tmp, File target) {
+        FileUtil.del(tmp);
+        if (target.isFile()) {
+            FileUtil.del(target);
+        }
     }
 
     /**
@@ -318,10 +404,64 @@ public final class HttpRangeDownloader {
     public static String fileNameOf(String remoteUrl) {
         String path = StrUtil.subBefore(StrUtil.nullToEmpty(remoteUrl), '?', false);
         String name = StrUtil.subAfter(path, '/', true);
-        if (StrUtil.isBlank(name) || StrUtil.containsAny(name, "/", "\\")) {
+        // 文件名直接来自远端地址，必须拒绝路径穿越与非法名："." / ".." 交给 FileUtil.file 会拼出上一级目录
+        if (StrUtil.isBlank(name) || StrUtil.equalsAny(name, ".", "..") || StrUtil.containsAny(name, "/", "\\")) {
             return "jpom-package.download";
         }
         return name;
+    }
+
+    /**
+     * 断言最终目标文件仍在保存目录内
+     *
+     * @param saveDir 保存目录
+     * @param target  目标文件
+     */
+    private static void assertWithinSaveDir(File saveDir, File target) {
+        Path base = FileUtil.file(saveDir).toPath().toAbsolutePath().normalize();
+        Path dest = target.toPath().toAbsolutePath().normalize();
+        if (dest.equals(base) || !dest.startsWith(base)) {
+            throw new DownloadException(I18nMessageUtil.get("i18n.download_failed.65e2")
+                + ": invalid package file name", true);
+        }
+    }
+
+    /**
+     * 用户可见的简短失败原因：只给异常类别，绝不带本机/服务端绝对路径
+     *
+     * <p>历史问题：把 {@code e.getMessage()} 直接拼进用户可见异常，{@code FileSystemException} 的
+     * message 形如 {@code /tmp/xxx/.jpom-download-yyy/part-4.tmp: No such file or directory}，
+     * 等于把本机目录结构回显到界面。这里取最内层 cause 的类型名，并对常见磁盘/权限错误归一成固定词。</p>
+     *
+     * @param error 异常
+     * @return 短原因（英文单词，无路径）
+     */
+    private static String briefReason(Throwable error) {
+        Throwable root = error;
+        int guard = 0;
+        while (root != null && root.getCause() != null && root.getCause() != root && guard++ < 8) {
+            root = root.getCause();
+        }
+        if (root == null) {
+            return "IOError";
+        }
+        if (root instanceof FileSystemException) {
+            String reason = StrUtil.nullToEmpty(((FileSystemException) root).getReason()).toLowerCase();
+            if (reason.contains("space")) {
+                return "NoSpaceLeft";
+            }
+            if (reason.contains("permission")) {
+                return "AccessDenied";
+            }
+            if (reason.contains("read-only")) {
+                return "ReadOnlyFileSystem";
+            }
+            if (reason.contains("no such file") || reason.contains("not a directory")) {
+                return "PathUnavailable";
+            }
+        }
+        String simpleName = root.getClass().getSimpleName();
+        return StrUtil.blankToDefault(simpleName, "IOError");
     }
 
     private static String mask(String message) {

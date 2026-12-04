@@ -199,15 +199,17 @@ checkCgroupOwnership() {
 }
 
 function start() {
-  checkScriptExecEnv
   echo $PID_TAG
   # check running
   pid=$(getPid)
   #echo "$pid"
   if [ "$pid" != "" ]; then
+    # 幂等 start：健康检查脚本/单元 Restart 重复调用时必须退出 0，不能因为守卫变成失败
     echo "Running, please do not run repeatedly:$pid"
     exit 0
   fi
+  # 只有确实要 fork 新进程时才校验脚本执行环境（已运行时上面已 exit 0）
+  checkScriptExecEnv
   checkConfig
 
   if [ ! -f "$agent_log" ]; then
@@ -294,6 +296,8 @@ stop)
   stop
   ;;
 restart)
+  # 先守卫后停止：守卫失败时不能把正在运行的插件端停掉（否则 start 再被拒 = 节点硬离线）
+  checkScriptExecEnv
   stop
   start
   ;;

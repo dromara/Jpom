@@ -12,15 +12,7 @@ package org.dromara.jpom.common;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.core.convert.Convert;
-import cn.hutool.core.io.IORuntimeException;
-import cn.hutool.core.thread.ThreadUtil;
-import cn.hutool.system.SystemUtil;
 import cn.hutool.http.HttpDownloader;
-import cn.hutool.http.HttpException;
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import cn.keepbx.jpom.Type;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -105,40 +97,19 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
         String tarGzUrl = tarGzUrlOf(remoteUrl);
         if (!StrUtil.equals(tarGzUrl, remoteUrl)) {
             try {
-                log.debug("try download tar.gz package: {}", tarGzUrl);
+                log.debug("try download tar.gz package: {}", sanitizeDownloadMessage(tarGzUrl));
                 return downloadFileFromUrl(tarGzUrl, savePath);
             } catch (DownloadAuthorizeException e) {
                 // 授权失败（403 等）不降级，直接抛出原有提示
                 throw e;
             } catch (Exception e) {
-                log.debug("download tar.gz package failed, fallback to original url: {} ({})", tarGzUrl, e.getMessage());
+                // 地址与异常信息都可能带 token，统一脱敏
+                log.debug("download tar.gz package failed, fallback to original url: {} ({})",
+                    sanitizeDownloadMessage(tarGzUrl), sanitizeDownloadMessage(e.getMessage()));
             }
         }
         return downloadFileFromUrl(remoteUrl, savePath);
     }
-
-    /**
-     * 连接超时（秒）：默认 15
-     */
-    public static final String CONNECT_TIMEOUT_ENV = "jpom.download.connect-timeout-seconds";
-    /**
-     * 读取/传输超时（秒）：默认 300，覆盖 78MB 升级包在 0.3MB/s 慢链路上的传输
-     */
-    public static final String READ_TIMEOUT_ENV = "jpom.download.read-timeout-seconds";
-    private static final int DEFAULT_CONNECT_TIMEOUT_SECONDS = 15;
-    private static final int DEFAULT_READ_TIMEOUT_SECONDS = 300;
-    /**
-     * 传输层失败的最大尝试次数（含首次）
-     */
-    private static final int DOWNLOAD_MAX_ATTEMPTS = 2;
-    /**
-     * 两次尝试之间的等待（秒）
-     */
-    private static final int DOWNLOAD_RETRY_DELAY_SECONDS = 2;
-    /**
-     * 两次尝试之间的等待（秒）配置项：默认 2，测试可置 0
-     */
-    public static final String RETRY_DELAY_ENV = "jpom.download.retry-delay-seconds";
 
     /**
      * 带超时的安装包下载（升级包 / 升级容器都走这里）
@@ -147,8 +118,8 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
      * 下载中心对大文件响应慢或连接半开时，请求线程会一直挂住——表现为「页面点下载升级包没有反应」、
      * 升级包永远停留在旧版本，进而每次发版的插件端升级都失败（只能人工上传包绕过）。</p>
      *
-     * <p>现在：连接与读取都有上限，超时/非 2xx/403 都抛可读异常（含地址（已脱敏）、耗时、已用超时配置与下一步动作），
-     * 并由 {@code jpom.download.*} 配置项可调。</p>
+     * <p>现在：连接超时、单片读取空闲超时与重试全部由 {@link HttpRangeDownloader} 负责（配置项 {@code jpom.download.*}）；
+     * 服务端不支持 Range（探测不返回 206）时自动退化为单流下载；超时/非 2xx/403 都抛可读异常（地址已脱敏）。</p>
      *
      * @param remoteUrl 下载地址（可能带授权 token，异常信息会脱敏）
      * @param saveDir   保存目录
@@ -166,72 +137,6 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
             }
             throw new DownloadFailedException(message, e);
         }
-    }
-
-    private static File downloadOnce(String remoteUrl, File saveDir, int attempt) {
-        int connectSeconds = timeoutSeconds(CONNECT_TIMEOUT_ENV, DEFAULT_CONNECT_TIMEOUT_SECONDS, 1, 120);
-        int readSeconds = timeoutSeconds(READ_TIMEOUT_ENV, DEFAULT_READ_TIMEOUT_SECONDS, 1, 3600);
-        String fileName = fileNameOf(remoteUrl);
-        File target = FileUtil.file(saveDir, fileName);
-        long startAt = System.currentTimeMillis();
-        log.info("download package start (attempt {}): {} -> {} (connectTimeout={}s, readTimeout={}s)",
-            attempt, sanitizeDownloadMessage(remoteUrl), target.getName(), connectSeconds, readSeconds);
-        HttpRequest request = HttpUtil.createGet(remoteUrl, true);
-        request.setConnectionTimeout(connectSeconds * 1000);
-        request.timeout(readSeconds * 1000);
-        try (HttpResponse response = request.execute()) {
-            int status = response.getStatus();
-            if (status == 403) {
-                throw new DownloadAuthorizeException(sanitizeDownloadMessage(remoteUrl)
-                    + " " + I18nMessageUtil.get("i18n.error_message.44ce"));
-            }
-            if (status < 200 || status >= 300) {
-                throw new DownloadFailedException(I18nMessageUtil.get("i18n.download_failed.65e2")
-                    + ": HTTP " + status + " " + sanitizeDownloadMessage(remoteUrl)
-                    + " (" + elapsedSeconds(startAt) + "s)", null);
-            }
-            response.writeBody(target);
-            log.info("download package done: {} bytes={} elapsed={}s",
-                target.getName(), target.length(), elapsedSeconds(startAt));
-            return target;
-        } catch (DownloadAuthorizeException | DownloadFailedException e) {
-            throw e;
-        } catch (HttpException | IORuntimeException e) {
-            String detail = StrUtil.blankToDefault(sanitizeDownloadMessage(e.getMessage()), e.getClass().getSimpleName());
-            log.error("download package failed after {}s: {} ({})", elapsedSeconds(startAt), sanitizeDownloadMessage(remoteUrl), detail, e);
-            throw new DownloadFailedException(I18nMessageUtil.get("i18n.download_failed.65e2")
-                + ": " + detail + " [" + sanitizeDownloadMessage(remoteUrl) + ", "
-                + elapsedSeconds(startAt) + "s, connectTimeout=" + connectSeconds + "s, readTimeout=" + readSeconds + "s]", e);
-        }
-    }
-
-    private static long elapsedSeconds(long startAt) {
-        return Math.max(0L, (System.currentTimeMillis() - startAt) / 1000L);
-    }
-
-    private static int timeoutSeconds(String key, int defaultValue, int min, int max) {
-        String value = SystemUtil.get(key, "");
-        if (StrUtil.isBlank(value)) {
-            return defaultValue;
-        }
-        int seconds = Convert.toInt(StrUtil.trim(value), defaultValue);
-        if (seconds < min || seconds > max) {
-            log.warn("配置的下载超时时间不合法：{}={}，允许 {}~{} 秒，使用默认值 {} 秒", key, value, min, max, defaultValue);
-            return defaultValue;
-        }
-        return seconds;
-    }
-
-    /**
-     * 从下载地址推断保存文件名（去掉查询串；无法推断时用固定名，避免写入目录失败）
-     */
-    static String fileNameOf(String remoteUrl) {
-        String path = StrUtil.subBefore(remoteUrl, '?', false);
-        String name = StrUtil.subAfter(path, '/', true);
-        if (StrUtil.isBlank(name) || StrUtil.containsAny(name, "/", "\\")) {
-            return "jpom-package.download";
-        }
-        return name;
     }
 
     /**

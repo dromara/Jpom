@@ -250,9 +250,8 @@ checkCgroupOwnership() {
 }
 
 start() {
-  checkScriptExecEnv
-  check_binary
   local pid
+  # 幂等 start：已运行（含守护模式）时退出 0，健康检查脚本与 systemd Restart 都靠这个语义
   if pid=$(running_supervisor); then
     echo "Jpom Go Agent 守护已在运行 (pid=$pid)"
     return 0
@@ -261,6 +260,9 @@ start() {
     echo "Jpom Go Agent 已在运行 (pid=$pid)"
     return 0
   fi
+  # 只有确实要 fork 新进程时才校验脚本执行环境（已运行时上面已 return 0）
+  checkScriptExecEnv
+  check_binary
   rm -f "$pidfile" "$supervisor_pidfile" "$stop_flag"
   if [ "$supervise" = "1" ]; then
     start_supervisor
@@ -328,6 +330,8 @@ current_supervisor() {
 
 restart_keep_mode() {
   local sup
+  # 先守卫后停止：守卫失败时不能把正在运行的插件端停掉（否则 start 再被拒 = 节点硬离线）
+  checkScriptExecEnv
   sup=$(current_supervisor)
   stop
   if [ "$sup" = "1" ]; then

@@ -278,11 +278,11 @@ func prepareAgentUpgrade(a *app.App, packagePath string, target targetPlatform) 
 	}
 	defer func() { _ = reader.Close() }()
 	var (
-		entry    *zip.File
-		version  string
-		sha256   string
-		pkgInfo  *goAgentPackageInfo
-		scripts  []upgradeScript
+		entry   *zip.File
+		version string
+		sha256  string
+		pkgInfo *goAgentPackageInfo
+		scripts []upgradeScript
 	)
 	if info := inspectGoAgentPackage(reader, target); info != nil {
 		pkgInfo = info
@@ -557,7 +557,18 @@ func writeZipEntryTo(entry *zip.File, path string) error {
 	return output.Close()
 }
 
+// appliedUpgradeScript 记录一个已经原子替换成功的脚本：target 的旧内容在 backup（空表示原本不存在）。
+type appliedUpgradeScript struct {
+	target string
+	backup string
+}
+
 // replaceUpgradeScripts 替换安装目录内的启动脚本，旧脚本按时间戳备份到 oldJars。
+//
+// 原子性：每个脚本先写到目标同目录的 <name>.tmp-<stamp>、落盘后 Sync，再 os.Rename 覆盖正式文件名。
+// 于是进程（或整机）在写到一半时中断，正式脚本仍是完整的旧内容，不会出现「二进制已换、脚本截断」。
+// 任一脚本替换失败时，把本次已经替换的脚本按备份恢复（原本不存在的直接删除）并返回错误：
+// 要么整套脚本都换，要么一个都不换。
 func replaceUpgradeScripts(a *app.App, scripts []upgradeScript) error {
 	if len(scripts) == 0 {
 		return nil
@@ -568,27 +579,121 @@ func replaceUpgradeScripts(a *app.App, scripts []upgradeScript) error {
 		return err
 	}
 	stamp := time.Now().Format("20060102150405")
+	applied := make([]appliedUpgradeScript, 0, len(scripts))
 	for _, script := range scripts {
 		target := filepath.Join(binDir, filepath.Base(script.target))
+		backup := ""
 		if existing, err := os.Stat(target); err == nil && !existing.IsDir() {
-			backup := filepath.Join(oldJars, fmt.Sprintf("%s-%s", filepath.Base(script.target), stamp))
+			backup = filepath.Join(oldJars, fmt.Sprintf("%s-%s", filepath.Base(script.target), stamp))
 			if err := copyFile(target, backup); err != nil {
 				a.Log().Warn("backup launch script failed", "script", target, "error", err)
+				backup = ""
+			} else {
+				_ = syncFile(backup)
 			}
 		}
-		if err := copyFile(script.staged, target); err != nil {
+		if err := replaceFileAtomic(script.staged, target, stamp, scriptFileMode(target)); err != nil {
+			// 回滚已经替换过的脚本，避免「第一个换了、第二个失败」留下半套启动脚本
+			rollbackErr := restoreUpgradeScripts(applied)
+			cleanupStagedScripts(scripts)
+			if rollbackErr != nil {
+				return fmt.Errorf("replace launch script failed: %w (rollback replaced scripts failed: %v)", err, rollbackErr)
+			}
 			return fmt.Errorf("replace launch script failed: %w", err)
 		}
-		mode := os.FileMode(0o755)
-		if strings.HasSuffix(strings.ToLower(target), ".bat") {
-			mode = 0o644
-		}
-		if err := os.Chmod(target, mode); err != nil {
-			return err
-		}
+		applied = append(applied, appliedUpgradeScript{target: target, backup: backup})
 		a.Log().Info("agent launch script updated by upgrade package", "script", target)
 	}
+	cleanupStagedScripts(scripts)
 	return nil
+}
+
+// scriptFileMode 启动脚本的目标权限：Windows 批处理 0644，其余 0755。
+func scriptFileMode(target string) os.FileMode {
+	if strings.HasSuffix(strings.ToLower(target), ".bat") {
+		return 0o644
+	}
+	return 0o755
+}
+
+// replaceFileAtomic 把 source 原子地替换到 target：同目录暂存 + Sync + chmod + os.Rename。
+//
+// 暂存文件必须落在 target 同目录（同一文件系统），os.Rename 才是原子的；
+// 失败时清理暂存文件，正式文件保持原样。
+func replaceFileAtomic(source, target, stamp string, mode os.FileMode) (err error) {
+	staged := fmt.Sprintf("%s.tmp-%s", target, stamp)
+	_ = os.Remove(staged)
+	defer func() {
+		if err != nil {
+			_ = os.Remove(staged)
+		}
+	}()
+	if err = copyFile(source, staged); err != nil {
+		return err
+	}
+	if err = syncFile(staged); err != nil {
+		return err
+	}
+	if err = os.Chmod(staged, mode); err != nil {
+		return err
+	}
+	if err = os.Rename(staged, target); err != nil {
+		return err
+	}
+	syncDir(filepath.Dir(target))
+	return nil
+}
+
+// restoreUpgradeScripts 按备份逆序恢复已经替换的脚本（没有备份的直接删除）。
+func restoreUpgradeScripts(applied []appliedUpgradeScript) error {
+	var firstErr error
+	record := func(err error) {
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	for index := len(applied) - 1; index >= 0; index-- {
+		item := applied[index]
+		if item.backup == "" {
+			if err := os.Remove(item.target); err != nil && !os.IsNotExist(err) {
+				record(err)
+			}
+			continue
+		}
+		record(replaceFileAtomic(item.backup, item.target, "rollback", scriptFileMode(item.target)))
+	}
+	return firstErr
+}
+
+// cleanupStagedScripts 删除 data/temp 下本次升级的 .agent-upgrade-script-* 暂存文件。
+func cleanupStagedScripts(scripts []upgradeScript) {
+	for _, script := range scripts {
+		if strings.TrimSpace(script.staged) == "" {
+			continue
+		}
+		_ = os.Remove(script.staged)
+	}
+}
+
+// syncFile 把文件内容刷到磁盘（替换脚本前必须落盘，否则掉电后 rename 出来的可能是空文件）。
+func syncFile(path string) error {
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	return file.Sync()
+}
+
+// syncDir 同步目录项，确保 rename 结果本身落盘。
+// 部分文件系统/平台不允许对目录 fsync，失败时忽略（此时 rename 已成功，最坏只影响掉电一致性）。
+func syncDir(dir string) {
+	handle, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	defer func() { _ = handle.Close() }()
+	_ = handle.Sync()
 }
 
 // recordUpgradedScripts 把本次随包更新的脚本记进 upgrade.json，便于事后核对「升级到底改了什么」。

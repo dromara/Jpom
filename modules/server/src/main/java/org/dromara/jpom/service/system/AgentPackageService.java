@@ -264,8 +264,9 @@ public class AgentPackageService {
             if (StrUtil.isBlank(aliasUrl) || StrUtil.equals(aliasUrl, goUrl)) {
                 throw this.downloadFailed(targetPlatform, e);
             }
+            // 别名地址同样带 ?token=...，写日志前必须脱敏（与 downloadFailed 同口径）
             log.warn("{} {}", StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"), targetPlatform, this.sanitize(e.getMessage())),
-                "fallback to alias " + aliasUrl);
+                "fallback to alias " + this.sanitize(aliasUrl));
             try {
                 downloadFile = RemoteVersion.downloadWithTimeout(aliasUrl, agentPath);
                 goUrl = aliasUrl;

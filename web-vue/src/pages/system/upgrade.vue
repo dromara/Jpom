@@ -309,11 +309,13 @@ export default {
       overview: {
         engines: { java: 0, go: 0, unknown: 0 },
         packages: [],
-        packageDownloading: false,
         latestVersion: ''
       },
       temp: {},
       percentage: 0,
+      // 升级包下载中：模板 :loading 与事件处理都直接读写该顶层属性，
+      // 放进 overview 里既不是响应式（Vue 3 只在 data 声明时做代理），也会在 overview 整体重建时丢失
+      packageDownloading: false,
       statusMap
     }
   },
@@ -976,14 +978,14 @@ export default {
                 $notification.success({ message: res.msg })
               } else {
                 $notification.error({
-                  message: this.$t('i18n_ddf0c97bce'),
+                  message: this.$t('i18n_9a4f6e21c7'),
                   description: res.msg
                 })
               }
             })
             .catch((error) => {
               $notification.error({
-                message: this.$t('i18n_ddf0c97bce'),
+                message: this.$t('i18n_9a4f6e21c7'),
                 description: (error && error.message) || String(error)
               })
             })
