@@ -69,6 +69,7 @@
 - [Architecture](#architecture)
 - [Community, feedback, and suggestions](#community)
 - [Merchandise](#merch)
+- [AI subscription resale (partner site)](#ai-subscription)
 - [Contributing guide](#contributing)
   - [Contributors](#contributors)
 - [Knowledge Planet](#planet)
@@ -511,6 +512,21 @@ Buying merchandise gives you a small item and also supports the project's contin
 <p align="center">
 <img src="https://jpom.top/images/qrcode/weixin-shop-jpom66.png" alt="Merchandise">
 </p>
+
+<a name="ai-subscription"></a>
+## 🤖 AI subscription resale (partner site)
+
+If you need **ChatGPT Plus / Pro** or **Gemini Pro / Ultra**, you can order through our partner site. Its proceeds also fund the ongoing maintenance of this open-source project (same nature as [merchandise](#merch) and [donations](https://jpom.top/pages/praise/)).
+
+**👉 [AiShop · AI subscription top-up](https://aishop.jpom.top/)**
+
+- **ChatGPT**: self-service checkout on the site; a redemption code is delivered to the order page and your email, then you top up by yourself following the "usage guide" on that site
+- **Gemini**: order via WeChat for manual activation or a CDK (tell them the tier and your account email)
+- **Invoices**: issued at the order's actual paid amount + 6% tax
+- **Notes**: the site is an independently operated third-party storefront. It is not an official Jpom service and not an official OpenAI / Google channel. Resale is a third-party service that may be restricted by the AI providers' terms; a code / CDK is not an activated subscription; failed top-ups are fully refunded or re-delivered, while bans caused by provider risk control are out of warranty; support, refunds and invoicing are handled by that site
+- Details: [https://jpom.top/pages/aishop/](https://jpom.top/pages/aishop/)
+
+> If you only want to support the project, just [donate](https://jpom.top/pages/praise/) — every bit helps 💖
 
 <a name="contributing"></a>
 ## 🔨 Contributing guide
