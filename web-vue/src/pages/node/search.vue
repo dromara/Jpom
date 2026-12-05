@@ -36,7 +36,7 @@
       @refresh="getNodeProjectData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="getNodeProjectData" @reset="resetFilter">
           <a-select
             v-if="!nodeId"
             v-model:value="listQuery.nodeId"
@@ -67,7 +67,6 @@
             class="search-input-item"
             @press-enter="getNodeProjectData"
           />
-
           <a-select
             v-model:value="listQuery.runMode"
             allow-clear
@@ -76,14 +75,8 @@
           >
             <a-select-option v-for="item in runModeList" :key="item">{{ item }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button :loading="loading" type="primary" @click="getNodeProjectData">{{
-              $t('i18n_e5f71fc31e')
-            }}</a-button>
-          </a-tooltip>
-
           <!-- <a-statistic-countdown format=" s 秒" title="刷新倒计时" :value="countdownTime" @finish="silenceLoadData" /> -->
-        </a-space>
+        </FilterBar>
       </template>
       <template #toolPrefix>
         <a-dropdown v-if="selectedRowKeys && selectedRowKeys.length">
@@ -895,6 +888,11 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getNodeProjectData()
+    },
     getNodeProjectData(pointerEvent, loading) {
       // 防重入：上一轮刷新（尤其节点离线时的慢请求）未结束前不再叠加新请求
       if (this.loading) {

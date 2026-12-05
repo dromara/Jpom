@@ -173,6 +173,7 @@
         :model="temp"
         :label-col="{ flex: '112px' }"
         :wrapper-col="{ flex: '1 1 0' }"
+        scroll-to-first-error
         style="padding-top: 15px"
       >
         <a-form-item :label="$t('i18n_d7ec2d3fea')" name="name">
@@ -261,7 +262,7 @@
             <a-card :title="$t('i18n_a75f781415')" :bordered="true">
               <a-tree
                 v-if="menusConfigData.serverMenus"
-                v-model:checkedKeys="menusConfigData.serverMenuKeys"
+                v-model:checked-keys="menusConfigData.serverMenuKeys"
                 show-icon
                 checkable
                 :tree-data="menusConfigData.serverMenus"

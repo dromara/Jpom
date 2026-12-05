@@ -60,8 +60,8 @@
       <a-spin v-else :tip="$t('i18n_f013ea9dcb')" :spinning="loading">
         <div class="tree-container">
           <a-directory-tree
-            v-model:selectedKeys="selectedKeys"
-            v-model:expandedKeys="expandedKeys"
+            v-model:selected-keys="selectedKeys"
+            v-model:expanded-keys="expandedKeys"
             :tree-data="treeList"
             :field-names="replaceFields"
             @select="onSelect"

@@ -31,7 +31,7 @@
       <a-space>
         <div>
           <a-tabs
-            v-model:activeKey="current"
+            v-model:active-key="current"
             :tab-bar-style="{
               margin: '0'
             }"

@@ -36,7 +36,7 @@
         >
           <template #title>
             <!-- 顶部只保留「查询 + 动作」一段：与其他列表页同一套 search-box 版式；升级协议与包信息在工具栏的升级包面板里 -->
-            <a-space wrap class="search-box">
+            <FilterBar :loading="loading" @search="getNodeList" @reset="resetFilter">
               <a-input
                 v-model:value="listQuery['%name%']"
                 class="search-input-item"
@@ -77,49 +77,51 @@
               >
                 <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
               </a-select>
-              <a-button :loading="loading" type="primary" @click="getNodeList">
-                {{ $t('i18n_e5f71fc31e') }}
-              </a-button>
-              <!-- 上传进度就地显示在动作旁边，不单独占行 -->
-              <a-progress v-if="percentage" :percent="percentage" style="width: 120px; margin: 0" />
-              <a-tooltip :title="tableSelections.length ? undefined : $t('i18n_27f105b0c3')">
-                <a-button :disabled="!tableSelections.length" @click="batchUpdate">
-                  {{ $t('i18n_463e2bed82') }}
-                </a-button>
-              </a-tooltip>
-              <!-- 手动上传：先选目标升级包类型（混合集群 / Go 多平台时包类型不同），再选文件 -->
-              <a-dropdown :disabled="!!percentage" trigger="click">
-                <a-button :disabled="!!percentage" type="primary">
-                  <LoadingOutlined v-if="percentage" />
-                  <UploadOutlined v-else />
-                  {{ $t('i18n_080b914139') }}
-                  <DownOutlined />
-                </a-button>
-                <template #overlay>
-                  <a-menu @click="onUploadMenuClick">
-                    <a-menu-item key="java">
-                      <span>{{ $t('i18n_6fb5d67e27') }}</span>
-                      <span class="upgrade-upload__tip" style="margin-left: 8px; color: var(--jp-color-text-tertiary); font-size: 12px">
-                        .jar / .zip / .tar.gz
-                      </span>
-                    </a-menu-item>
-                    <a-sub-menu :title="$t('i18n_baee195ca8')">
-                      <a-menu-item v-for="item in goPlatformOptions" :key="'go:' + item">{{ item }}</a-menu-item>
-                      <a-menu-item key="go:custom">{{ $t('i18n_bd1897dde8') }}</a-menu-item>
-                    </a-sub-menu>
-                    <a-menu-divider />
-                    <a-menu-item key="auto">{{ $t('i18n_0375083d8d') }}</a-menu-item>
-                  </a-menu>
-                </template>
-              </a-dropdown>
-              <input
-                ref="agentFileInput"
-                type="file"
-                class="upgrade-upload__input"
-                :accept="uploadAccept"
-                @change="onAgentFileChange"
-              />
-            </a-space>
+              <template #actions>
+                <!-- 上传进度就地显示在动作旁边，不单独占行 -->
+                <a-progress v-if="percentage" :percent="percentage" style="width: 120px; margin: 0" />
+                <a-tooltip :title="tableSelections.length ? undefined : $t('i18n_27f105b0c3')">
+                  <a-button :disabled="!tableSelections.length" @click="batchUpdate">
+                    {{ $t('i18n_463e2bed82') }}
+                  </a-button>
+                </a-tooltip>
+                <!-- 手动上传：先选目标升级包类型（混合集群 / Go 多平台时包类型不同），再选文件 -->
+                <a-dropdown :disabled="!!percentage" trigger="click">
+                  <a-button :disabled="!!percentage" type="primary">
+                    <LoadingOutlined v-if="percentage" />
+                    <UploadOutlined v-else />
+                    {{ $t('i18n_080b914139') }}
+                    <DownOutlined />
+                  </a-button>
+                  <template #overlay>
+                    <a-menu @click="onUploadMenuClick">
+                      <a-menu-item key="java">
+                        <span>{{ $t('i18n_6fb5d67e27') }}</span>
+                        <span
+                          class="upgrade-upload__tip"
+                          style="margin-left: 8px; color: var(--jp-color-text-tertiary); font-size: 12px"
+                        >
+                          .jar / .zip / .tar.gz
+                        </span>
+                      </a-menu-item>
+                      <a-sub-menu :title="$t('i18n_baee195ca8')">
+                        <a-menu-item v-for="item in goPlatformOptions" :key="'go:' + item">{{ item }}</a-menu-item>
+                        <a-menu-item key="go:custom">{{ $t('i18n_bd1897dde8') }}</a-menu-item>
+                      </a-sub-menu>
+                      <a-menu-divider />
+                      <a-menu-item key="auto">{{ $t('i18n_0375083d8d') }}</a-menu-item>
+                    </a-menu>
+                  </template>
+                </a-dropdown>
+                <input
+                  ref="agentFileInput"
+                  type="file"
+                  class="upgrade-upload__input"
+                  :accept="uploadAccept"
+                  @change="onAgentFileChange"
+                />
+              </template>
+            </FilterBar>
           </template>
           <template #toolPrefix>
             <!-- 按集群实际存在的插件端类型收敛成面板：状态徽标常驻，版本/打包时间/下载入口在 Popover 里 -->
@@ -144,7 +146,10 @@
               <!-- 同单元风险：与其它插件端共用一个 systemd 单元时升级会连带终止对方，服务端给完整文案 -->
               <a-space :size="4">
                 <span>{{ text }}</span>
-                <a-tooltip v-if="record.isolationWarnings && record.isolationWarnings.length" :title="record.isolationWarnings[0].message">
+                <a-tooltip
+                  v-if="record.isolationWarnings && record.isolationWarnings.length"
+                  :title="record.isolationWarnings[0].message"
+                >
                   <a-tag color="red" style="margin-right: 0">{{ $t('i18n_8b1f2c4d') }}</a-tag>
                 </a-tooltip>
               </a-space>
@@ -191,7 +196,12 @@
             </template>
             <template v-else-if="column.dataIndex === 'operation'">
               <a-tooltip :title="nodeUpgradeTip(record)">
-                <a-button type="primary" size="small" :disabled="!!nodeUpgradeTip(record)" @click="updateNodeHandler(record)">
+                <a-button
+                  type="primary"
+                  size="small"
+                  :disabled="!!nodeUpgradeTip(record)"
+                  @click="updateNodeHandler(record)"
+                >
                   {{ $t('i18n_32ac152be1') }}
                 </a-button>
               </a-tooltip>
@@ -418,6 +428,11 @@ export default {
     this.close()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getNodeList()
+    },
     status_filter(value) {
       return (value && value) || this.$t('i18n_1622dc9b6b')
     },
@@ -454,7 +469,7 @@ export default {
               const os = osMap[(itemData.osName || '').toLowerCase()]
               item.platform = os ? `${os}/${itemData.arch}` : ''
             }
-          } catch (e) {
+          } catch {
             item.version = itemData
           }
         }
@@ -492,8 +507,8 @@ export default {
         let msgObj
         try {
           msgObj = JSON.parse(socketData)
-        } catch (e) {
-          console.error(e)
+        } catch (error) {
+          console.error(error)
         }
         if (msgObj) {
           const { command, data, nodeId } = msgObj
@@ -573,9 +588,7 @@ export default {
         })
         return
       }
-      const rows = this.tableSelections
-        .map((id) => this.list.find((item) => item.id === id))
-        .filter((item) => !!item)
+      const rows = this.tableSelections.map((id) => this.list.find((item) => item.id === id)).filter((item) => !!item)
       if (this.overview.packages.length) {
         // 升级包未就绪的节点先拦下：混合部署时不静默失败（跳过并说明原因）
         const allowed = rows.filter((row) => !this.nodeUpgradeTip(row)).map((row) => row.id)
@@ -745,7 +758,7 @@ export default {
         if (newData.engine) {
           this.temp = { ...this.temp, packageEngine: newData.engine, packagePlatform: newData.platform || '' }
         }
-      } catch (e) {
+      } catch {
         this.agentVersion = data || ''
       }
       this.checkAgentFileVersion()
@@ -831,7 +844,11 @@ export default {
         .filter((item) => item && item.isolationWarnings && item.isolationWarnings.length)
       const warningNodes = warned.length
         ? [
-            h('p', { style: 'color:var(--jp-color-error-text);font-weight:600;margin-bottom:4px' }, this.$t('i18n_3e7d5a92')),
+            h(
+              'p',
+              { style: 'color:var(--jp-color-error-text);font-weight:600;margin-bottom:4px' },
+              this.$t('i18n_3e7d5a92')
+            ),
             h(
               'ul',
               { style: 'color:var(--jp-color-error-text);margin:0 0 0 18px;padding:0' },

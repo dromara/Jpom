@@ -22,7 +22,7 @@
       }"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['nodeId']"
             placeholder="id"
@@ -55,14 +55,12 @@
             <a-select-option key="worker">{{ $t('i18n_41e9f0c9c6') }}</a-select-option>
             <a-select-option key="manager">{{ $t('i18n_a6269ede6c') }}</a-select-option>
           </a-select>
-
-          <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
           <a-statistic-countdown format="s" :title="$t('i18n_0f8403d07e')" :value="countdownTime" @finish="loadData">
             <template #suffix>
               <div style="font-size: 12px">{{ $t('i18n_ee6ce96abb') }}</div>
             </template>
           </a-statistic-countdown>
-        </a-space>
+        </FilterBar>
       </template>
       <template #bodyCell="{ column, text, record }">
         <template v-if="column.tooltip">
@@ -217,6 +215,7 @@
 <script>
 import { dockerSwarmNodeList, dockerSwarmNodeUpdate } from '@/api/docker-swarm'
 import { dockerSwarmNodeLeave } from '@/api/system/assets-docker'
+import { PAGE_DEFAULT_LIST_QUERY } from '@/utils/const'
 
 export default {
   components: {},
@@ -321,6 +320,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData() {
       if (!this.visible) {

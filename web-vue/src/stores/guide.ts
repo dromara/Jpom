@@ -191,7 +191,7 @@ export const useGuideStore = defineStore('guide', {
         }
       }
     },
-    getThemeStyle: (state) => {
+    getThemeStyle: () => {
       return () => {
         // 文字色统一交给主题变量（亮色是正文黑、暗色是白色），不再按主题写死两个色值
         return {

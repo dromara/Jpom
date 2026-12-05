@@ -3463,5 +3463,12 @@
   "i18n_e2744ab792": "Current package",
   "i18n_d97e2d034f": "The package of this type will be replaced after upload",
   "i18n_817a09bb7a": "Only one Go package per platform is kept; uploading another platform replaces the current one",
-  "i18n_2bc6a864ad": "Upload package failed"
+  "i18n_2bc6a864ad": "Upload package failed",
+  "i18n_650306072b": "Auto wrap",
+  "i18n_fe845ee733": "Font size",
+  "i18n_2422ce5d01": "Lines",
+  "i18n_0221760df3": "Export",
+  "i18n_1225ae4340": "Showing last {n} of {total} lines",
+  "i18n_1e961c3b5c": "Copied",
+  "i18n_43b25fd785": "Copy failed"
 }

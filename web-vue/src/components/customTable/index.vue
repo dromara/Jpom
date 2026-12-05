@@ -163,9 +163,21 @@
             </template>
           </template>
           <template v-if="tableLayout === 'table'">
-            <a-table v-bind="props" :pagination="paginationByLayout" :columns="customColumn" :size="tableSize">
+            <a-table
+              v-bind="props"
+              :pagination="paginationByLayout"
+              :columns="customColumn"
+              :size="tableSize"
+              :row-selection="rowSelectionMerged"
+            >
               <template v-if="slots.tableBodyCell" #bodyCell="slotProps">
                 <slot name="tableBodyCell" v-bind="slotProps"></slot>
+              </template>
+              <!-- 空数据：允许页面通过 `#empty` 给出「新建 / 清空筛选」等出路，未提供时退化到原提示文案 -->
+              <template #emptyText>
+                <slot name="empty">
+                  <a-empty :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="props.emptyDescription" />
+                </slot>
               </template>
             </a-table>
           </template>
@@ -452,6 +464,17 @@ export default defineComponent({
       }
     )
 
+    /**
+     * 行选择跨页保留：翻页后已勾选的行不会丢（批量操作常跨页），
+     * 页面原有 rowSelection 配置原样透传，只补 preserveSelectedRowKeys。
+     */
+    const rowSelectionMerged = computed(() => {
+      if (!props.rowSelection) {
+        return undefined
+      }
+      return { preserveSelectedRowKeys: true, ...(props.rowSelection as any) }
+    })
+
     const paginationChange = (page: number, size: number) => {
       emit(
         'change',
@@ -487,7 +510,8 @@ export default defineComponent({
       resetCustomColumn,
       onCheckChange,
       paginationChange,
-      paginationByLayout
+      paginationByLayout,
+      rowSelectionMerged
     }
   }
 })

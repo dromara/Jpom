@@ -46,7 +46,7 @@
       "
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="getMachineList" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -97,29 +97,29 @@
             <a-select-option value="modifyTimeMillis">{{ $t('i18n_a001a226fd') }}</a-select-option>
             <a-select-option value="createTimeMillis">{{ $t('i18n_eca37cb072') }}</a-select-option>
           </a-select>
-          <a-button :loading="loading" type="primary" @click="getMachineList">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          <a-button type="primary" @click="addMachine">{{ $t('i18n_66ab5e9f24') }}</a-button>
-
-          <a-dropdown v-if="tableSelections && tableSelections.length">
-            <template #overlay>
-              <a-menu>
-                <a-menu-item key="1" @click="syncToWorkspaceShow()">
-                  {{ $t('i18n_5c89a5353d') }}
-                </a-menu-item>
-                <a-menu-item key="2" @click="syncNodeWhiteConfig">
-                  {{ $t('i18n_542a0e7db4') }}
-                </a-menu-item>
-                <a-menu-item key="3" @click="syncNodeConfig">
-                  {{ $t('i18n_51c92e6956') }}
-                </a-menu-item>
-              </a-menu>
-            </template>
-            <a-button type="primary"> {{ $t('i18n_7f7c624a84') }} <DownOutlined /> </a-button>
-          </a-dropdown>
-          <a-tooltip v-else :title="$t('i18n_98cd2bdc03')">
-            <a-button :disabled="true" type="primary"> {{ $t('i18n_7f7c624a84') }}<DownOutlined /></a-button>
-          </a-tooltip>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="addMachine">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-dropdown v-if="tableSelections && tableSelections.length">
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item key="1" @click="syncToWorkspaceShow()">
+                    {{ $t('i18n_5c89a5353d') }}
+                  </a-menu-item>
+                  <a-menu-item key="2" @click="syncNodeWhiteConfig">
+                    {{ $t('i18n_542a0e7db4') }}
+                  </a-menu-item>
+                  <a-menu-item key="3" @click="syncNodeConfig">
+                    {{ $t('i18n_51c92e6956') }}
+                  </a-menu-item>
+                </a-menu>
+              </template>
+              <a-button type="primary"> {{ $t('i18n_7f7c624a84') }} <DownOutlined /> </a-button>
+            </a-dropdown>
+            <a-tooltip v-else :title="$t('i18n_98cd2bdc03')">
+              <a-button :disabled="true" type="primary"> {{ $t('i18n_7f7c624a84') }}<DownOutlined /></a-button>
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -978,6 +978,11 @@ export default {
     this.getMachineList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getMachineList()
+    },
     parseTime,
     // 通讯方式展示
     connectModeLabel(mode) {

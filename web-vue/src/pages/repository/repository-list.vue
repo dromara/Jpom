@@ -38,7 +38,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-radio-group v-model:value="repoScope" button-style="solid" size="small" @change="handleScopeChange">
             <a-radio-button value="own">{{ $t('i18n_66d89ff03e') }}</a-radio-button>
             <a-radio-button value="shared">{{ $t('i18n_4faf744ea0') }}</a-radio-button>
@@ -83,18 +83,16 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-tooltip>
-            <template #title> {{ $t('i18n_77c262950c') }} </template>
-            <a-button type="primary" @click="handleAddGitee"
-              ><QuestionCircleOutlined />{{ $t('i18n_e354969500') }}</a-button
-            >
-          </a-tooltip>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-tooltip>
+              <template #title> {{ $t('i18n_77c262950c') }} </template>
+              <a-button type="primary" @click="handleAddGitee"
+                ><QuestionCircleOutlined />{{ $t('i18n_e354969500') }}</a-button
+              >
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #toolPrefix>
         <a-button type="primary" size="small" @click="handlerExportData"
@@ -877,6 +875,11 @@ export default {
     }
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     CHANGE_PAGE,
     // 分组数据
     loadGroupList() {

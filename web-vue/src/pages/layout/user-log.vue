@@ -11,7 +11,7 @@
 -->
 <template>
   <div>
-    <a-tabs v-model:activeKey="tabKey">
+    <a-tabs v-model:active-key="tabKey">
       <a-tab-pane :key="1" :tab="$t('i18n_cda84be2f6')">
         <!-- 数据表格 -->
         <a-table

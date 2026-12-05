@@ -126,6 +126,7 @@
         :model="temp"
         :label-col="{ flex: '112px' }"
         :wrapper-col="{ flex: '1 1 0' }"
+        scroll-to-first-error
       >
         <a-form-item :label="$t('i18n_a51cd0898f')" name="name">
           <a-input v-model:value="temp.name" :placeholder="$t('i18n_a51cd0898f')" />

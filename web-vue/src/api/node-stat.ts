@@ -15,13 +15,15 @@ import { themeColors } from '@/utils/theme-color'
 import * as echarts from 'echarts/core'
 import { GridComponent, TitleComponent, LegendComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
 import { LineChart } from 'echarts/charts'
-import { UniversalTransition } from 'echarts/features'
+import { UniversalTransition, LegacyGridContainLabel } from 'echarts/features'
 import { CanvasRenderer } from 'echarts/renderers'
 echarts.use([
   GridComponent,
   LineChart,
   CanvasRenderer,
   UniversalTransition,
+  // echarts 6 起 grid.containLabel 迁到可选特性，未注册时控制台会告警且边距语义变化
+  LegacyGridContainLabel,
   TitleComponent,
   LegendComponent,
   TooltipComponent,

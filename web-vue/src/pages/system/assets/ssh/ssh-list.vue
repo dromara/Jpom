@@ -35,7 +35,7 @@
           @refresh="loadData"
         >
           <template #title>
-            <a-space wrap class="search-box">
+            <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
               <a-input
                 v-model:value="listQuery['%name%']"
                 class="search-input-item"
@@ -67,39 +67,35 @@
               >
                 <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
               </a-select>
-
-              <a-tooltip :title="$t('i18n_4838a3bd20')">
-                <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }} </a-button>
-              </a-tooltip>
-
-              <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-              <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
-                {{ $t('i18n_82d2c66f47') }}</a-button
-              >
-              <a-button type="primary" @click="handlerExportData()"
-                ><DownloadOutlined />{{ $t('i18n_55405ea6ff') }}</a-button
-              >
-              <a-dropdown>
-                <template #overlay>
-                  <a-menu>
-                    <a-menu-item key="1">
-                      <a-button type="primary" @click="handlerImportTemplate()">{{ $t('i18n_2e505d23f7') }}</a-button>
-                    </a-menu-item>
-                  </a-menu>
-                </template>
-
-                <a-upload
-                  name="file"
-                  accept=".csv"
-                  action=""
-                  :show-upload-list="false"
-                  :multiple="false"
-                  :before-upload="beforeUpload"
+              <template #actions>
+                <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+                <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
+                  {{ $t('i18n_82d2c66f47') }}</a-button
                 >
-                  <a-button type="primary"><UploadOutlined /> {{ $t('i18n_8d9a071ee2') }}<DownOutlined /> </a-button>
-                </a-upload>
-              </a-dropdown>
-            </a-space>
+                <a-button type="primary" @click="handlerExportData()"
+                  ><DownloadOutlined />{{ $t('i18n_55405ea6ff') }}</a-button
+                >
+                <a-dropdown>
+                  <template #overlay>
+                    <a-menu>
+                      <a-menu-item key="1">
+                        <a-button type="primary" @click="handlerImportTemplate()">{{ $t('i18n_2e505d23f7') }}</a-button>
+                      </a-menu-item>
+                    </a-menu>
+                  </template>
+                  <a-upload
+                    name="file"
+                    accept=".csv"
+                    action=""
+                    :show-upload-list="false"
+                    :multiple="false"
+                    :before-upload="beforeUpload"
+                  >
+                    <a-button type="primary"><UploadOutlined /> {{ $t('i18n_8d9a071ee2') }}<DownOutlined /> </a-button>
+                  </a-upload>
+                </a-dropdown>
+              </template>
+            </FilterBar>
           </template>
           <template #tableHelp>
             <a-tooltip>
@@ -900,6 +896,11 @@ export default {
     this.getWorkEnvList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     formatDuration,
     renderSize,
     formatPercent,

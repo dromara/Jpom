@@ -20,7 +20,8 @@
       </a-layout-sider>
       <!-- 单个文件内容 -->
       <a-layout-content class="log-content">
-        <log-view2 :ref="`logView`" height="calc(100vh - 140px)">
+        <!-- 页面自带服务端「清空/下载」，面板里的清空只清本地视图，这里隐藏避免同名歧义 -->
+        <log-view2 :ref="`logView`" height="calc(100vh - 140px)" :show-clear="false">
           <template #before>
             <a-space>
               <a-button type="primary" size="small" @click="loadData">{{ $t('i18n_694fc5efa9') }}</a-button>

@@ -11,7 +11,7 @@
 -->
 <template>
   <div>
-    <a-collapse v-model:activeKey="activeKey">
+    <a-collapse v-model:active-key="activeKey">
       <a-collapse-panel key="1">
         <template #header>
           {{ $t('i18n_0e44ae17ae') }}

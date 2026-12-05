@@ -94,7 +94,7 @@
         <template #extra>
           <a-pagination
             v-model:current="listQuery.page"
-            v-model:pageSize="listQuery.limit"
+            v-model:page-size="listQuery.limit"
             size="small"
             :show-total="
               (total) => {

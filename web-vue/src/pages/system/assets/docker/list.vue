@@ -33,7 +33,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_d7ec2d3fea')"
@@ -71,19 +71,18 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
-            {{ $t('i18n_82d2c66f47') }}</a-button
-          >
-          <a-tooltip :title="$t('i18n_bbd63a893c')">
-            <a-button type="dashed" @click="handleTryLocalDocker">
-              <QuestionCircleOutlined />{{ $t('i18n_91985e3574') }}
-            </a-button>
-          </a-tooltip>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
+              {{ $t('i18n_82d2c66f47') }}</a-button
+            >
+            <a-tooltip :title="$t('i18n_bbd63a893c')">
+              <a-button type="dashed" @click="handleTryLocalDocker">
+                <QuestionCircleOutlined />{{ $t('i18n_91985e3574') }}
+              </a-button>
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'name'">
@@ -839,6 +838,11 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     //
     parseTime,
     // 获取所有的分组

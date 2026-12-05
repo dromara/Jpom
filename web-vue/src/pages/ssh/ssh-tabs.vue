@@ -22,8 +22,8 @@
     >
       <a-directory-tree
         v-if="treeList.length"
-        v-model:expandedKeys="expandedKeys"
-        v-model:selectedKeys="selectedKeys"
+        v-model:expanded-keys="expandedKeys"
+        v-model:selected-keys="selectedKeys"
         multiple
         default-expand-all
         :tree-data="treeList"
@@ -36,7 +36,7 @@
     <a-layout-content :style="{ padding: '0 5px', height: `calc(100vh - 10px)` }">
       <a-tabs
         v-if="selectPanes.length"
-        v-model:activeKey="activeKey"
+        v-model:active-key="activeKey"
         type="editable-card"
         hide-add
         @edit="onEdit"

@@ -1743,7 +1743,9 @@
                 <li v-for="source in item.sources" :key="source.id">
                   {{ source.name }}
                   <span style="color: var(--jp-color-text-tertiary)">{{ source.url }}</span>
-                  <div v-if="source.description" style="color: var(--jp-color-text-tertiary)">{{ source.description }}</div>
+                  <div v-if="source.description" style="color: var(--jp-color-text-tertiary)">
+                    {{ source.description }}
+                  </div>
                 </li>
               </ul>
               <div style="color: var(--jp-color-text-tertiary); margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>

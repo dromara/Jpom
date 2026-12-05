@@ -59,7 +59,9 @@
         "
         @refresh="loadData"
         @change-table-layout="
-          (layoutType) => {
+          (layout) => {
+            // 回写视图模式：「工作空间同步」按钮按它决定渲染可用按钮还是禁用占位
+            layoutType = layout
             tableSelections = []
             listQuery = CHANGE_PAGE(listQuery, {
               pagination: { limit: layoutType === 'card' ? 8 : 10 }
@@ -133,6 +135,15 @@
             </template>
             <QuestionCircleOutlined />
           </a-tooltip>
+        </template>
+        <!-- 空态给出路：新建/重置筛选，而不是只显示「暂无数据」 -->
+        <template #empty>
+          <a-empty :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="$t('i18n_17b4c9c631')">
+            <a-space>
+              <a-button type="primary" @click="fastInstallNode = true">{{ $t('i18n_70b5b45591') }}</a-button>
+              <a-button @click="resetFilter">{{ $t('i18n_4b9c3271dc') }}</a-button>
+            </a-space>
+          </a-empty>
         </template>
         <template #tableBodyCell="{ column, text, record, index }">
           <template v-if="column.dataIndex === 'url'">
@@ -702,6 +713,7 @@ import fastInstall from './fast-install.vue'
 import { statusMap } from '@/api/system/assets-machine'
 import NodeTop from '@/pages/node/node-layout/node-top'
 import { themeColors } from '@/utils/theme-color'
+import { readTableLayout } from '@/components/customTable/utils/layout'
 import { useUserStore } from '@/stores/user'
 import { useAppStore } from '@/stores/app'
 export default {
@@ -726,7 +738,9 @@ export default {
       // deadline: 0,
       temp: {},
       monitorVisible: false,
-      layoutType: null,
+      // 当前表格视图模式：初始值取该表格上次保存的视图（与 CustomTable 同源），
+      // 之后由 @change-table-layout 回写。此前恒为 null，导致「工作空间同步」永远渲染成禁用占位。
+      layoutType: 'table',
       editNodeVisible: false,
       drawerVisible: false,
       terminalVisible: false,
@@ -889,6 +903,8 @@ export default {
   },
   watch: {},
   created() {
+    // 与 CustomTable 同源读取上次视图：否则页面 layoutType 与真实渲染不一致
+    this.layoutType = readTableLayout('nodeSearch', this.getUserInfoId())
     const searchNodeName = this.$route.query.searchNodeName
     if (searchNodeName) {
       this.listQuery = { ...this.listQuery, '%name%': searchNodeName }
@@ -899,6 +915,11 @@ export default {
   },
 
   methods: {
+    /** 当前登录用户 id（表格存储 key 的一部分） */
+    getUserInfoId() {
+      const store = useUserStore()
+      return store?.userInfo?.id
+    },
     /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
     resetFilter() {
       this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)

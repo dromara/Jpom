@@ -25,18 +25,17 @@
       @change="changePage"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_d7ec2d3fea')"
             class="search-input-item"
             @press-enter="loadData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.dataIndex === 'operation'">
@@ -127,7 +126,11 @@
                     }
                   "
                 >
-                  <MinusCircleOutlined style="color: var(--jp-color-error)" role="button" :aria-label="$t('i18n_2f4aaddde3')" />
+                  <MinusCircleOutlined
+                    style="color: var(--jp-color-error)"
+                    role="button"
+                    :aria-label="$t('i18n_2f4aaddde3')"
+                  />
                 </div>
               </div>
             </a-space>
@@ -200,7 +203,11 @@
                     }
                   "
                 >
-                  <MinusCircleOutlined style="color: var(--jp-color-error)" role="button" :aria-label="$t('i18n_2f4aaddde3')" />
+                  <MinusCircleOutlined
+                    style="color: var(--jp-color-error)"
+                    role="button"
+                    :aria-label="$t('i18n_2f4aaddde3')"
+                  />
                 </div>
               </div>
             </a-space>
@@ -310,6 +317,11 @@ export default {
     this.loadOptTypeData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     dayjs,
     // 加载数据
     loadData(pointerEvent) {

@@ -35,7 +35,9 @@
             <span class="no">{{ props.data.index + 1 }}</span>
             <b>{{ props.data.name }}</b>
             <span class="tag">{{ props.data.typeText }}</span>
-            <span v-if="props.data.parallel" class="tag tag-parallel">{{ $t('i18n_pipeline_release_parallel_label') }}</span>
+            <span v-if="props.data.parallel" class="tag tag-parallel">{{
+              $t('i18n_pipeline_release_parallel_label')
+            }}</span>
           </div>
           <div class="flow-node-body">{{ props.data.summary }}</div>
           <div class="flow-node-foot" :class="{ handled: props.data.handled }">
@@ -137,11 +139,15 @@ export default {
             : stage.executor === 'node'
               ? this.$t('i18n_pipeline_executor_node')
               : this.$t('i18n_pipeline_executor_local')
-        const command = stage.run ? String(stage.run).split('\n')[0].slice(0, 26) : this.$t('i18n_pipeline_stage_no_command')
+        const command = stage.run
+          ? String(stage.run).split('\n')[0].slice(0, 26)
+          : this.$t('i18n_pipeline_stage_no_command')
         return where + ' · ' + command
       }
       if (stage.type === 'RELEASE') {
-        const mode = stage.parallel ? this.$t('i18n_pipeline_release_parallel_label') : this.$t('i18n_pipeline_release_seq')
+        const mode = stage.parallel
+          ? this.$t('i18n_pipeline_release_parallel_label')
+          : this.$t('i18n_pipeline_release_seq')
         return mode + ' · ' + (stage.targets ? stage.targets.length : 0) + ' ' + this.$t('i18n_pipeline_target_unit')
       }
       if (stage.type === 'NOTIFY') {

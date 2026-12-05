@@ -31,7 +31,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery.name"
             :placeholder="$t('i18n_ssh_tunnel_name')"
@@ -47,11 +47,10 @@
             :placeholder="$t('i18n_829abe5a8d')"
             :options="groupList.map((item) => ({ value: item, label: item }))"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_ssh_tunnel_add') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_ssh_tunnel_add') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -232,6 +231,11 @@ export default {
     this.loadGroup()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载列表（状态由 status 接口补实时值）
     loadData(pointerEvent) {
       this.loading = true

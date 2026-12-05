@@ -112,6 +112,15 @@ import { useAppStore } from '@/stores/app'
 // 日志区最多保留的行数
 const MAX_LOG_LINE = 3000
 export default {
+  props: {
+    /**
+     * 项目 id：列表页抽屉内嵌时由父组件传入；独立页面（/ssh-project/console）回退到路由 query
+     */
+    projectId: {
+      type: String,
+      default: ''
+    }
+  },
   data() {
     return {
       project: {},
@@ -136,15 +145,6 @@ export default {
       connected: false,
       connecting: false,
       optLoading: ''
-    }
-  },
-  props: {
-    /**
-     * 项目 id：列表页抽屉内嵌时由父组件传入；独立页面（/ssh-project/console）回退到路由 query
-     */
-    projectId: {
-      type: String,
-      default: ''
     }
   },
   computed: {

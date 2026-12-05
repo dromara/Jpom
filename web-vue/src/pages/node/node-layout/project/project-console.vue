@@ -217,9 +217,7 @@ export default {
     socketUrl() {
       return getWebSocketUrl(
         '/socket/console',
-        `id=${this.id}&nodeId=${
-          this.nodeId
-        }&type=console&workspaceId=${this.getWorkspaceId()}`
+        `id=${this.id}&nodeId=${this.nodeId}&type=console&workspaceId=${this.getWorkspaceId()}`
       )
     },
     // 日志文件下拉列表：默认控制台日志 + 项目配置的日志文件

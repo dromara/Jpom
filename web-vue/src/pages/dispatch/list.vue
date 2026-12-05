@@ -34,7 +34,7 @@
       "
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%id%']"
             class="search-input-item"
@@ -73,14 +73,12 @@
           >
             <a-select-option v-for="(name, key) in statusMap" :key="key">{{ name }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleLink">{{ $t('i18n_30d9d4f5c9') }}</a-button>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_47e4123886') }}</a-button>
-
-          <!-- <a-statistic-countdown format=" s 秒" title="刷新倒计时" :value="countdownTime" @finish="silenceLoadData" /> -->
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleLink">{{ $t('i18n_30d9d4f5c9') }}</a-button>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_47e4123886') }}</a-button>
+            <!-- <a-statistic-countdown format=" s 秒" title="刷新倒计时" :value="countdownTime" @finish="silenceLoadData" /> -->
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -1250,6 +1248,11 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     randomStr,
     CHANGE_PAGE,
 

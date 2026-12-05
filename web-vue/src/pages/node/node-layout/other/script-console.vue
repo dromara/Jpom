@@ -61,7 +61,12 @@
               <a-col v-if="!item.desc" :span="2">
                 <a-row type="flex" justify="center" align="middle">
                   <a-col>
-                    <MinusCircleOutlined style="color: var(--jp-color-error)" role="button" :aria-label="$t('i18n_2f4aaddde3')" @click="() => commandParams.splice(index, 1)" />
+                    <MinusCircleOutlined
+                      style="color: var(--jp-color-error)"
+                      role="button"
+                      :aria-label="$t('i18n_2f4aaddde3')"
+                      @click="() => commandParams.splice(index, 1)"
+                    />
                   </a-col>
                 </a-row>
               </a-col>
@@ -121,9 +126,7 @@ export default {
     socketUrl() {
       return getWebSocketUrl(
         '/socket/node/script_run',
-        `id=${this.id}&nodeId=${
-          this.nodeId
-        }&type=nodeScript&workspaceId=${this.getWorkspaceId()}`
+        `id=${this.id}&nodeId=${this.nodeId}&type=nodeScript&workspaceId=${this.getWorkspaceId()}`
       )
     }
   },

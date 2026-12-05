@@ -10,7 +10,7 @@
 
 -->
 <template>
-  <a-tabs v-model:activeKey="activeTabKey" class="my-tabs" hide-add type="editable-card" @edit="onEdit">
+  <a-tabs v-model:active-key="activeTabKey" class="my-tabs" hide-add type="editable-card" @edit="onEdit">
     <a-tab-pane v-for="(tab, index) in tabList" :key="tab.key" :closable="tabList.length > 1">
       <template #tab>
         <a-dropdown :trigger="['contextmenu']">

@@ -23,7 +23,7 @@
         }
       "
     >
-      <a-tabs v-model:activeKey="tabKey" tab-position="left">
+      <a-tabs v-model:active-key="tabKey" tab-position="left">
         <a-tab-pane key="1" :tab="$t('i18n_3fea7ca76c')">
           <!-- 嵌套表格 -->
           <a-table

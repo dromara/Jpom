@@ -153,7 +153,7 @@
           </div>
         </template>
         <a-form-item-rest>
-          <a-tabs v-model:activeKey="scriptTabKey" tab-position="right" type="card">
+          <a-tabs v-model:active-key="scriptTabKey" tab-position="right" type="card">
             <a-tab-pane key="before" :tab="$t('i18n_d0c879f900')">
               <code-editor
                 v-model:content="temp.beforeScript"
@@ -275,8 +275,8 @@
               ? temp.beforeScript?.replace('$ref.script.', '')
               : ''
             : temp.afterScript?.indexOf('$ref.script.') !== -1
-            ? temp.afterScript?.replace('$ref.script.', '')
-            : ''
+              ? temp.afterScript?.replace('$ref.script.', '')
+              : ''
         "
         mode="choose"
         @confirm="

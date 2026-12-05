@@ -179,6 +179,7 @@ declare module 'vue' {
     TagOutlined: typeof import('@ant-design/icons-vue')['TagOutlined']
     TagsOutlined: typeof import('@ant-design/icons-vue')['TagsOutlined']
     Terminal: typeof import('./../components/terminal/index.vue')['default']
+    Toolbar: typeof import('./../components/logView/toolbar.vue')['default']
     TriggerUrlDialog: typeof import('./../components/trigger-url-dialog.vue')['default']
     UnorderedListOutlined: typeof import('@ant-design/icons-vue')['UnorderedListOutlined']
     Upgrade: typeof import('./../components/upgrade/index.vue')['default']

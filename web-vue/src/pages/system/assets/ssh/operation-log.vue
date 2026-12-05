@@ -25,7 +25,7 @@
       @change="changeListLog"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="handleListLog" @reset="resetFilter">
           <a-input
             v-model:value="viewOperationLogListQuery['modifyUser']"
             class="search-input-item"
@@ -61,8 +61,7 @@
             format="YYYY-MM-DD HH:mm:ss"
             @change="onchangeListLogTime"
           />
-          <a-button type="primary" @click="handleListLog">{{ $t('i18n_e5f71fc31e') }}</a-button>
-        </a-space>
+        </FilterBar>
       </template>
       <template #bodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'commands'">
@@ -185,6 +184,15 @@ export default {
     this.handleListLog()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.viewOperationLogListQuery['modifyUser'] = undefined
+      this.viewOperationLogListQuery['%sshName%'] = undefined
+      this.viewOperationLogListQuery['%machineSshName%'] = undefined
+      this.viewOperationLogListQuery['ip'] = undefined
+      this.viewOperationLogListQuery['%commands%'] = undefined
+      this.handleListLog()
+    },
     handleListLog() {
       this.viewOperationLoading = true
       let api

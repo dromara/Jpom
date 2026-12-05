@@ -44,9 +44,7 @@ export default {
     socketUrl() {
       return getWebSocketUrl(
         '/socket/ssh',
-        `id=${this.sshId}&machineSshId=${
-          this.machineSshId
-        }&nodeId=system&type=ssh&workspaceId=${this.getWorkspaceId()}`
+        `id=${this.sshId}&machineSshId=${this.machineSshId}&nodeId=system&type=ssh&workspaceId=${this.getWorkspaceId()}`
       )
     }
   },

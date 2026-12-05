@@ -30,7 +30,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="handleSearch" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             allow-clear
@@ -66,11 +66,12 @@
             :placeholder="$t('i18n_3fea7ca76c')"
             :options="statusOptions"
           />
-          <a-button type="primary" :loading="loading" @click="handleSearch">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          <a-button type="primary" data-testid="pipeline-add" @click="handleAdd">{{
-            $t('i18n_pipeline_add')
-          }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" data-testid="pipeline-add" @click="handleAdd">{{
+              $t('i18n_pipeline_add')
+            }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, record }">
         <template v-if="column.dataIndex === 'optionsSummary'">
@@ -151,7 +152,13 @@
                     </a-button>
                   </a-menu-item>
                   <a-menu-item>
-                    <a-button size="small" type="primary" danger data-testid="pipeline-delete" @click="openDelete(record)">
+                    <a-button
+                      size="small"
+                      type="primary"
+                      danger
+                      data-testid="pipeline-delete"
+                      @click="openDelete(record)"
+                    >
                       {{ $t('i18n_2f4aaddde3') }}
                     </a-button>
                   </a-menu-item>
@@ -182,9 +189,9 @@
       </template>
       <PipelineEdit
         v-if="editVisible"
+        :id="editingId"
         ref="pipelineEdit"
         v-model:edit-steps="editSteps"
-        :id="editingId"
         @close="handleEditClose"
         @saved="handleSaved"
         @saving-change="(v) => (editSaving = v)"
@@ -400,6 +407,11 @@ export default {
         list.push({ value: Number(key), label: this.pipelineStatusMap[key] })
       })
       return list
+    },
+    // 输入名称必须与流水线名称完全一致才允许删除（数据安全 D3：批量/含文件删除要求输入确认）
+    deleteConfirmed() {
+      const name = (this.deleteTarget && this.deleteTarget.name) || ''
+      return name !== '' && this.deleteInput.trim() === name
     }
   },
   mounted() {
@@ -411,6 +423,11 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.handleSearch()
+    },
     parseTime,
     loadGroupList() {
       getPipelineGroupAll().then((res) => {
@@ -469,14 +486,14 @@ export default {
     stageCount(record) {
       try {
         return (JSON.parse(record.stagesJson || '[]') || []).length
-      } catch (e) {
+      } catch {
         return 0
       }
     },
     sourceCount(record) {
       try {
         return (JSON.parse(record.sourcesJson || '[]') || []).length
-      } catch (e) {
+      } catch {
         return 0
       }
     },
@@ -543,7 +560,7 @@ export default {
           cron: (data && data.autoBuildCron) || '',
           cacheBuild: !!(data && data.cacheBuild)
         }
-      } catch (e) {
+      } catch {
         return empty
       }
     },
@@ -572,13 +589,6 @@ export default {
           message.warning(res.msg)
         }
       })
-    }
-  },
-  computed: {
-    // 输入名称必须与流水线名称完全一致才允许删除（数据安全 D3：批量/含文件删除要求输入确认）
-    deleteConfirmed() {
-      const name = (this.deleteTarget && this.deleteTarget.name) || ''
-      return name !== '' && this.deleteInput.trim() === name
     }
   }
 }

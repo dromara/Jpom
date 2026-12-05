@@ -43,7 +43,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -69,18 +69,16 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-
-          <a-button
-            type="primary"
-            :disabled="!tableSelections || !tableSelections.length"
-            @click="syncToWorkspaceShow"
-            >{{ $t('i18n_398ce396cd') }}</a-button
-          >
-          <a-button type="primary" @click="toSshTabs">{{ $t('i18n_848c07af9b') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button
+              type="primary"
+              :disabled="!tableSelections || !tableSelections.length"
+              @click="syncToWorkspaceShow"
+              >{{ $t('i18n_398ce396cd') }}</a-button
+            >
+            <a-button type="primary" @click="toSshTabs">{{ $t('i18n_848c07af9b') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -607,6 +605,11 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     formatPercent2Number,
     renderSize,
     formatPercent,
