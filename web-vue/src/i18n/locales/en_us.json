@@ -3470,5 +3470,8 @@
   "i18n_0221760df3": "Export",
   "i18n_1225ae4340": "Showing last {n} of {total} lines",
   "i18n_1e961c3b5c": "Copied",
+  "i18n_build_node_dangling_tip": "The selected build node no longer exists or is unavailable. Clear it and select again.",
+  "i18n_build_node_unsupported_tip": "Cannot build (upgrade the agent first)",
+  "i18n_build_node_dangling_save": "The selected build node is unavailable. Clear it or select another one first.",
   "i18n_43b25fd785": "Copy failed"
 }

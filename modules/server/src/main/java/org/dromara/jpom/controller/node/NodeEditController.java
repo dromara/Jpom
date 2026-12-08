@@ -174,6 +174,11 @@ public class NodeEditController extends BaseServerController {
         // 监控
         boolean checkNode1 = monitorService.checkNode(id);
         Assert.state(!checkNode1, I18nMessageUtil.get("i18n.node_has_monitoring_items_cannot_delete.0304") + msg);
+        // 构建方式为「节点构建」时，构建配置的 buildNodeId 直接指向节点；删掉节点会让配置静默悬空，
+        // 必须比「发布目标是本节点项目」更早拦住，并告知引用数量（调用方据此决定去哪里更换）
+        int buildNodeUsage = buildService.countBuildNodeUsage(id, request);
+        Assert.state(buildNodeUsage <= 0,
+            StrUtil.format(I18nMessageUtil.get("i18n.node_used_by_build_node_cannot_delete.6f81"), buildNodeUsage));
         boolean checkNode2 = buildService.checkNode(id, request);
         Assert.state(!checkNode2, I18nMessageUtil.get("i18n.node_has_build_items_cannot_delete.a952") + msg);
     }

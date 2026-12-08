@@ -3470,5 +3470,8 @@
   "i18n_0221760df3": "导出",
   "i18n_1225ae4340": "仅显示最近 {n} 行（共 {total} 行）",
   "i18n_1e961c3b5c": "已复制",
+  "i18n_build_node_dangling_tip": "已选构建节点已不存在或不可用，请清空后重新选择",
+  "i18n_build_node_unsupported_tip": "不支持构建（需升级插件端）",
+  "i18n_build_node_dangling_save": "已选构建节点不可用，请先清空或重新选择",
   "i18n_43b25fd785": "复制失败"
 }

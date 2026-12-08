@@ -57,6 +57,8 @@ DEFAULT_TESTS=(
 	BaseDbServiceForcedFilterTest
 	ProjectManageControlExportDataTest
 	RepositoryControllerWorkspaceTest
+	# 节点被构建配置当作构建节点时删节点必须拦住（2026-12-08 群反馈：删节点后构建配置悬空、下拉为空换不了）
+	BuildNodeReferenceGuardTest
 	# 流水线引用完整性：删除被引用实体前拦截 + 保存时校验引用存在（2026-11-27 悬空仓库导致编辑页报「无效的仓库信息」）
 	PipelineReferenceFinderTest
 	# 流水线 YAML 配置读写：键表/别名/行列定位/导出导入自洽（2026-11-27 流水线 YAML 配置面）

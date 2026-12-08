@@ -21,6 +21,7 @@ import org.dromara.jpom.build.BuildExecuteService;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.cron.CronUtils;
 import org.dromara.jpom.dialect.DialectUtil;
+import org.dromara.jpom.common.Const;
 import org.dromara.jpom.model.data.BuildInfoModel;
 import org.dromara.jpom.model.enums.BuildReleaseMethod;
 import org.dromara.jpom.model.enums.BuildStatus;
@@ -231,6 +232,43 @@ public class BuildInfoService extends BaseWorkspaceService<BuildInfoModel> imple
         entity.set("workspaceId", workspaceId);
         entity.set("releaseMethodDataId", StrUtil.format(" like '{}:%'", nodeId));
         return super.exists(entity);
+    }
+
+    /**
+     * 统计把该节点当作「构建节点」使用的构建配置数量
+     * <p>
+     * 构建方式为「节点构建」时，构建配置通过 buildNodeId 指向节点；节点被删除后这条引用会变成悬空，
+     * 构建配置在列表里看不到节点、编辑页又因为节点已不在下拉里而无法直接替换。因此删除节点前必须先拦住。
+     * 工作空间维度与列表接口保持一致：当前工作空间 + GLOBAL 共享数据。
+     *
+     * @param nodeId  节点 ID
+     * @param request 请求（用于工作空间隔离）
+     * @return 引用数量
+     */
+    public int countBuildNodeUsage(String nodeId, HttpServletRequest request) {
+        if (StrUtil.isEmpty(nodeId)) {
+            return 0;
+        }
+        String workspaceId = this.getCheckUserWorkspace(request);
+        return CollUtil.size(super.queryList(buildNodeUsageWhere(nodeId, workspaceId)));
+    }
+
+    /**
+     * 「被当作构建节点」的查询条件：只看 buildNodeId 与工作空间，与「发布目标是本节点项目」是两件事
+     * <p>
+     * 工作空间维度与构建节点列表接口保持一致：当前工作空间 + GLOBAL 共享数据。
+     * 抽成静态方法是为了让回归用例能直接锁住这两个条件——历史上漏掉 buildNodeId 这条，
+     * 删除节点后构建配置会留下悬空引用（列表看不到节点、编辑页又选不回来）。
+     *
+     * @param nodeId      节点 ID
+     * @param workspaceId 当前工作空间 ID
+     * @return 查询条件
+     */
+    public static Entity buildNodeUsageWhere(String nodeId, String workspaceId) {
+        Entity entity = Entity.create();
+        entity.set("workspaceId", CollUtil.newArrayList(workspaceId, Const.WORKSPACE_GLOBAL));
+        entity.set("buildNodeId", nodeId);
+        return entity;
     }
 
     /**

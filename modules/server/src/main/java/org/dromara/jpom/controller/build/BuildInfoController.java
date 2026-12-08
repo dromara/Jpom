@@ -305,7 +305,10 @@ public class BuildInfoController extends BaseServerController {
                 log.warn("query build node info failed: {}", nodeModel.getId(), e);
             }
             item.put("engine", engine);
+            // online 为历史字段：语义一直是「能否承担构建」，与节点是否在线无关，保留给老前端
             item.put("online", supportBuild);
+            // buildable 为新字段，明确表达「能否承担构建」，前端优先读它（只增不改，兼容老客户端）
+            item.put("buildable", supportBuild);
             result.add(item);
         }
         return JsonMessage.success("", result);
