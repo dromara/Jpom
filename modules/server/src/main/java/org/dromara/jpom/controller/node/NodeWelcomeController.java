@@ -30,6 +30,10 @@ import org.dromara.jpom.func.assets.model.MachineNodeStatLogModel;
 import org.dromara.jpom.func.assets.server.MachineNodeStatLogServer;
 import org.dromara.jpom.model.BaseMachineModel;
 import org.dromara.jpom.model.data.NodeModel;
+import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.permission.ClassFeature;
+import org.dromara.jpom.permission.Feature;
+import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.system.ServerConfig;
 import org.springframework.http.MediaType;
@@ -48,6 +52,7 @@ import java.util.Optional;
  */
 @RestController
 @RequestMapping(value = "/node")
+@Feature(cls = ClassFeature.NODE)
 public class NodeWelcomeController extends BaseServerController {
 
     private final MachineNodeStatLogServer machineNodeStatLogServer;
@@ -60,14 +65,41 @@ public class NodeWelcomeController extends BaseServerController {
     }
 
     @PostMapping(value = "node_monitor_data.json", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST, logResponse = false)
     public IJsonMessage<List<MachineNodeStatLogModel>> nodeMonitorJson(String machineId) {
         NodeModel node = tryGetNode();
+        // 节点级监控按节点所属工作空间收敛（拦截器 addNode 已校验）；未绑定节点的 machineId 分支读的是机器资产，
+        // 属于系统级数据，只允许系统管理员
+        Assert.state(machineScopeAllowed(node, getUserModel()), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
         List<MachineNodeStatLogModel> list = this.getList(node, machineId);
         return JsonMessage.success("", list);
     }
 
+    /**
+     * 机器资产级查询是否放行
+     * <p>
+     * 带 nodeId 的节点级查询由拦截器按节点所属工作空间校验；未绑定节点（只传 machineId）时读的是整机数据，
+     * 与机器资产控制器同一口径，只允许系统管理员。
+     * </p>
+     *
+     * @param node      请求携带的节点（无 nodeId 时为空）
+     * @param userModel 当前登录用户
+     * @return true 允许
+     */
+    static boolean machineScopeAllowed(NodeModel node, UserModel userModel) {
+        if (node != null) {
+            return true;
+        }
+        return userModel != null && userModel.isSystemUser();
+    }
+
     private List<MachineNodeStatLogModel> getList(NodeModel node, String machineId) {
-        String useMachineId = Optional.ofNullable(node).map(BaseMachineModel::getMachineId).orElse(machineId);
+        // 有节点时只认节点自带的 machineId，不回退到请求参数：避免「自己空间节点 + 他机 machineId」混读
+        String useMachineId = node != null ? node.getMachineId() : machineId;
+        if (StrUtil.isEmpty(useMachineId)) {
+            // 拿不到机器 id 时直接返回空，避免查询退化成无条件（返回全表最近记录）
+            return Collections.emptyList();
+        }
         String startDateStr = getParameter("startTime");
         String endDateStr = getParameter("endTime");
         if (StrUtil.hasEmpty(startDateStr, endDateStr)) {
@@ -95,6 +127,8 @@ public class NodeWelcomeController extends BaseServerController {
     }
 
     @RequestMapping(value = "processList", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @SystemPermission
+    @Feature(method = MethodFeature.LIST, logResponse = false)
     public IJsonMessage<List<JSONObject>> getProcessList(HttpServletRequest request, String machineId) {
         NodeModel node = tryGetNode();
         if (node != null) {
@@ -107,6 +141,8 @@ public class NodeWelcomeController extends BaseServerController {
 
     @RequestMapping(value = "kill.json", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @SystemPermission
+    // 保持原口径：仅系统管理员（不再叠加工作空间 EXECUTE 校验，否则未绑定该空间的系统管理员会被多拒一层）
+    @Feature(method = MethodFeature.NULL)
     public IJsonMessage<String> kill(HttpServletRequest request, String machineId) {
         NodeModel node = tryGetNode();
         if (node != null) {
@@ -118,6 +154,8 @@ public class NodeWelcomeController extends BaseServerController {
     }
 
     @GetMapping(value = "machine-info", produces = MediaType.APPLICATION_JSON_VALUE)
+    @SystemPermission
+    @Feature(method = MethodFeature.LIST, logResponse = false)
     public IJsonMessage<JSONObject> machineInfo(String machineId) {
         NodeModel nodeModel = tryGetNode();
         String useMachineId = Optional.ofNullable(nodeModel).map(BaseMachineModel::getMachineId).orElse(machineId);
@@ -136,6 +174,8 @@ public class NodeWelcomeController extends BaseServerController {
     }
 
     @GetMapping(value = "disk-info", produces = MediaType.APPLICATION_JSON_VALUE)
+    @SystemPermission
+    @Feature(method = MethodFeature.LIST, logResponse = false)
     public IJsonMessage<List<JSONObject>> diskInfo(HttpServletRequest request, String machineId) {
         NodeModel node = tryGetNode();
         if (node != null) {
@@ -147,6 +187,8 @@ public class NodeWelcomeController extends BaseServerController {
     }
 
     @GetMapping(value = "hw-disk-info", produces = MediaType.APPLICATION_JSON_VALUE)
+    @SystemPermission
+    @Feature(method = MethodFeature.LIST, logResponse = false)
     public IJsonMessage<List<JSONObject>> hwDiskInfo(HttpServletRequest request, String machineId) {
         NodeModel node = tryGetNode();
         if (node != null) {
@@ -158,6 +200,8 @@ public class NodeWelcomeController extends BaseServerController {
     }
 
     @GetMapping(value = "network-interfaces", produces = MediaType.APPLICATION_JSON_VALUE)
+    @SystemPermission
+    @Feature(method = MethodFeature.LIST, logResponse = false)
     public IJsonMessage<List<JSONObject>> networkInterfaces(HttpServletRequest request, String machineId) {
         NodeModel node = tryGetNode();
         if (node != null) {

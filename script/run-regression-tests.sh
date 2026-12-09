@@ -73,6 +73,9 @@ DEFAULT_TESTS=(
 	RepositoryControllerEditCredentialTest
 	# 文件中心 has-file 按工作空间收敛：跨空间 md5 只回「已存在」标记，不泄露元数据与触发器 token（2026-12-08 安全报告）
 	FileStorageControllerHasFileScopeTest
+	# 节点/机器端点权限：机器级数据仅系统管理员、节点级按节点所属工作空间收敛（2026-12-09 审计 F3/N-02）
+	NodeWelcomeControllerAuthzTest
+	PermissionInterceptorNodeScopeTest
 	RepositoryServiceFillSelectResultTest
 	# 权限拦截：handler @Feature fail-closed + 节点数据权限 fail-closed
 	HandlerFeatureAnnotationTest

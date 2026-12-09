@@ -18,6 +18,7 @@ import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.model.data.AgentWhitelist;
 import org.dromara.jpom.model.data.NodeModel;
+import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
@@ -68,6 +69,9 @@ public class WhitelistDirectoryController extends BaseServerController {
         if (nodeModel != null) {
             agentWhitelist = whitelistDirectoryService.getData(nodeModel);
         } else {
+            // 机器资产是系统级数据：未绑定节点的 machineId 分支与资产管理同一口径，只允许系统管理员
+            UserModel userModel = getUserModel();
+            Assert.state(userModel != null && userModel.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
             MachineNodeModel machineNodeModel = machineNodeServer.getByKey(machineId);
             agentWhitelist = whitelistDirectoryService.getData(machineNodeModel);
         }
