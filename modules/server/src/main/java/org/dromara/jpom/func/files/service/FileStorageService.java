@@ -71,6 +71,28 @@ public class FileStorageService extends BaseGlobalOrWorkspaceService<FileStorage
     }
 
     /**
+     * 跨工作空间的内容重复标记
+     * <p>
+     * 文件中心按 md5 内容寻址，同一内容在全系统只有一条记录：调用方在自己的工作空间查不到、
+     * 但系统内已有相同内容时，只允许知道「已存在」，不得看到记录归属的工作空间及其名称、路径、
+     * 创建人、描述和触发器 token。
+     * </p>
+     *
+     * @param fileSumMd5 文件 md5
+     * @return 只带主键与重复标记的实体；系统内不存在该内容时返回 {@code null}
+     */
+    public FileStorageModel getDuplicateMarker(String fileSumMd5) {
+        FileStorageModel exists = super.getByKey(fileSumMd5);
+        if (exists == null) {
+            return null;
+        }
+        FileStorageModel marker = new FileStorageModel();
+        marker.setId(exists.getId());
+        marker.setDuplicated(true);
+        return marker;
+    }
+
+    /**
      * 远程下载
      *
      * @param url         url

@@ -3473,5 +3473,6 @@
   "i18n_build_node_dangling_tip": "已选构建节点已不存在或不可用，请清空后重新选择",
   "i18n_build_node_unsupported_tip": "不支持构建（需升级插件端）",
   "i18n_build_node_dangling_save": "已选构建节点不可用，请先清空或重新选择",
-  "i18n_43b25fd785": "复制失败"
+  "i18n_43b25fd785": "复制失败",
+  "i18n_file_storage_duplicated_other_workspace": "该文件内容已存在于其他工作空间，无法重复上传"
 }

@@ -516,7 +516,8 @@ export default {
       // 文件中心
       if (this.data.modeData) {
         hasFile({ fileSumMd5: this.data.modeData }).then((res) => {
-          if (res.code === 200 && res.data) {
+          // duplicated 表示内容只存在于其它工作空间，拿不到名称，不能作为可选文件展示
+          if (res.code === 200 && res.data && !res.data.duplicated) {
             this.chooseFileInfo = { id: res.data.id, name: res.data.name }
           }
         })

@@ -632,7 +632,8 @@ export default {
           fileSumMd5: record.fileId
         }).then((res) => {
           if (res.code === 200) {
-            if (res.data) {
+            // duplicated 表示内容只存在于其它工作空间，元数据不下发
+            if (res.data && !res.data.duplicated) {
               this.temp = res.data
               this.viewFileVisible = true
             } else {

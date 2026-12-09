@@ -87,20 +87,34 @@ public class FileStorageController extends BaseServerController {
         listPage.each(fileStorageModel -> {
             File file = FileUtil.file(storageSavePath, fileStorageModel.getPath());
             fileStorageModel.setExists(FileUtil.isFile(file));
+            // 触发器 token 不随元数据下发：需要下载地址时由 trigger-url 接口按权限单独签发
+            fileStorageModel.setTriggerToken(null);
         });
         return JsonMessage.success("", listPage);
     }
 
     /**
      * 判断是否存在文件
+     * <p>
+     * 只返回当前工作空间（含 GLOBAL）的文件。文件中心按 md5 内容寻址，同一内容在全系统只有一条记录，
+     * 因此其他工作空间已有相同内容时只回「已存在」标记，不返回任何元数据（名称、路径、创建人、描述、触发器 token）。
+     * </p>
      *
      * @param fileSumMd5 文件 md5
+     * @param request    请求
      * @return json
      */
     @GetMapping(value = "has-file", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
-    public IJsonMessage<FileStorageModel> hasFile(@ValidatorItem String fileSumMd5) {
-        FileStorageModel storageModel = fileStorageService.getByKey(fileSumMd5);
+    public IJsonMessage<FileStorageModel> hasFile(@ValidatorItem String fileSumMd5, HttpServletRequest request) {
+        FileStorageModel storageModel = fileStorageService.getByKey(fileSumMd5, request);
+        if (storageModel == null) {
+            // 其他工作空间已有相同内容：只回重复标记，避免跨工作空间泄露元数据
+            storageModel = fileStorageService.getDuplicateMarker(fileSumMd5);
+            return JsonMessage.success("", storageModel);
+        }
+        // 触发器 token 不随元数据下发：需要下载地址时由 trigger-url 接口按权限单独签发
+        storageModel.setTriggerToken(null);
         return JsonMessage.success("", storageModel);
     }
 

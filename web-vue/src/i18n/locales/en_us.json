@@ -3473,5 +3473,6 @@
   "i18n_build_node_dangling_tip": "The selected build node no longer exists or is unavailable. Clear it and select again.",
   "i18n_build_node_unsupported_tip": "Cannot build (upgrade the agent first)",
   "i18n_build_node_dangling_save": "The selected build node is unavailable. Clear it or select another one first.",
-  "i18n_43b25fd785": "Copy failed"
+  "i18n_43b25fd785": "Copy failed",
+  "i18n_file_storage_duplicated_other_workspace": "This file content already exists in another workspace and cannot be uploaded again"
 }

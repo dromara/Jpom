@@ -688,12 +688,13 @@ export default {
               }).then((res) => {
                 if (res.code === 200) {
                   if (res.data) {
-                    //
-                    $notification.warning({
-                      message: `${this.$t('i18n_a17b5ab021')},${this.$t('i18n_b9c52d9a85')}${res.data.name} ,${this.$t(
-                        'i18n_ee992d9744'
-                      )}${res.data.workspaceId === 'GLOBAL' ? this.$t('i18n_0a60ac8f02') : this.$t('i18n_c9744f45e7')}`
-                    })
+                    // duplicated：其它工作空间已有相同内容，接口不会返回对方的文件名等信息
+                    const message = res.data.duplicated
+                      ? this.$t('i18n_file_storage_duplicated_other_workspace')
+                      : `${this.$t('i18n_a17b5ab021')},${this.$t('i18n_b9c52d9a85')}${res.data.name} ,${this.$t(
+                          'i18n_ee992d9744'
+                        )}${res.data.workspaceId === 'GLOBAL' ? this.$t('i18n_0a60ac8f02') : this.$t('i18n_c9744f45e7')}`
+                    $notification.warning({ message })
                     //
                     this.uploading = false
                     this.confirmLoading = false
