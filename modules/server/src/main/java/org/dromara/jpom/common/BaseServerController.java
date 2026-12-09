@@ -33,6 +33,8 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -103,6 +105,54 @@ public abstract class BaseServerController extends BaseJpomController {
             return NodeForward.request(model, request, nodeUrl, new String[]{}, pars);
         }
         return null;
+    }
+
+    /**
+     * 解析并校验「批量节点 id」的归属：每个节点都必须属于当前请求的工作空间
+     * <p>
+     * 权限拦截器只在请求携带单个 {@code nodeId} 参数时校验节点归属（见 PermissionInterceptor#addNode），
+     * 形如 {@code nodeIds}（逗号分隔）的批量入口不在其覆盖范围内，因此批量入口必须自己调用本方法收口，
+     * 否则可以拿其它工作空间的节点 id 直接向该节点转发写入。
+     * </p>
+     *
+     * @param nodeIds 逗号分隔的节点 id，空值表示不绑定节点
+     * @param request 请求对象（提供当前工作空间与用户的工作空间权限）
+     * @return 已校验的节点列表，顺序与入参一致
+     */
+    protected List<NodeModel> requireWorkspaceNodes(String nodeIds, HttpServletRequest request) {
+        List<NodeModel> nodes = new ArrayList<>();
+        for (String nodeId : StrUtil.splitTrim(nodeIds, StrUtil.COMMA)) {
+            NodeModel nodeModel = nodeService.getByKey(nodeId, request);
+            Assert.notNull(nodeModel, I18nMessageUtil.get("i18n.node_not_exist.760e"));
+            nodes.add(nodeModel);
+        }
+        return nodes;
+    }
+
+    /**
+     * 解析并校验「批量节点 id」的归属：每个节点都必须属于指定工作空间
+     * <p>
+     * 供调用方已经自行校验过工作空间权限、且目标空间取自表单而非请求头的入口使用
+     * （例如工作空间环境变量按表单里的 workspaceId 落库）。
+     * 这里没有请求上下文可拼工作空间条件，因此实现是「按主键取节点 + 与本方法收到的 workspaceId 做等值断言」：
+     * 断言不通过即拒绝，调用方拿不到不属于该工作空间的节点，也就不会用错节点去转发或落库。
+     * 需要按用户可见范围（请求头工作空间 + 空间权限）解析时，必须用
+     * {@link #requireWorkspaceNodes(String, HttpServletRequest)} 而不是本方法。
+     * </p>
+     *
+     * @param nodeIds     逗号分隔的节点 id
+     * @param workspaceId 期望的工作空间 id（调用方已校验权限）
+     * @return 已校验的节点列表，顺序与入参一致
+     */
+    protected List<NodeModel> requireWorkspaceNodes(String nodeIds, String workspaceId) {
+        List<NodeModel> nodes = new ArrayList<>();
+        for (String nodeId : StrUtil.splitTrim(nodeIds, StrUtil.COMMA)) {
+            NodeModel nodeModel = nodeService.getByKey(nodeId);
+            Assert.state(nodeModel != null && StrUtil.equals(nodeModel.getWorkspaceId(), workspaceId),
+                I18nMessageUtil.get("i18n.node_not_exist.760e"));
+            nodes.add(nodeModel);
+        }
+        return nodes;
     }
 
     /**

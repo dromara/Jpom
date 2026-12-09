@@ -15,6 +15,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.ServerOpenApi;
@@ -62,6 +63,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping(value = "/script")
 @Feature(cls = ClassFeature.SCRIPT)
+@Slf4j
 public class ScriptController extends BaseServerController {
 
     private final ScriptServer scriptServer;
@@ -131,6 +133,9 @@ public class ScriptController extends BaseServerController {
         Assert.hasText(scriptModel.getContext(), I18nMessageUtil.get("i18n.content_is_empty.3122"));
         //
         scriptModel.setAutoExecCron(this.checkCron(autoExecCron));
+        // 先校验目标节点全部属于当前工作空间：批量入口不在权限拦截器的 nodeId 收口范围内（见 requireWorkspaceNodes 注释），
+        // 且必须在落库前校验，避免出现「库里已保存、节点上没有」的半写状态
+        List<NodeModel> syncNodes = this.requireWorkspaceNodes(scriptModel.getNodeIds(), request);
         //
         String oldNodeIds = null;
         if (StrUtil.isEmpty(id)) {
@@ -149,31 +154,35 @@ public class ScriptController extends BaseServerController {
             oldNodeIds = byKey.getNodeIds();
             scriptServer.updateById(scriptModel, request);
         }
-        this.syncNodeScript(scriptModel, oldNodeIds, request);
+        this.syncNodeScript(scriptModel, oldNodeIds, syncNodes, request);
         return JsonMessage.success(I18nMessageUtil.get("i18n.modify_success.69be"));
     }
 
-    private void syncDelNodeScript(ScriptModel scriptModel, Collection<String> delNode) {
+    private void syncDelNodeScript(ScriptModel scriptModel, Collection<String> delNode, HttpServletRequest request) {
         for (String nodeId : delNode) {
-            NodeModel byKey = nodeService.getByKey(nodeId);
+            // 历史数据可能残留跨工作空间的节点绑定（早期版本允许写入其他空间的节点）：不属于当前空间或已删除时跳过，
+            // 不让删除流程因为一处历史脏数据整体失败（此时本地脚本文件已经删掉了，整体失败会留下半删状态）
+            NodeModel byKey = nodeService.getByKey(nodeId, request);
+            if (byKey == null) {
+                log.warn("skip script sync delete, node not in current workspace or missing: scriptId={} nodeId={}", scriptModel.getId(), nodeId);
+                continue;
+            }
             JSONObject jsonObject = new JSONObject();
             jsonObject.put("id", scriptModel.getId());
-            JsonMessage<String> request = NodeForward.request(byKey, NodeUrl.Script_Del, jsonObject);
-            Assert.state(request.getCode() == 200, StrUtil.format(I18nMessageUtil.get("i18n.handle_node_deletion_script_failure_duplicate.821e"), byKey.getName(), request.getMsg()));
+            JsonMessage<String> jsonMessage = NodeForward.request(byKey, NodeUrl.Script_Del, jsonObject);
+            Assert.state(jsonMessage.getCode() == 200, StrUtil.format(I18nMessageUtil.get("i18n.handle_node_deletion_script_failure_duplicate.821e"), byKey.getName(), jsonMessage.getMsg()));
             nodeScriptServer.syncNode(byKey);
         }
     }
 
-    private void syncNodeScript(ScriptModel scriptModel, String oldNode, HttpServletRequest request) {
+    private void syncNodeScript(ScriptModel scriptModel, String oldNode, List<NodeModel> syncNodes, HttpServletRequest request) {
         List<String> oldNodeIds = StrUtil.splitTrim(oldNode, StrUtil.COMMA);
         List<String> newNodeIds = StrUtil.splitTrim(scriptModel.getNodeIds(), StrUtil.COMMA);
         Collection<String> delNode = CollUtil.subtract(oldNodeIds, newNodeIds);
         // 删除
-        this.syncDelNodeScript(scriptModel, delNode);
-        // 更新
-        for (String newNodeId : newNodeIds) {
-            NodeModel byKey = nodeService.getByKey(newNodeId);
-            Assert.notNull(byKey, I18nMessageUtil.get("i18n.no_node_found.6f85"));
+        this.syncDelNodeScript(scriptModel, delNode, request);
+        // 更新（syncNodes 已由 requireWorkspaceNodes 校验归属，顺序与 newNodeIds 一致）
+        for (NodeModel byKey : syncNodes) {
             JSONObject jsonObject = new JSONObject();
             jsonObject.put("id", scriptModel.getId());
             jsonObject.put("type", "sync");
@@ -204,7 +213,7 @@ public class ScriptController extends BaseServerController {
             // 删除节点中的脚本
             String nodeIds = server.getNodeIds();
             List<String> delNode = StrUtil.splitTrim(nodeIds, StrUtil.COMMA);
-            this.syncDelNodeScript(server, delNode);
+            this.syncDelNodeScript(server, delNode, request);
             scriptServer.delByKey(id, request);
             //
             scriptExecuteLogServer.delByWorkspace(request, entity -> entity.set("scriptId", id));

@@ -235,6 +235,10 @@ DEFAULT_TESTS=(
 	ProcessIsolationTest
 	# 同机多插件端落在同一 systemd 单元的连带风险：双侧告警、跨主机/跨单元/未上报不误报（2026-12-03 复查遗留）
 	AgentIsolationDiagnosticsTest
+	# 脚本模板同步的节点归属：nodeIds 批量入口必须按当前工作空间解析节点，跨空间节点在落库/转发前拒绝，删除时跳过脏数据（VC-CVD-02496）
+	ScriptControllerNodeSyncScopeTest
+	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
+	WorkspaceEnvVarControllerNodeScopeTest
 )
 
 MVN_BIN=${MVN:-mvn}
