@@ -20,7 +20,9 @@
     <a-descriptions bordered size="small" :column="2" style="margin: 12px 0">
       <a-descriptions-item :label="$t('i18n_wl_status')">
         <a-tag :color="statusColor(snapshot.status)">{{ statusLabel(snapshot.status) }}</a-tag>
-        <span v-if="snapshot.message" class="wl-hint">{{ snapshot.message }}</span>
+        <a-typography-text v-if="snapshot.message" type="secondary" style="margin-left: 6px">
+          {{ snapshot.message }}
+        </a-typography-text>
       </a-descriptions-item>
       <a-descriptions-item :label="$t('i18n_wl_last_push')">
         {{ snapshot.pushTime ? parseTime(snapshot.pushTime) : '-' }}
@@ -30,30 +32,10 @@
       </a-descriptions-item>
     </a-descriptions>
 
-    <a-form :label-col="{ style: { width: '112px' } }" :wrapper-col="{ style: { width: 'calc(100% - 112px)' } }">
-      <a-form-item :label="$t('i18n_wl_workspace')" required>
-        <a-select
-          v-model:value="workspaceId"
-          :disabled="!canEdit"
-          :options="workspaceOptions"
-          @change="loadData"
-        />
-        <div class="wl-hint"> {{ $t('i18n_wl_machine_workspace_hint') }} </div>
-      </a-form-item>
-      <a-form-item :label="$t('i18n_wl_usage_project_path')">
-        <a-textarea v-model:value="temp.project" :rows="4" :disabled="!canEdit" :placeholder="$t('i18n_wl_values_placeholder')" />
-        <div class="wl-hint">{{ $t('i18n_wl_machine_edit_hint') }}</div>
-      </a-form-item>
-      <a-form-item :label="$t('i18n_wl_usage_suffix')">
-        <a-textarea v-model:value="temp.suffix" :rows="4" :disabled="!canEdit" :placeholder="$t('i18n_wl_values_placeholder')" />
-      </a-form-item>
-      <a-form-item :wrapper-col="{ style: { width: 'calc(100% - 112px)', marginLeft: '112px' } }">
-        <a-space>
-          <a-button type="primary" :disabled="!canEdit" :loading="saving" @click="onSave">{{ $t('i18n_wl_save_push') }}</a-button>
-          <a-button :disabled="!canEdit" :loading="refreshing" @click="onRefresh">{{ $t('i18n_wl_refresh') }}</a-button>
-        </a-space>
-      </a-form-item>
-    </a-form>
+    <a-space style="margin: 12px 0">
+      <a-button :disabled="!canEdit" :loading="refreshing" @click="onRefresh">{{ $t('i18n_wl_refresh') }}</a-button>
+      <a-button v-if="canEdit" type="primary" @click="openManage">{{ $t('i18n_wl_go_manage') }}</a-button>
+    </a-space>
 
     <a-divider orientation="left" style="margin: 12px 0">{{ $t('i18n_wl_effective_entries') }}</a-divider>
     <a-table
@@ -78,7 +60,7 @@
 import { mapState } from 'pinia'
 import { parseTime } from '@/utils/const'
 import { useUserStore } from '@/stores/user'
-import { whitelistOptions, whitelistPush, whitelistRefresh, whitelistResolve, whitelistSave } from '@/api/whitelist'
+import { whitelistOptions, whitelistRefresh, whitelistResolve } from '@/api/whitelist'
 import { getWorkSpaceListAll } from '@/api/workspace'
 
 export default {
@@ -92,7 +74,6 @@ export default {
   data() {
     return {
       loading: false,
-      saving: false,
       refreshing: false,
       entries: [],
       workspaceId: '',
@@ -100,7 +81,6 @@ export default {
       bindingWorkspaces: [],
       usages: [],
       snapshot: {},
-      temp: { project: '', suffix: '' },
       entryColumns: [
         { title: this.$t('i18n_wl_usage'), dataIndex: 'usage', width: 200, ellipsis: true },
         { title: this.$t('i18n_wl_values'), dataIndex: 'value', ellipsis: true },
@@ -113,9 +93,6 @@ export default {
     ...mapState(useUserStore, ['getUserInfo']),
     canEdit() {
       return !!(this.getUserInfo && this.getUserInfo.systemUser)
-    },
-    workspaceOptions() {
-      return (this.spaces || []).map((item) => ({ value: item.id, label: item.name || item.id }))
     },
     displayEntries() {
       return (this.entries || []).map((item, index) => ({ ...item, key: `${item.usage}-${item.scopeType}-${item.value}-${index}` }))
@@ -198,51 +175,6 @@ export default {
         })
         .finally(() => (this.loading = false))
     },
-    onSave() {
-      this.saving = true
-      const project = (this.temp.project || '')
-        .split('\n')
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0)
-      const suffix = (this.temp.suffix || '')
-        .split('\n')
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0)
-      const tasks = [
-        whitelistSave({
-          workspaceId: this.workspaceId,
-          scopeType: 'MACHINE',
-          scopeId: this.machineId,
-          usage: 'PROJECT_PATH',
-          values: project.join('\n'),
-          mode: 'ADD'
-        }),
-        whitelistSave({
-          workspaceId: this.workspaceId,
-          scopeType: 'MACHINE',
-          scopeId: this.machineId,
-          usage: 'FILE_EDIT_SUFFIX',
-          values: suffix.join('\n'),
-          mode: 'ADD'
-        })
-      ]
-      Promise.all(tasks)
-        .then((results) => {
-          const failures = results.reduce((acc, item) => acc.concat((item.data && item.data.failures) || []), [])
-          if (failures.length) {
-            $notification.error({ message: failures.map((item) => item.message).join('；') })
-            return
-          }
-          return whitelistPush({ machineIds: this.machineId }).then((res) => {
-            if (res.code === 200) {
-              const row = (res.data || [])[0] || {}
-              $notification.success({ message: `${this.$t('i18n_wl_result')}：${this.statusLabel(row.status)}` })
-              this.loadData()
-            }
-          })
-        })
-        .finally(() => (this.saving = false))
-    },
     onRefresh() {
       this.refreshing = true
       whitelistRefresh({ machineId: this.machineId })
@@ -260,11 +192,3 @@ export default {
   }
 }
 </script>
-
-<style scoped>
-.wl-hint {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  margin-left: 6px;
-}
-</style>

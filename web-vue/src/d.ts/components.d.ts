@@ -92,6 +92,7 @@ declare module 'vue' {
     ATransfer: typeof import('ant-design-vue/es')['Transfer']
     ATree: typeof import('ant-design-vue/es')['Tree']
     ATypographyParagraph: typeof import('ant-design-vue/es')['TypographyParagraph']
+    ATypographyText: typeof import('ant-design-vue/es')['TypographyText']
     AUpload: typeof import('ant-design-vue/es')['Upload']
     BarsOutlined: typeof import('@ant-design/icons-vue')['BarsOutlined']
     BlockOutlined: typeof import('@ant-design/icons-vue')['BlockOutlined']

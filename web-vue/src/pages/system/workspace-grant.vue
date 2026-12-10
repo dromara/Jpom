@@ -69,9 +69,6 @@
         </a-table>
       </a-tab-pane>
 
-      <a-tab-pane v-if="systemUser" key="classic" :tab="$t('i18n_wl_classic_config')">
-        <whiteList v-if="activeTab === 'classic'" :workspace-id="workspaceId" @cancel="() => {}" />
-      </a-tab-pane>
     </a-tabs>
   </div>
 </template>
@@ -81,11 +78,9 @@ import { mapState } from 'pinia'
 import { parseTime } from '@/utils/const'
 import { useUserStore } from '@/stores/user'
 import { whitelistGrouped, whitelistMatrix, whitelistOptions } from '@/api/whitelist'
-import whiteList from '@/pages/dispatch/white-list.vue'
 
 export default {
   name: 'WorkspaceGrant',
-  components: { whiteList },
   props: {
     workspaceId: {
       type: String,

@@ -126,9 +126,8 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :sm="24" :md="6">
-                  <a-form-item :label="$t('i18n_pipeline_source_mount')">
+                  <a-form-item :label="$t('i18n_pipeline_source_mount')" :help="$t('i18n_pipeline_source_mount_locked')">
                     <a-input :value="sourceMount(source)" readonly />
-                    <div class="field-tip">{{ $t('i18n_pipeline_source_mount_locked') }}</div>
                   </a-form-item>
                 </a-col>
               </a-row>
@@ -359,7 +358,7 @@
                 </a-col>
               </a-row>
 
-              <a-form-item :label="$t('i18n_pipeline_env_vars')">
+              <a-form-item :label="$t('i18n_pipeline_env_vars')" :help="$t('i18n_pipeline_env_vars_tip')">
                 <a-space wrap>
                   <a-popover trigger="click" placement="rightTop" :title="$t('i18n_pipeline_env_vars')">
                     <template #content>
@@ -379,7 +378,6 @@
                       {{ $t('i18n_pipeline_env_vars_view') }}
                     </a-button>
                   </a-popover>
-                  <span class="field-tip">{{ $t('i18n_pipeline_env_vars_tip') }}</span>
                 </a-space>
               </a-form-item>
 
@@ -464,7 +462,7 @@
                     />
                   </a-form-item>
                 </template>
-                <a-form-item v-else :label="$t('i18n_pipeline_work_dir')">
+                <a-form-item v-else :label="$t('i18n_pipeline_work_dir')" :help="$t('i18n_pipeline_work_dir_tip')">
                   <a-select
                     v-model:value="current.cwd"
                     style="width: 100%"
@@ -473,7 +471,6 @@
                     :options="workDirOptions"
                     :placeholder="$t('i18n_pipeline_work_dir_placeholder')"
                   />
-                  <div class="field-tip">{{ $t('i18n_pipeline_work_dir_tip') }}</div>
                 </a-form-item>
                 <a-form-item :label="$t('i18n_c2ee58c247')">
                   <code-editor
@@ -549,7 +546,7 @@
                     :placeholder="$t('i18n_pipeline_release_exclude_tip')"
                   />
                 </a-form-item>
-                <a-form-item :label="$t('i18n_pipeline_release_targets')">
+                <a-form-item :label="$t('i18n_pipeline_release_targets')" :help="$t('i18n_pipeline_target_file_storage_tip')">
                   <div class="target-list">
                     <div v-for="(target, ti) in current.targets" :key="ti" class="target-card">
                       <div class="target-head">
@@ -833,7 +830,6 @@
                               :data-testid="'pipeline-target-alias-code-' + ti"
                             />
                           </a-form-item>
-                          <div class="field-tip">{{ $t('i18n_pipeline_target_file_storage_tip') }}</div>
                         </template>
                       </div>
                     </div>

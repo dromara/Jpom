@@ -248,11 +248,8 @@
                 <a-tooltip v-else-if="record.status === 2" :title="record.statusMsg || $t('i18n_46158d0d6e')">
                   <a-tag color="orange">{{ $t('i18n_46158d0d6e') }}</a-tag>
                 </a-tooltip>
-                <a-button size="small" type="primary" @click="handleGrant(record)">{{
+                <a-button size="small" type="primary" @click="openGrant(record)">{{
                   $t('i18n_wl_ssh_grant')
-                }}</a-button>
-                <a-button size="small" type="primary" @click="handleViewWorkspaceSsh(record)">{{
-                  $t('i18n_1c3cf7f5f0')
                 }}</a-button>
 
                 <a-dropdown>
@@ -468,6 +465,19 @@
         >
           <fastInstall v-if="nodeVisible"></fastInstall>
         </CustomModal>
+        <!-- 授权（工作空间维度的目录/后缀/禁止命令）-->
+        <CustomDrawer
+          v-if="grantVisible"
+          destroy-on-close
+          :title="`${$t('i18n_wl_ssh_grant')} · ${temp.name || ''}`"
+          placement="right"
+          width="720"
+          :open="grantVisible"
+          @close="grantVisible = false"
+        >
+          <sshGrant v-if="grantVisible" :machine-ssh-id="temp.id" />
+        </CustomDrawer>
+
         <!-- 文件管理 -->
         <CustomDrawer
           v-if="drawerVisible"
@@ -724,6 +734,7 @@ export default {
     Terminal2,
     SshFile,
     OperationLog,
+    sshGrant,
     CustomInput
   },
   data() {
@@ -869,6 +880,7 @@ export default {
       drawerVisible: false,
       workspaceSshList: [],
       viewWorkspaceSsh: false,
+      grantVisible: false,
       configWorkspaceSshVisible: false,
       syncToWorkspaceVisible: false,
       workspaceList: [],
@@ -1094,6 +1106,10 @@ export default {
           this.workspaceSshList = res.data
         }
       })
+    },
+    openGrant(item) {
+      this.temp = { ...item }
+      this.grantVisible = true
     },
     // 授权直达：只关联了一个工作空间时直接打开授权表单（少一层），多个时回落到「关联」列表
     handleGrant(item) {

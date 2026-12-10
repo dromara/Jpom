@@ -169,7 +169,7 @@
       >
         <a-form-item :label="$t('i18n_wl_workspace')" required>
           <a-select v-model:value="temp.workspaceId" :options="workspaceFormOptions" @change="onWorkspaceChange" />
-          <div class="wl-hint">{{ $t('i18n_wl_workspace_hint') }}</div>
+          <template #help>{{ $t('i18n_wl_workspace_hint') }}</template>
         </a-form-item>
         <a-form-item :label="$t('i18n_wl_usage')" required>
           <a-select v-model:value="temp.usage" :options="usageOptions" @change="onUsageChange" />
@@ -194,7 +194,7 @@
             :placeholder="$t('i18n_wl_select_group')"
           />
         </a-form-item>
-        <a-form-item :label="$t('i18n_wl_values')" required>
+        <a-form-item :label="$t('i18n_wl_values')" :help="$t('i18n_wl_values_extra')" required>
           <a-select
             v-model:value="temp.valueList"
             mode="tags"
@@ -202,7 +202,6 @@
             :placeholder="$t('i18n_wl_values_placeholder')"
             :token-separators="tokenSeparators"
           />
-          <div class="wl-hint">{{ $t('i18n_wl_values_extra') }}</div>
         </a-form-item>
         <a-form-item :label="$t('i18n_wl_mode')">
           <a-select v-model:value="temp.mode" :options="modeOptions" />
@@ -258,7 +257,7 @@
           <a-divider orientation="left" style="margin: 8px 0">{{ group.label }}</a-divider>
           <div class="wl-values">
             <a-tag v-for="item in group.items" :key="item" :color="group.color">{{ item }}</a-tag>
-            <span v-if="!group.items.length" class="wl-hint">-</span>
+            <a-typography-text v-if="!group.items.length" type="secondary">-</a-typography-text>
           </div>
         </template>
       </a-space>
@@ -718,10 +717,5 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-.wl-hint {
-  color: rgba(0, 0, 0, 0.45);
-  font-size: 12px;
-  margin-top: 4px;
 }
 </style>
