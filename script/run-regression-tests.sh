@@ -56,6 +56,8 @@ DEFAULT_TESTS=(
 	# 服务端强制过滤条件 vs 客户端同字段参数冲突（P1-1 / P1-2 / P2-1 的守卫）
 	BaseDbServiceForcedFilterTest
 	ProjectManageControlExportDataTest
+	# 授权集中管理：作用域优先级/并集、路径相等语义、跨空间冲突识别与建议文案（2026-12-09 白名单空间维度）
+	WhitelistRulesTest
 	RepositoryControllerWorkspaceTest
 	# 节点被构建配置当作构建节点时删节点必须拦住（2026-12-08 群反馈：删节点后构建配置悬空、下拉为空换不了）
 	BuildNodeReferenceGuardTest

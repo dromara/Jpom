@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.controller.node.manage;
 
+import org.dromara.jpom.func.whitelist.service.WhitelistResolveService;
+import org.dromara.jpom.func.whitelist.WhitelistConst;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.date.DatePattern;
@@ -97,6 +99,7 @@ public class ProjectManageControl extends BaseServerController {
     private final DbBuildHistoryLogService dbBuildHistoryLogService;
     private final ServerConfig serverConfig;
     private final WhitelistDirectoryService whitelistDirectoryService;
+    private final WhitelistResolveService whitelistResolveService;
     private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public ProjectManageControl(OutGivingServer outGivingServer,
@@ -108,6 +111,7 @@ public class ProjectManageControl extends BaseServerController {
                                 DbBuildHistoryLogService dbBuildHistoryLogService,
                                 ServerConfig serverConfig,
                                 WhitelistDirectoryService whitelistDirectoryService,
+                                WhitelistResolveService whitelistResolveService,
                                 PipelineReferenceFinder pipelineReferenceFinder) {
         this.outGivingServer = outGivingServer;
         this.logReadServer = logReadServer;
@@ -118,6 +122,7 @@ public class ProjectManageControl extends BaseServerController {
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.serverConfig = serverConfig;
         this.whitelistDirectoryService = whitelistDirectoryService;
+        this.whitelistResolveService = whitelistResolveService;
         this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
@@ -182,6 +187,19 @@ public class ProjectManageControl extends BaseServerController {
         // 保存后仍同步回 false，调用方却拿到「修改成功」（BUGS B-003）
         Assert.state(!Convert.toBool(request.getParameter("outGivingProject"), false),
             I18nMessageUtil.get("i18n.outgiving_project_flag_not_editable.b7d1"));
+        // 授权集中管理启用后按「项目所属工作空间」复核：插件端只认机器级并集，跨工作空间的目录它会放行
+        if (node != null) {
+            String workspaceId = node.getWorkspaceId();
+            String machineId = node.getMachineId();
+            String projectPath = request.getParameter("whitelistDirectory");
+            if (StrUtil.isNotEmpty(projectPath)) {
+                whitelistResolveService.assertAllowed(workspaceId, machineId, WhitelistConst.USAGE_PROJECT_PATH, projectPath);
+            }
+            String logPath = request.getParameter("logPath");
+            if (StrUtil.isNotEmpty(logPath)) {
+                whitelistResolveService.assertAllowed(workspaceId, machineId, WhitelistConst.USAGE_PROJECT_LOG, logPath);
+            }
+        }
         //
         JsonMessage<String> jsonMessage = NodeForward.request(node, request, NodeUrl.Manage_SaveProject, "outGivingProject");
         if (jsonMessage.success()) {

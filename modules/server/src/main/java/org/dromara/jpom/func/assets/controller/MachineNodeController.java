@@ -25,6 +25,7 @@ import org.dromara.jpom.common.validator.ValidatorItem;
 import org.dromara.jpom.func.BaseGroupNameController;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.func.assets.server.MachineNodeServer;
+import org.dromara.jpom.func.whitelist.service.WhitelistBatchService;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.NodeModel;
 import org.dromara.jpom.model.data.WorkspaceModel;
@@ -67,16 +68,20 @@ public class MachineNodeController extends BaseGroupNameController {
     private final NodeScriptServer nodeScriptServer;
     private final NodeService nodeService;
 
+    private final WhitelistBatchService whitelistBatchService;
+
     public MachineNodeController(WorkspaceService workspaceService,
                                  MachineNodeServer machineNodeServer,
                                  ProjectInfoCacheService projectInfoCacheService,
                                  NodeScriptServer nodeScriptServer,
-                                 NodeService nodeService) {
+                                 NodeService nodeService,
+                                 WhitelistBatchService whitelistBatchService) {
         super(machineNodeServer);
         this.workspaceService = workspaceService;
         this.projectInfoCacheService = projectInfoCacheService;
         this.nodeScriptServer = nodeScriptServer;
         this.nodeService = nodeService;
+        this.whitelistBatchService = whitelistBatchService;
     }
 
     @PostMapping(value = "list-data", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -230,17 +235,17 @@ public class MachineNodeController extends BaseGroupNameController {
      */
     @RequestMapping(value = "save-whitelist", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(cls = ClassFeature.SYSTEM_NODE_WHITELIST, method = MethodFeature.EDIT)
-    public IJsonMessage<Object> saveWhitelist(@ValidatorItem(msg = "i18n.distribution_machine_required.5921") String ids,
-                                              HttpServletRequest request) {
-        //
+    @SystemPermission
+    public IJsonMessage<List<Map<String, Object>>> saveWhitelist(@ValidatorItem(msg = "i18n.distribution_machine_required.5921") String ids,
+                                                                 String project,
+                                                                 String allowEditSuffix,
+                                                                 HttpServletRequest request) {
+        // 机器资产是系统级数据：写入会改变该机器上所有工作空间的可用目录，只允许系统管理员
         List<String> idList = StrUtil.splitTrim(ids, StrUtil.COMMA);
-        for (String s : idList) {
-            MachineNodeModel machineNodeModel = machineNodeServer.getByKey(s);
-            Assert.notNull(machineNodeModel, I18nMessageUtil.get("i18n.no_machine.89ed"));
-            JsonMessage<String> jsonMessage = NodeForward.request(machineNodeModel, request, NodeUrl.WhitelistDirectory_Submit);
-            Assert.state(jsonMessage.success(), StrUtil.format(I18nMessageUtil.get("i18n.distribute_node_authorization_failure.bb92"), machineNodeModel.getName(), jsonMessage.getMsg()));
-        }
-        return JsonMessage.success(I18nMessageUtil.get("i18n.save_succeeded.3b10"));
+        String workspaceId = nodeService.getCheckUserWorkspace(request);
+        String user = getUserModel() == null ? null : getUserModel().getId();
+        List<Map<String, Object>> results = whitelistBatchService.applyToMachines(workspaceId, idList, project, allowEditSuffix, user);
+        return JsonMessage.success(I18nMessageUtil.get("i18n.save_succeeded.3b10"), results);
     }
 
 
