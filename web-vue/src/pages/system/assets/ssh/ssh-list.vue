@@ -248,6 +248,9 @@
                 <a-tooltip v-else-if="record.status === 2" :title="record.statusMsg || $t('i18n_46158d0d6e')">
                   <a-tag color="orange">{{ $t('i18n_46158d0d6e') }}</a-tag>
                 </a-tooltip>
+                <a-button size="small" type="primary" @click="handleGrant(record)">{{
+                  $t('i18n_wl_ssh_grant')
+                }}</a-button>
                 <a-button size="small" type="primary" @click="handleViewWorkspaceSsh(record)">{{
                   $t('i18n_1c3cf7f5f0')
                 }}</a-button>
@@ -1090,6 +1093,22 @@ export default {
           this.viewWorkspaceSsh = true
           this.workspaceSshList = res.data
         }
+      })
+    },
+    // 授权直达：只关联了一个工作空间时直接打开授权表单（少一层），多个时回落到「关联」列表
+    handleGrant(item) {
+      machineListGroupWorkspaceSsh({ id: item.id }).then((res) => {
+        if (res.code !== 200) {
+          return
+        }
+        const list = (res.data || []).filter((row) => row.workspace)
+        this.temp = { machineSshId: item.id }
+        this.workspaceSshList = res.data || []
+        if (list.length === 1) {
+          this.configWorkspaceSsh(list[0])
+          return
+        }
+        this.viewWorkspaceSsh = true
       })
     },
     // 配置 ssh

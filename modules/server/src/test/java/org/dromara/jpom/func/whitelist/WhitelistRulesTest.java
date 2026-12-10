@@ -113,6 +113,28 @@ public class WhitelistRulesTest {
     }
 
     @Test
+    public void testNewValuesSkipExisting() {
+        List<String> existing = Arrays.asList("/data/wl-a", "/data/wl-b");
+        List<String> candidates = Arrays.asList("/data/wl-a", "/data/wl-c", "/data/wl-c", "", null);
+        List<String> added = WhitelistRules.newValues(candidates, existing);
+        Assertions.assertEquals(1, added.size(), "只有真正新增的值才参与冲突检查");
+        Assertions.assertEquals("/data/wl-c", added.get(0));
+        Assertions.assertEquals(0, WhitelistRules.newValues(null, existing).size(), "空候选返回空");
+    }
+
+    @Test
+    public void testServerUsageHasNoMachineUnionConflict() {
+        // 分发/静态目录/远程下载是服务端按空间校验，不进插件端物理并集，因此不参与跨空间父子冲突
+        Assertions.assertTrue(WhitelistConst.serverUsage(WhitelistConst.USAGE_OUTGIVING));
+        Assertions.assertTrue(WhitelistConst.serverUsage(WhitelistConst.USAGE_STATIC_DIR));
+        Assertions.assertTrue(WhitelistConst.serverUsage(WhitelistConst.USAGE_REMOTE_DOWNLOAD));
+        Assertions.assertTrue(WhitelistConst.serverUsage(WhitelistConst.USAGE_RELEASE_PATH));
+        Assertions.assertFalse(WhitelistConst.serverUsage(WhitelistConst.USAGE_PROJECT_PATH));
+        Assertions.assertFalse(WhitelistConst.serverUsage(WhitelistConst.USAGE_PROJECT_LOG));
+        Assertions.assertFalse(WhitelistConst.serverUsage(WhitelistConst.USAGE_FILE_EDIT_SUFFIX));
+    }
+
+    @Test
     public void testDistinctKeepsHighestScope() {
         List<WhitelistEntry> entries = Arrays.asList(
             entry("/data/a", WhitelistConst.SCOPE_SPACE, "A", WhitelistConst.MODE_ADD),

@@ -32,6 +32,17 @@ export function whitelistGrouped(params) {
 }
 
 /**
+ * 机器视图：当前空间绑定机器的状态与生效条目计数
+ */
+export function whitelistMatrix(params) {
+  return axios({
+    url: '/system/assets/whitelist/matrix',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
  * 保存授权条目（values 支持多行，按作用域 + 用途整组替换；冲突逐台返回）
  */
 export function whitelistSave(params) {

@@ -159,6 +159,36 @@ public final class WhitelistRules {
     }
 
     /**
+     * 从候选值里挑出「本次新增」的值（已存在的值不算新增）
+     * <p>
+     * 存量部署里可能原本就存在跨空间父子目录：用户再次保存同一组值时不能被冲突检查挡住，
+     * 否则连「改个备注 / 原样再提交一次」都会失败，等于把既有数据锁死。
+     * </p>
+     *
+     * @param candidates 本次提交的值
+     * @param existing   已经存在的值
+     * @return 新增的值（去重、去空）
+     */
+    public static List<String> newValues(List<String> candidates, List<String> existing) {
+        List<String> result = new ArrayList<>();
+        if (CollUtil.isEmpty(candidates)) {
+            return result;
+        }
+        for (String candidate : candidates) {
+            if (StrUtil.isEmpty(candidate)) {
+                continue;
+            }
+            if (existing != null && existing.contains(candidate)) {
+                continue;
+            }
+            if (!result.contains(candidate)) {
+                result.add(candidate);
+            }
+        }
+        return result;
+    }
+
+    /**
      * 生成可执行的冲突建议。
      * <p>
      * 三种模板：新条目是子目录 / 新条目是父目录 / 同后缀不同编码。文案要能直接照着改。

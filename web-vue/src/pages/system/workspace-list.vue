@@ -277,31 +277,19 @@
         </a-row>
       </a-form>
     </CustomModal>
-    <!-- 配置授权目录 -->
-    <CustomModal
+    <!-- 空间授权（本空间条目 / 生效机器 / 经典分发配置） -->
+    <CustomDrawer
       v-if="configDir"
-      v-model:open="configDir"
       destroy-on-close
-      :title="`${$t('i18n_eee6510292')}`"
-      :footer="null"
-      width="60vw"
-      :mask-closable="false"
-      @cancel="
-        () => {
-          configDir = false
-        }
-      "
+      placement="right"
+      width="820"
+      :title="`${$t('i18n_3d48c9da09')} · ${temp.name || ''}`"
+      :open="configDir"
+      @close="configDir = false"
     >
-      <whiteList
-        v-if="configDir"
-        :workspace-id="temp.id"
-        @cancel="
-          () => {
-            configDir = false
-          }
-        "
-      ></whiteList>
-    </CustomModal>
+      <workspaceGrant v-if="configDir" :workspace-id="temp.id" />
+    </CustomDrawer>
+
     <!-- 删除工作空间检查 -->
     <CustomModal
       v-if="preDeleteVisible"
@@ -354,16 +342,18 @@ import {
   getWorkSpaceGroupList
 } from '@/api/workspace'
 import Icon from '@/components/Icon'
+import workspaceGrant from './workspace-grant.vue'
 import { CHANGE_PAGE, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, parseTime } from '@/utils/const'
 import { listClusterAll } from '@/api/system/cluster'
 import workspaceEnv from './workspace-env.vue'
 import CustomSelect from '@/components/customSelect'
-import whiteList from '@/pages/dispatch/white-list.vue'
+import CustomDrawer from '@/components/customDrawer'
 export default {
   components: {
+    CustomDrawer,
     workspaceEnv,
     CustomSelect,
-    whiteList,
+    workspaceGrant,
     Icon
     // VNodes: {
     //   props: {
@@ -450,10 +440,10 @@ export default {
         clusterInfoId: [{ required: true, message: this.$t('i18n_aad7450231'), trigger: 'blur' }]
       },
       configMenuVisible: false,
+      configDir: false,
       replaceFields: { children: 'childs', title: 'title', key: 'id' },
       menusConfigData: {},
       groupList: [],
-      configDir: false,
       preDeleteVisible: false,
       preDeleteReplaceFields: {
         children: 'children',
@@ -658,7 +648,7 @@ export default {
           this.confirmLoading = false
         })
     },
-    // 配置节点授权
+    // 配置授权：空间内以「查看本空间授权 + 生效机器」为主，编辑统一在资产管理（系统级）
     configWhiteDir(record) {
       this.temp = Object.assign({}, record)
       this.configDir = true

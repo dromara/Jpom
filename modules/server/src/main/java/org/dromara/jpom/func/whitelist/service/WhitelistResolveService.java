@@ -357,6 +357,113 @@ public class WhitelistResolveService {
     }
 
     /**
+     * 分组级保存前的冲突预检查：把该分组内每台机器的其它空间条目与候选值比对
+     *
+     * @param workspaceId 当前工作空间
+     * @param groupName   机器分组名
+     * @param usage       用途
+     * @param value       候选值
+     * @return 建议文案，无冲突返回 null
+     */
+    public String groupConflictSuggestion(String workspaceId, String groupName, String usage, String value) {
+        if (StrUtil.isEmpty(groupName) || StrUtil.isEmpty(value) || WhitelistConst.serverUsage(usage)) {
+            return null;
+        }
+        Entity where = Entity.create();
+        where.set("groupName", groupName);
+        List<MachineNodeModel> machines = machineNodeServer.listByEntity(where, false);
+        for (MachineNodeModel machine : CollUtil.emptyIfNull(machines)) {
+            String machineId = machine.getId();
+            List<WhitelistEntry> others = new ArrayList<>();
+            for (String space : this.bindingWorkspaces(machineId)) {
+                if (StrUtil.equals(space, workspaceId)) {
+                    continue;
+                }
+                others.addAll(this.entries(space, machineId, usage));
+            }
+            List<WhitelistEntry> conflicts = WhitelistConst.USAGE_FILE_EDIT_SUFFIX.equals(usage)
+                ? suffixConflicts(others, new WhitelistEntry(value, usage, null, null, workspaceId, null, null))
+                : WhitelistRules.findContainmentConflicts(others, value);
+            if (CollUtil.isNotEmpty(conflicts)) {
+                return WhitelistRules.suggestion(value, usage, conflicts, e -> this.workspaceLabel(e.getWorkspaceId(), machineId));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 某个「作用域 + 用途」当前已经存在的值（用于「存量值重复保存不拦」）
+     * <p>
+     * 尚未配置任何条目时把历史来源也算作已存在：存量部署里已经生效的值，用户再次保存时不能被冲突检查挡住，
+     * 否则「改个备注 / 原样再提交一次」就会失败。
+     * </p>
+     *
+     * @param workspaceId 工作空间
+     * @param usage       用途
+     * @param scopeType   作用域
+     * @param scopeId     作用域 id
+     * @return 已存在的值
+     */
+    public List<String> existingValues(String workspaceId, String usage, String scopeType, String scopeId) {
+        List<String> values = new ArrayList<>();
+        if (StrUtil.hasEmpty(workspaceId, usage)) {
+            return values;
+        }
+        List<WhitelistGrantModel> grants = whitelistGrantServer.listByUsage(workspaceId, usage);
+        for (WhitelistGrantModel grant : grants) {
+            if (!StrUtil.equals(grant.getScopeType(), scopeType)) {
+                continue;
+            }
+            if (!StrUtil.equals(StrUtil.nullToEmpty(grant.getScopeId()), StrUtil.nullToEmpty(scopeId))) {
+                continue;
+            }
+            if (StrUtil.isNotEmpty(grant.getValue())) {
+                values.add(grant.getValue());
+            }
+        }
+        if (grants.isEmpty()) {
+            for (WhitelistEntry entry : this.legacyEntries(workspaceId, null, usage)) {
+                if (StrUtil.isNotEmpty(entry.getValue())) {
+                    values.add(entry.getValue());
+                }
+            }
+        }
+        return values;
+    }
+
+    /**
+     * 只对「本次新增的值」做跨空间冲突预检查（已存在的值放行）
+     *
+     * @param workspaceId 工作空间
+     * @param usage       用途
+     * @param scopeType   作用域
+     * @param scopeId     作用域 id（机器 id / 分组名，空间级为空）
+     * @param values      本次提交的值
+     * @return 冲突建议列表（空表示无冲突）
+     */
+    public List<String> newConflicts(String workspaceId, String usage, String scopeType, String scopeId, List<String> values) {
+        List<String> result = new ArrayList<>();
+        if (CollUtil.isEmpty(values) || WhitelistConst.serverUsage(usage)) {
+            return result;
+        }
+        List<String> existing = this.existingValues(workspaceId, usage, scopeType, scopeId);
+        for (String value : WhitelistRules.newValues(values, existing)) {
+            String suggestion;
+            if (WhitelistConst.SCOPE_SPACE.equals(scopeType)) {
+                suggestion = this.spaceConflictSuggestion(workspaceId, usage, value);
+            } else if (WhitelistConst.SCOPE_GROUP.equals(scopeType)) {
+                suggestion = this.groupConflictSuggestion(workspaceId, scopeId, usage, value);
+            } else {
+                suggestion = this.conflictSuggestion(workspaceId, scopeId, usage, value);
+            }
+            if (StrUtil.isNotEmpty(suggestion) && !result.contains(suggestion)) {
+                result.add(suggestion);
+            }
+        }
+        return result;
+    }
+
+    /**
      * 下发/刷新前，把「该机器各绑定空间仍无条目」的历史值一次性落库（写操作，只在写路径调用）
      *
      * @param machineId 机器

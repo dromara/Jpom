@@ -21,6 +21,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.func.whitelist.WhitelistConst;
@@ -69,6 +70,11 @@ import java.util.Map;
 @Feature(cls = ClassFeature.SYSTEM_NODE_WHITELIST)
 public class WhitelistManageController extends BaseServerController {
 
+    /**
+     * 列表/聚合接口的特殊工作空间值：全部空间（仅系统管理员）
+     */
+    private static final String ALL_WORKSPACE = "__ALL__";
+
     private final WhitelistGrantServer whitelistGrantServer;
     private final WhitelistSnapshotServer whitelistSnapshotServer;
     private final WhitelistResolveService whitelistResolveService;
@@ -114,15 +120,25 @@ public class WhitelistManageController extends BaseServerController {
     @PostMapping(value = "grouped", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<List<Map<String, Object>>> grouped(String workspaceId, HttpServletRequest request) {
-        String space = StrUtil.emptyToDefault(workspaceId, whitelistGrantServer.getCheckUserWorkspace(request));
-        whitelistGrantServer.checkUserWorkspace(space);
-        List<WhitelistGrantModel> all = whitelistGrantServer.listAll(space);
+        List<WhitelistGrantModel> all;
+        if (StrUtil.equals(workspaceId, ALL_WORKSPACE)) {
+            // 资产管理是系统级视角：管理员不绑定「当前工作空间」，这里列出全部空间的条目，
+            // 「工作空间」作为条目属性展示（而不是页面上下文过滤）
+            UserModel user = getUserModel();
+            Assert.state(user != null && user.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
+            all = whitelistGrantServer.list(false);
+        } else {
+            String space = StrUtil.emptyToDefault(workspaceId, whitelistGrantServer.getCheckUserWorkspace(request));
+            whitelistGrantServer.checkUserWorkspace(space);
+            all = whitelistGrantServer.listAll(space);
+        }
         Map<String, Map<String, Object>> grouped = new LinkedHashMap<>();
         for (WhitelistGrantModel item : all) {
-            String key = StrUtil.format("{}-{}-{}-{}", item.getUsage(), item.getScopeType(), StrUtil.nullToEmpty(item.getScopeId()), StrUtil.emptyToDefault(item.getMode(), WhitelistConst.MODE_ADD));
+            String key = StrUtil.format("{}-{}-{}-{}-{}", StrUtil.nullToEmpty(item.getWorkspaceId()), item.getUsage(), item.getScopeType(), StrUtil.nullToEmpty(item.getScopeId()), StrUtil.emptyToDefault(item.getMode(), WhitelistConst.MODE_ADD));
             Map<String, Object> row = grouped.computeIfAbsent(key, k -> {
                 Map<String, Object> map = new LinkedHashMap<>();
                 map.put("key", k);
+                map.put("workspaceId", StrUtil.nullToEmpty(item.getWorkspaceId()));
                 map.put("usage", item.getUsage());
                 map.put("scopeType", item.getScopeType());
                 map.put("scopeId", StrUtil.nullToEmpty(item.getScopeId()));
@@ -182,6 +198,31 @@ public class WhitelistManageController extends BaseServerController {
     }
 
     /**
+     * 机器视图：当前空间绑定到的机器 + 状态 + 生效条目计数（只读聚合，供页面「机器视图」表）
+     *
+     * @param workspaceId 工作空间（空则取当前请求空间）
+     * @param request     请求
+     * @return 每台机器一行
+     */
+    @PostMapping(value = "matrix", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST)
+    public IJsonMessage<List<Map<String, Object>>> matrix(String workspaceId, HttpServletRequest request) {
+        if (StrUtil.equals(workspaceId, ALL_WORKSPACE)) {
+            // 资产管理视角：全部机器（不受「当前工作空间」影响）
+            UserModel user = getUserModel();
+            Assert.state(user != null && user.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
+            return JsonMessage.success("", whitelistPushService.matrixAll());
+        }
+        String space = StrUtil.emptyToDefault(workspaceId, whitelistGrantServer.getCheckUserWorkspace(request));
+        if (StrUtil.equals(space, ServerConst.WORKSPACE_GLOBAL)) {
+            // 全局基线不是真正的空间，机器视图按「当前请求空间」的绑定关系展示
+            space = whitelistGrantServer.getCheckUserWorkspace(request);
+        }
+        whitelistGrantServer.checkUserWorkspace(space);
+        return JsonMessage.success("", whitelistPushService.matrix(space));
+    }
+
+    /**
      * 保存条目（支持按机器批量，逐台返回冲突/结果）
      *
      * @param id        条目 id（编辑）
@@ -212,7 +253,11 @@ public class WhitelistManageController extends BaseServerController {
                                                   String remark,
                                                   String workspaceId,
                                                   HttpServletRequest request) {
-        String space = StrUtil.emptyToDefault(workspaceId, whitelistGrantServer.getCheckUserWorkspace(request));
+        // 归属工作空间必须由调用方显式给出：资产管理是系统级页面，服务器不能替用户「猜」一个空间落库
+        //（只靠前端必填不算校验）
+        Assert.hasText(workspaceId, I18nMessageUtil.get("i18n.workspace_required.b3bd"));
+        whitelistGrantServer.checkUserWorkspace(workspaceId);
+        String space = workspaceId;
         Assert.hasText(usage, I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
         String itemType = this.itemType(usage);
         // 多值一次性维护：values 按行拆分（兼容旧的单值 value）
@@ -238,16 +283,9 @@ public class WhitelistManageController extends BaseServerController {
         String user = getUserModel() == null ? null : getUserModel().getId();
         for (String machineId : targets) {
             String finalScopeId = StrUtil.equals(finalScopeType, WhitelistConst.SCOPE_SPACE) ? StrUtil.EMPTY : machineId;
-            // 逐值做冲突预检查：任一值冲突就整组不写，避免半组生效（独立验收 S1 后的口径）
-            List<String> suggestions = new ArrayList<>();
-            for (String normalized : normalizedValues) {
-                String suggestion = StrUtil.equals(finalScopeType, WhitelistConst.SCOPE_SPACE)
-                    ? whitelistResolveService.spaceConflictSuggestion(space, usage, normalized)
-                    : whitelistResolveService.conflictSuggestion(space, finalScopeId, usage, normalized);
-                if (StrUtil.isNotEmpty(suggestion)) {
-                    suggestions.add(suggestion);
-                }
-            }
+            // 逐值做冲突预检查：任一「新增值」冲突就整组不写，避免半组生效；已存在的值放行，
+            // 否则存量部署里既有的跨空间父子会让「改个备注重新保存」直接失败
+            List<String> suggestions = whitelistResolveService.newConflicts(space, usage, finalScopeType, finalScopeId, normalizedValues);
             if (CollUtil.isNotEmpty(suggestions)) {
                 Map<String, String> fail = new LinkedHashMap<>();
                 fail.put("machineId", finalScopeId);
@@ -282,7 +320,16 @@ public class WhitelistManageController extends BaseServerController {
         }
         idList.addAll(StrUtil.splitTrim(ids, StrUtil.COMMA));
         Assert.notEmpty(idList, I18nMessageUtil.get("i18n.no_corresponding_data_or_permission.1291"));
+        String current = whitelistGrantServer.getCheckUserWorkspace(request);
+        UserModel user = getUserModel();
+        boolean systemUser = user != null && user.isSystemUser();
         for (String item : idList) {
+            WhitelistGrantModel model = whitelistGrantServer.getByKey(item, false);
+            Assert.notNull(model, I18nMessageUtil.get("i18n.no_corresponding_data_or_permission.1291"));
+            // 系统管理员可在「全部空间」视图里维护任意空间条目；其它情况只允许当前空间或全局基线
+            String owner = StrUtil.emptyToDefault(model.getWorkspaceId(), current);
+            Assert.state(systemUser || StrUtil.equals(owner, current) || StrUtil.equals(owner, ServerConst.WORKSPACE_GLOBAL),
+                I18nMessageUtil.get("i18n.no_corresponding_data_or_permission.1291"));
             whitelistGrantServer.delByKey(item);
         }
         return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
@@ -299,8 +346,16 @@ public class WhitelistManageController extends BaseServerController {
     @PostMapping(value = "push", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.EDIT)
     @SystemPermission
-    public IJsonMessage<List<Map<String, Object>>> push(String machineIds, Boolean force, HttpServletRequest request) {
+    public IJsonMessage<List<Map<String, Object>>> push(String machineIds, String workspaceId, Boolean force, HttpServletRequest request) {
         List<String> idList = StrUtil.splitTrim(machineIds, StrUtil.COMMA);
+        if (CollUtil.isEmpty(idList) && StrUtil.isNotEmpty(workspaceId)) {
+            // 按工作空间下发：机器由「该空间绑定的节点」反查，解决空间级条目无机器可选的问题
+            String space = StrUtil.equals(workspaceId, ServerConst.WORKSPACE_GLOBAL)
+                ? whitelistGrantServer.getCheckUserWorkspace(request)
+                : workspaceId;
+            whitelistGrantServer.checkUserWorkspace(space);
+            return JsonMessage.success("", whitelistPushService.pushWorkspace(space));
+        }
         Assert.notEmpty(idList, I18nMessageUtil.get("i18n.distribution_machine_required.5921"));
         List<Map<String, Object>> results = new ArrayList<>();
         for (String machineId : idList) {
@@ -346,26 +401,28 @@ public class WhitelistManageController extends BaseServerController {
     public IJsonMessage<Map<String, Object>> options() {
         Map<String, Object> data = new HashMap<>(4);
         List<Map<String, String>> usages = new ArrayList<>();
-        usages.add(this.option(WhitelistConst.USAGE_PROJECT_PATH, "项目路径（下发插件端）"));
-        usages.add(this.option(WhitelistConst.USAGE_PROJECT_LOG, "项目日志路径（下发插件端）"));
-        usages.add(this.option(WhitelistConst.USAGE_FILE_EDIT_SUFFIX, "可编辑文件后缀（下发插件端）"));
-        usages.add(this.option(WhitelistConst.USAGE_OUTGIVING, "分发授权路径"));
-        usages.add(this.option(WhitelistConst.USAGE_STATIC_DIR, "静态目录"));
-        usages.add(this.option(WhitelistConst.USAGE_REMOTE_DOWNLOAD, "远程下载安全 HOST"));
-        usages.add(this.option(WhitelistConst.USAGE_RELEASE_PATH, "发布目标路径"));
+        usages.add(this.option(WhitelistConst.USAGE_PROJECT_PATH, "项目路径（下发插件端）", "i18n_wl_usage_project_path"));
+        usages.add(this.option(WhitelistConst.USAGE_PROJECT_LOG, "项目日志路径（下发插件端）", "i18n_wl_usage_project_log"));
+        usages.add(this.option(WhitelistConst.USAGE_FILE_EDIT_SUFFIX, "可编辑文件后缀（下发插件端）", "i18n_wl_usage_suffix"));
+        usages.add(this.option(WhitelistConst.USAGE_OUTGIVING, "分发授权路径", "i18n_wl_usage_outgiving"));
+        usages.add(this.option(WhitelistConst.USAGE_STATIC_DIR, "静态目录", "i18n_wl_usage_static_dir"));
+        usages.add(this.option(WhitelistConst.USAGE_REMOTE_DOWNLOAD, "远程下载安全 HOST", "i18n_wl_usage_remote_download"));
+        usages.add(this.option(WhitelistConst.USAGE_RELEASE_PATH, "发布目标路径", "i18n_wl_usage_release_path"));
         data.put("usages", usages);
         List<Map<String, String>> scopes = new ArrayList<>();
-        scopes.add(this.option(WhitelistConst.SCOPE_SPACE, "整个工作空间"));
-        scopes.add(this.option(WhitelistConst.SCOPE_GROUP, "机器分组"));
-        scopes.add(this.option(WhitelistConst.SCOPE_MACHINE, "单台机器"));
+        scopes.add(this.option(WhitelistConst.SCOPE_SPACE, "整个工作空间", "i18n_wl_scope_space"));
+        scopes.add(this.option(WhitelistConst.SCOPE_GROUP, "机器分组", "i18n_wl_scope_group"));
+        scopes.add(this.option(WhitelistConst.SCOPE_MACHINE, "单台机器", "i18n_wl_scope_machine"));
         data.put("scopes", scopes);
         return JsonMessage.success("", data);
     }
 
-    private Map<String, String> option(String value, String label) {
+    private Map<String, String> option(String value, String label, String labelKey) {
         Map<String, String> map = new LinkedHashMap<>();
         map.put("value", value);
         map.put("label", label);
+        // 前端按 labelKey 渲染当前语言，label 只作为没有对应语言包时的回退文案
+        map.put("labelKey", labelKey);
         return map;
     }
 

@@ -11,80 +11,145 @@
 -->
 <template>
   <div>
-    <CustomTable
-      is-show-tools
-      table-name="whitelistManage"
-      :columns="columns"
-      :data-source="pagedList"
-      :loading="loading"
-      :pagination="pagination"
-      :row-selection="rowSelection"
-      :scroll="{ x: 'max-content' }"
-      size="middle"
-      bordered
-      row-key="key"
-      :empty-description="$t('i18n_wl_empty')"
-      @refresh="loadList"
-      @change="onTableChange"
-    >
-      <template #toolPrefix>
-        <a-space>
-          <a-radio-group v-model:value="scope" button-style="solid" @change="loadList">
-            <a-radio-button value="space">{{ $t('i18n_wl_current_space') }}</a-radio-button>
-            <a-radio-button value="global">{{ $t('i18n_wl_global') }}</a-radio-button>
-          </a-radio-group>
-          <a-button type="primary" @click="openForm()">{{ $t('i18n_wl_add') }}</a-button>
-          <a-button :disabled="!selectedKeys.length" @click="onBatchPush">{{ $t('i18n_wl_push') }}</a-button>
-        </a-space>
-      </template>
-      <template #title>
-        <FilterBar :loading="loading" @search="loadList" @reset="resetFilter">
-          <a-select
-            v-model:value="filterUsage"
-            allow-clear
-            class="search-input-item"
-            :placeholder="$t('i18n_wl_usage')"
-            :options="usageOptions"
-          />
-          <a-select
-            v-model:value="filterScope"
-            allow-clear
-            class="search-input-item"
-            :placeholder="$t('i18n_wl_scope')"
-            :options="scopeOptions"
-          />
-          <a-input
-            v-model:value="filterKeyword"
-            allow-clear
-            class="search-input-item"
-            :placeholder="$t('i18n_wl_search_value')"
-            @press-enter="loadList"
-          />
-        </FilterBar>
-      </template>
-      <template #tableBodyCell="{ column, record }">
-        <template v-if="column.dataIndex === 'usage'">{{ usageLabel(record.usage) }}</template>
-        <template v-else-if="column.dataIndex === 'scope'">
-          {{ scopeLabel(record.scopeType) }}
-          <span v-if="record.scopeId"> / {{ scopeName(record.scopeType, record.scopeId) }}</span>
-        </template>
-        <template v-else-if="column.dataIndex === 'values'">
-          <div class="wl-values">
-            <a-tag v-for="item in record.values" :key="item">{{ item }}</a-tag>
-          </div>
-        </template>
-        <template v-else-if="column.dataIndex === 'mode'">{{ modeLabel(record.mode) }}</template>
-        <template v-else-if="column.dataIndex === 'source'">{{ sourceLabel(record.source) }}</template>
-        <template v-else-if="column.dataIndex === 'action'">
-          <a-space>
-            <a-button size="small" type="link" @click="openForm(record)">{{ $t('i18n_wl_edit') }}</a-button>
-            <a-popconfirm :title="$t('i18n_wl_delete_confirm')" @confirm="onDelete(record)">
-              <a-button size="small" type="link" danger>{{ $t('i18n_wl_delete') }}</a-button>
-            </a-popconfirm>
-          </a-space>
-        </template>
-      </template>
-    </CustomTable>
+    <a-alert v-if="!canEdit" type="info" show-icon :message="$t('i18n_wl_readonly')" style="margin-bottom: 10px" />
+
+    <a-tabs v-model:active-key="activeTab">
+      <!-- 机器视角：资产管理是系统级，不依赖「当前工作空间」 -->
+      <a-tab-pane key="machines" :tab="$t('i18n_wl_tab_machines')">
+        <CustomTable
+          is-show-tools
+          table-name="whitelistMachineView"
+          :columns="machineColumns"
+          :data-source="machineRows"
+          :loading="machineLoading"
+          :pagination="false"
+          :scroll="{ x: 'max-content' }"
+          size="middle"
+          bordered
+          row-key="machineId"
+          :empty-description="$t('i18n_wl_machine_empty')"
+          @refresh="loadMachines"
+        >
+          <template #toolPrefix>
+            <a-button type="primary" :disabled="!canEdit || !machineRows.length" @click="onPushAll">
+              {{ $t('i18n_wl_push_all') }}
+            </a-button>
+          </template>
+          <template #tableBodyCell="{ column, record }">
+            <template v-if="column.dataIndex === 'status'">
+              <a-tooltip :title="record.message || ''">
+                <a-tag :color="statusColor(record.status)">{{ statusLabel(record.status) }}</a-tag>
+              </a-tooltip>
+            </template>
+            <template v-else-if="column.dataIndex === 'boundWorkspaces'">
+              <a-tag v-for="item in record.boundWorkspaces" :key="item">{{ workspaceName(item) }}</a-tag>
+            </template>
+            <template v-else-if="column.dataIndex === 'lastPushTime'">
+              {{ record.lastPushTime ? parseTime(record.lastPushTime) : '-' }}
+            </template>
+            <template v-else-if="column.dataIndex === 'operation'">
+              <a-space>
+                <a-button size="small" type="primary" :disabled="!canEdit" @click="onPushMachine(record)">
+                  {{ $t('i18n_wl_push') }}
+                </a-button>
+                <a-button
+                  size="small"
+                  :disabled="!canEdit"
+                  :loading="refreshingId === record.machineId"
+                  @click="onRefreshMachine(record)"
+                >
+                  {{ $t('i18n_wl_refresh') }}
+                </a-button>
+                <a-button size="small" @click="openDiff(record)">{{ $t('i18n_wl_diff') }}</a-button>
+              </a-space>
+            </template>
+          </template>
+        </CustomTable>
+      </a-tab-pane>
+
+      <!-- 条目视角：工作空间是条目的属性，不是页面上下文 -->
+      <a-tab-pane key="entries" :tab="$t('i18n_wl_tab_entries')">
+        <CustomTable
+          is-show-tools
+          table-name="whitelistManage"
+          :columns="columns"
+          :data-source="pagedList"
+          :loading="loading"
+          :pagination="pagination"
+          :row-selection="rowSelection"
+          :scroll="{ x: 'max-content' }"
+          size="middle"
+          bordered
+          row-key="key"
+          :empty-description="$t('i18n_wl_empty')"
+          @refresh="loadList"
+          @change="onTableChange"
+        >
+          <template #toolPrefix>
+            <a-space>
+              <a-button type="primary" :disabled="!canEdit" @click="openForm()">{{ $t('i18n_wl_add') }}</a-button>
+              <a-button :disabled="!canEdit || !selectedKeys.length" @click="onBatchPush">{{ $t('i18n_wl_push') }}</a-button>
+            </a-space>
+          </template>
+          <template #title>
+            <FilterBar :loading="loading" @search="loadList" @reset="resetFilter">
+              <a-select
+                v-model:value="filterWorkspace"
+                allow-clear
+                class="search-input-item"
+                :placeholder="$t('i18n_wl_workspace')"
+                :options="workspaceFilterOptions"
+              />
+              <a-select
+                v-model:value="filterUsage"
+                allow-clear
+                class="search-input-item"
+                :placeholder="$t('i18n_wl_usage')"
+                :options="usageOptions"
+              />
+              <a-select
+                v-model:value="filterScope"
+                allow-clear
+                class="search-input-item"
+                :placeholder="$t('i18n_wl_scope')"
+                :options="scopeOptions"
+              />
+              <a-input
+                v-model:value="filterKeyword"
+                allow-clear
+                class="search-input-item"
+                :placeholder="$t('i18n_wl_search_value')"
+                @press-enter="loadList"
+              />
+            </FilterBar>
+          </template>
+          <template #tableBodyCell="{ column, record }">
+            <template v-if="column.dataIndex === 'workspace'">{{ workspaceName(record.workspaceId) }}</template>
+            <template v-else-if="column.dataIndex === 'usage'">{{ usageLabel(record.usage) }}</template>
+            <template v-else-if="column.dataIndex === 'scope'">
+              {{ scopeLabel(record.scopeType) }}
+              <span v-if="record.scopeId"> / {{ scopeName(record.scopeType, record.scopeId) }}</span>
+            </template>
+            <template v-else-if="column.dataIndex === 'values'">
+              <div class="wl-values">
+                <a-tag v-for="item in record.values" :key="item">{{ item }}</a-tag>
+              </div>
+            </template>
+            <template v-else-if="column.dataIndex === 'mode'">{{ modeLabel(record.mode) }}</template>
+            <template v-else-if="column.dataIndex === 'source'">{{ sourceLabel(record.source) }}</template>
+            <template v-else-if="column.dataIndex === 'action'">
+              <a-space v-if="canEdit">
+                <a-button size="small" type="link" @click="openForm(record)">{{ $t('i18n_wl_edit') }}</a-button>
+                <a-popconfirm :title="$t('i18n_wl_delete_confirm')" @confirm="onDelete(record)">
+                  <a-button size="small" type="link" danger>{{ $t('i18n_wl_delete') }}</a-button>
+                </a-popconfirm>
+              </a-space>
+              <span v-else>-</span>
+            </template>
+          </template>
+        </CustomTable>
+      </a-tab-pane>
+    </a-tabs>
 
     <CustomModal
       v-if="formVisible"
@@ -102,6 +167,10 @@
         :wrapper-col="{ style: { width: 'calc(100% - 112px)' } }"
         style="margin-top: 12px"
       >
+        <a-form-item :label="$t('i18n_wl_workspace')" required>
+          <a-select v-model:value="temp.workspaceId" :options="workspaceFormOptions" @change="onWorkspaceChange" />
+          <div class="wl-hint">{{ $t('i18n_wl_workspace_hint') }}</div>
+        </a-form-item>
         <a-form-item :label="$t('i18n_wl_usage')" required>
           <a-select v-model:value="temp.usage" :options="usageOptions" @change="onUsageChange" />
         </a-form-item>
@@ -168,36 +237,100 @@
         </template>
       </a-table>
     </CustomModal>
+
+    <CustomDrawer
+      v-if="diffVisible"
+      destroy-on-close
+      placement="right"
+      width="640"
+      :title="`${$t('i18n_wl_diff_title')} · ${diffRow.machineName}`"
+      :open="diffVisible"
+      @close="diffVisible = false"
+    >
+      <a-space direction="vertical" style="width: 100%">
+        <a-alert
+          v-if="!diffData.added.length && !diffData.removed.length"
+          type="success"
+          show-icon
+          :message="$t('i18n_wl_diff_empty')"
+        />
+        <template v-for="group in diffGroups" :key="group.key">
+          <a-divider orientation="left" style="margin: 8px 0">{{ group.label }}</a-divider>
+          <div class="wl-values">
+            <a-tag v-for="item in group.items" :key="item" :color="group.color">{{ item }}</a-tag>
+            <span v-if="!group.items.length" class="wl-hint">-</span>
+          </div>
+        </template>
+      </a-space>
+    </CustomDrawer>
   </div>
 </template>
 
 <script>
-import { CHANGE_PAGE } from '@/utils/const'
+import { mapState } from 'pinia'
+import { CHANGE_PAGE, parseTime } from '@/utils/const'
 import CustomModal from '@/components/customModal'
 import CustomTable from '@/components/customTable'
+import CustomDrawer from '@/components/customDrawer'
 import FilterBar from '@/components/filterBar'
 import { machineListData, machineListGroup } from '@/api/system/assets-machine'
-import { whitelistDelete, whitelistGrouped, whitelistOptions, whitelistPush, whitelistSave } from '@/api/whitelist'
+import { getWorkSpaceListAll } from '@/api/workspace'
+import { useUserStore } from '@/stores/user'
+import {
+  whitelistDelete,
+  whitelistGrouped,
+  whitelistMatrix,
+  whitelistOptions,
+  whitelistPush,
+  whitelistRefresh,
+  whitelistSave
+} from '@/api/whitelist'
+
+const ALL = '__ALL__'
+const GLOBAL = 'GLOBAL'
+
+const parseJsonList = (json, key) => {
+  if (!json) {
+    return []
+  }
+  try {
+    const data = typeof json === 'string' ? JSON.parse(json) : json
+    const value = data && data[key]
+    return (value || '')
+      .split('\n')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0)
+  } catch (e) {
+    return []
+  }
+}
 
 export default {
   name: 'WhitelistManage',
-  components: { CustomModal, CustomTable, FilterBar },
+  components: { CustomModal, CustomTable, CustomDrawer, FilterBar },
   data() {
     return {
+      activeTab: 'machines',
       loading: false,
+      machineLoading: false,
       saving: false,
-      scope: 'space',
+      refreshingId: '',
+      spaces: [],
       list: [],
+      machineRows: [],
       selectedKeys: [],
       usages: [],
       scopes: [],
       machines: [],
       groups: [],
+      filterWorkspace: undefined,
       filterUsage: undefined,
       filterScope: undefined,
       filterKeyword: '',
       formVisible: false,
       resultRows: [],
+      diffVisible: false,
+      diffRow: {},
       temp: {},
       tokenSeparators: [',', '，'],
       pagination: {
@@ -209,12 +342,23 @@ export default {
         total: 0
       },
       columns: [
-        { title: this.$t('i18n_wl_usage'), dataIndex: 'usage', width: 160, ellipsis: true },
+        { title: this.$t('i18n_wl_workspace'), dataIndex: 'workspace', width: 160, ellipsis: true },
+        { title: this.$t('i18n_wl_usage'), dataIndex: 'usage', width: 200, ellipsis: true },
         { title: this.$t('i18n_wl_scope'), dataIndex: 'scope', width: 180, ellipsis: true },
         { title: this.$t('i18n_wl_values'), dataIndex: 'values', width: 300 },
         { title: this.$t('i18n_wl_mode'), dataIndex: 'mode', width: 90 },
         { title: this.$t('i18n_wl_source'), dataIndex: 'source', width: 120, ellipsis: true },
-        { title: this.$t('i18n_wl_action'), dataIndex: 'action', width: 120, fixed: 'right', align: 'center' }
+        { title: this.$t('i18n_wl_action'), dataIndex: 'action', width: '1%', fixed: 'right', align: 'center' }
+      ],
+      machineColumns: [
+        { title: this.$t('i18n_wl_machine'), dataIndex: 'machineName', width: 170, ellipsis: true },
+        { title: this.$t('i18n_wl_group'), dataIndex: 'groupName', width: 110, ellipsis: true },
+        { title: this.$t('i18n_wl_bound_workspaces'), dataIndex: 'boundWorkspaces', width: 220 },
+        { title: this.$t('i18n_wl_project_count'), dataIndex: 'projectCount', width: 100 },
+        { title: this.$t('i18n_wl_suffix_count'), dataIndex: 'suffixCount', width: 100 },
+        { title: this.$t('i18n_wl_status'), dataIndex: 'status', width: 110 },
+        { title: this.$t('i18n_wl_last_push'), dataIndex: 'lastPushTime', width: 170 },
+        { title: this.$t('i18n_wl_action'), dataIndex: 'operation', width: '1%', fixed: 'right', align: 'center' }
       ],
       resultColumns: [
         { title: this.$t('i18n_wl_machine'), dataIndex: 'machineName', width: 200, ellipsis: true },
@@ -224,11 +368,29 @@ export default {
     }
   },
   computed: {
+    ...mapState(useUserStore, ['getUserInfo']),
+    systemUser() {
+      return !!(this.getUserInfo && this.getUserInfo.systemUser)
+    },
+    canEdit() {
+      return this.systemUser
+    },
+    workspaceNameOptions() {
+      const list = (this.spaces || []).map((item) => ({ value: item.id, label: item.name || item.id }))
+      list.unshift({ value: GLOBAL, label: this.$t('i18n_wl_global') })
+      return list
+    },
+    workspaceFilterOptions() {
+      return [{ value: ALL, label: this.$t('i18n_wl_all_workspace') }].concat(this.workspaceNameOptions)
+    },
+    workspaceFormOptions() {
+      return this.workspaceNameOptions
+    },
     usageOptions() {
-      return (this.usages || []).map((item) => ({ value: item.value, label: item.label }))
+      return (this.usages || []).map((item) => ({ value: item.value, label: this.labelOf(item) }))
     },
     scopeOptions() {
-      return (this.scopes || []).map((item) => ({ value: item.value, label: item.label }))
+      return (this.scopes || []).map((item) => ({ value: item.value, label: this.labelOf(item) }))
     },
     machineOptions() {
       return (this.machines || []).map((item) => ({ value: item.id, label: item.name || item.id }))
@@ -252,7 +414,7 @@ export default {
           return false
         }
         if (keyword) {
-          const text = [item.scopeId, ...(item.values || [])].join(' ').toLowerCase()
+          const text = [item.scopeId, item.workspaceId, ...(item.values || [])].join(' ').toLowerCase()
           if (text.indexOf(keyword) < 0) {
             return false
           }
@@ -269,8 +431,28 @@ export default {
     rowSelection() {
       return {
         selectedRowKeys: this.selectedKeys,
-        onChange: (keys) => (this.selectedKeys = keys)
+        onChange: (keys) => (this.selectedKeys = keys),
+        getCheckboxProps: (record) => ({ disabled: record.scopeType !== 'MACHINE' })
       }
+    },
+    diffData() {
+      const expected = parseJsonList(this.diffRow.expectedJson, 'project')
+      const actual = parseJsonList(this.diffRow.actualJson, 'project')
+      const expectedSuffix = parseJsonList(this.diffRow.expectedJson, 'allowEditSuffix')
+      const actualSuffix = parseJsonList(this.diffRow.actualJson, 'allowEditSuffix')
+      const diff = (left, right) => left.filter((item) => right.indexOf(item) < 0)
+      return {
+        added: diff(expected, actual).concat(diff(expectedSuffix, actualSuffix)),
+        removed: diff(actual, expected).concat(diff(actualSuffix, expectedSuffix)),
+        same: expected.filter((item) => actual.indexOf(item) >= 0).concat(expectedSuffix.filter((item) => actualSuffix.indexOf(item) >= 0))
+      }
+    },
+    diffGroups() {
+      return [
+        { key: 'added', label: this.$t('i18n_wl_diff_added'), color: 'orange', items: this.diffData.added },
+        { key: 'removed', label: this.$t('i18n_wl_diff_removed'), color: 'red', items: this.diffData.removed },
+        { key: 'same', label: this.$t('i18n_wl_diff_same'), color: 'green', items: this.diffData.same }
+      ]
     }
   },
   watch: {
@@ -281,6 +463,9 @@ export default {
     }
   },
   mounted() {
+    // 资产管理是系统级页面：默认「全部空间」，不依赖当前工作空间
+    this.filterWorkspace = ALL
+    this.loadSpaces()
     whitelistOptions().then((res) => {
       if (res.code === 200) {
         this.usages = res.data.usages || []
@@ -292,22 +477,37 @@ export default {
         this.groups = res.data || []
       }
     })
-    // 列表接口 limit 上限 100（超过会被服务端忽略），下拉最多展示 100 台
     machineListData({ page: 1, limit: 100 }).then((res) => {
       if (res.code === 200) {
         this.machines = (res.data.result || []).map((item) => ({ id: item.id, name: item.name }))
       }
     })
+    this.loadMachines()
     this.loadList()
   },
   methods: {
+    parseTime,
+    labelOf(item) {
+      if (!item) {
+        return ''
+      }
+      return item.labelKey ? this.$t(item.labelKey) : item.label
+    },
+    workspaceName(workspaceId) {
+      if (!workspaceId) {
+        return '-'
+      }
+      if (workspaceId === GLOBAL) {
+        return this.$t('i18n_wl_global')
+      }
+      const hit = (this.spaces || []).find((item) => item.id === workspaceId)
+      return hit ? hit.name || workspaceId : workspaceId
+    },
     usageLabel(usage) {
-      const hit = (this.usages || []).find((item) => item.value === usage)
-      return hit ? hit.label : usage
+      return this.labelOf((this.usages || []).find((item) => item.value === usage)) || usage
     },
     scopeLabel(scopeType) {
-      const hit = (this.scopes || []).find((item) => item.value === scopeType)
-      return hit ? hit.label : scopeType
+      return this.labelOf((this.scopes || []).find((item) => item.value === scopeType)) || scopeType
     },
     scopeName(scopeType, scopeId) {
       if (scopeType === 'MACHINE') {
@@ -333,7 +533,7 @@ export default {
         DRIFT: this.$t('i18n_wl_status_drift'),
         CONFLICT: this.$t('i18n_wl_status_conflict')
       }
-      return map[status] || status
+      return map[status] || status || '-'
     },
     statusColor(status) {
       if (status === 'OK') return 'green'
@@ -342,6 +542,7 @@ export default {
       return 'blue'
     },
     resetFilter() {
+      this.filterWorkspace = ALL
       this.filterUsage = undefined
       this.filterScope = undefined
       this.filterKeyword = ''
@@ -350,19 +551,25 @@ export default {
     onTableChange(pagination) {
       this.pagination = CHANGE_PAGE(this.pagination, { pagination })
     },
+    onWorkspaceChange() {
+      this.temp.scopeId = undefined
+    },
     onUsageChange() {
       this.temp.valueList = []
     },
     onScopeChange() {
       this.temp.scopeId = undefined
     },
+    loadSpaces() {
+      getWorkSpaceListAll().then((res) => {
+        if (res.code === 200) {
+          this.spaces = res.data || []
+        }
+      })
+    },
     loadList() {
       this.loading = true
-      const params = {}
-      if (this.scope === 'global') {
-        params.workspaceId = 'GLOBAL'
-      }
-      whitelistGrouped(params)
+      whitelistGrouped({ workspaceId: this.filterWorkspace || ALL })
         .then((res) => {
           if (res.code === 200) {
             this.list = res.data || []
@@ -373,11 +580,22 @@ export default {
         })
         .finally(() => (this.loading = false))
     },
+    loadMachines() {
+      this.machineLoading = true
+      whitelistMatrix({ workspaceId: ALL })
+        .then((res) => {
+          if (res.code === 200) {
+            this.machineRows = res.data || []
+          }
+        })
+        .finally(() => (this.machineLoading = false))
+    },
     openForm(record) {
       this.resultRows = []
       if (record) {
         this.temp = {
           edit: true,
+          workspaceId: record.workspaceId,
           usage: record.usage,
           scopeType: record.scopeType,
           scopeId: record.scopeId,
@@ -385,24 +603,31 @@ export default {
           valueList: (record.values || []).slice()
         }
       } else {
-        this.temp = { usage: 'PROJECT_PATH', scopeType: 'SPACE', mode: 'ADD', valueList: [] }
+        this.temp = {
+          workspaceId: this.filterWorkspace && this.filterWorkspace !== ALL ? this.filterWorkspace : undefined,
+          usage: 'PROJECT_PATH',
+          scopeType: 'SPACE',
+          mode: 'ADD',
+          valueList: []
+        }
       }
       this.formVisible = true
     },
     onSave() {
+      if (!this.temp.workspaceId) {
+        $notification.warn({ message: this.$t('i18n_wl_workspace_required') })
+        return
+      }
       this.saving = true
-      const params = {
+      whitelistSave({
+        workspaceId: this.temp.workspaceId,
         usage: this.temp.usage,
         scopeType: this.temp.scopeType,
         scopeId: this.temp.scopeId,
         mode: this.temp.mode,
         values: (this.temp.valueList || []).join('\n'),
         remark: this.temp.remark
-      }
-      if (this.scope === 'global') {
-        params.workspaceId = 'GLOBAL'
-      }
-      whitelistSave(params)
+      })
         .then((res) => {
           if (res.code === 200) {
             const failures = res.data.failures || []
@@ -418,6 +643,7 @@ export default {
               this.formVisible = false
             }
             this.loadList()
+            this.loadMachines()
           }
         })
         .finally(() => (this.saving = false))
@@ -427,6 +653,7 @@ export default {
         if (res.code === 200) {
           $notification.success({ message: res.msg })
           this.loadList()
+          this.loadMachines()
         }
       })
     },
@@ -442,8 +669,45 @@ export default {
       whitelistPush({ machineIds: machineIds.join(',') }).then((res) => {
         if (res.code === 200) {
           this.resultRows = res.data || []
+          this.loadMachines()
         }
       })
+    },
+    onPushAll() {
+      const machineIds = (this.machineRows || []).map((item) => item.machineId).filter((id) => id)
+      if (!machineIds.length) {
+        $notification.warn({ message: this.$t('i18n_wl_machine_empty') })
+        return
+      }
+      whitelistPush({ machineIds: machineIds.join(',') }).then((res) => {
+        if (res.code === 200) {
+          this.resultRows = res.data || []
+          this.loadMachines()
+        }
+      })
+    },
+    onPushMachine(record) {
+      whitelistPush({ machineIds: record.machineId }).then((res) => {
+        if (res.code === 200) {
+          this.resultRows = res.data || []
+          this.loadMachines()
+        }
+      })
+    },
+    onRefreshMachine(record) {
+      this.refreshingId = record.machineId
+      whitelistRefresh({ machineId: record.machineId })
+        .then((res) => {
+          if (res.code === 200) {
+            $notification.success({ message: res.msg || this.$t('i18n_wl_refresh_ok') })
+            this.loadMachines()
+          }
+        })
+        .finally(() => (this.refreshingId = ''))
+    },
+    openDiff(record) {
+      this.diffRow = record
+      this.diffVisible = true
     }
   }
 }
