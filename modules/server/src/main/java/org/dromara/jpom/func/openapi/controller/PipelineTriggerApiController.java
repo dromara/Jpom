@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 流水线开放接口：触发运行与查询最近一次运行状态
@@ -126,7 +127,7 @@ public class PipelineTriggerApiController extends BaseJpomController {
         Assert.state(StrUtil.isNotEmpty(id) && StrUtil.isNotEmpty(token), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         PipelineInfoModel item = pipelineInfoService.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         return item;
     }
 }

@@ -141,6 +141,12 @@ DEFAULT_TESTS=(
 	BaseDbCommonServiceQueryEntityTest
 	FileUtilsResolveSubFileTest
 	UserServiceCheckUserTest
+	# 口令存储/比对的安全基线：BCrypt 形态、历史 SHA-1 兼容与升级判定、注入白名单（2026-12-09 密码学实现报告）
+	PasswordUtilTest
+	# 安全随机与秘密值常量时间比对语义（同上报告，CWE-338 / CWE-208）
+	CryptoUtilTest
+	# 两步验证密钥兼容：新密钥标准 Base32、历史 26 字母密钥仍可校验（同上报告）
+	TwoFactorAuthUtilsCompatTest
 	ToolsControllerSecurityTest
 	DockerWorkspaceScopedLookupTest
 	BuildInfoControllerBranchListTest

@@ -21,6 +21,7 @@ import org.dromara.jpom.transport.tunnel.TunnelFrame;
 import org.dromara.jpom.transport.tunnel.ws.TunnelAuthResult;
 import org.dromara.jpom.transport.tunnel.ws.TunnelAuthenticator;
 import org.springframework.stereotype.Component;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 隧道握手鉴权：校验全局连接密钥与 HMAC 签名，未注册节点默认拒绝，可配置自动注册。
@@ -49,7 +50,7 @@ public class TunnelServerAuth implements TunnelAuthenticator {
         if (StrUtil.isEmpty(machineId)) {
             return TunnelAuthResult.deny(4001, "缺少机器节点标识");
         }
-        if (!StrUtil.equals(hello.getKey(), tunnelConfig.getKey())) {
+        if (!CryptoUtil.constantTimeEquals(hello.getKey(), tunnelConfig.getKey())) {
             log.warn("反向隧道握手失败：连接密钥不正确 machineId={} ip={}", machineId, remoteAddress);
             return TunnelAuthResult.deny(4001, "连接密钥不正确");
         }

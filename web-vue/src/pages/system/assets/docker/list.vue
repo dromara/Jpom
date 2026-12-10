@@ -184,11 +184,8 @@
                 ><SelectOutlined />{{ $t('i18n_85fe5099f6') }}</a-button
               >
             </template>
-            <a-button size="small" type="primary" @click="syncToWorkspaceShow(record)">{{
-              $t('i18n_e39de3376e')
-            }}</a-button>
-            <a-button size="small" type="primary" @click="viewWorkspaceDataHander(record)">{{
-              $t('i18n_1c3cf7f5f0')
+            <a-button size="small" type="primary" @click="openAssetWs(record)">{{
+              $t('i18n_asset_assign_entry')
             }}</a-button>
             <a-dropdown>
               <a @click="(e) => e.preventDefault()"> {{ $t('i18n_0ec9eaf9c3') }} <DownOutlined /> </a>
@@ -222,6 +219,25 @@
       </template>
     </CustomTable>
     <!-- 编辑区 -->
+    <!-- 工作空间分配与授权（统一入口：分配 / 关联 / 授权 合并） -->
+    <CustomDrawer
+      v-if="assetWsVisible"
+      destroy-on-close
+      placement="right"
+      width="760"
+      :title="`${$t('i18n_asset_assign_entry')} · ${assetWsRow.name || ''}`"
+      :open="assetWsVisible"
+      @close="assetWsVisible = false"
+    >
+      <assetWorkspaceDrawer
+        v-if="assetWsVisible"
+        type="docker"
+        :asset-id="assetWsRow.id"
+        :asset-name="assetWsRow.name"
+        :swarm-id="assetWsRow.swarmId || ''"
+      />
+    </CustomDrawer>
+
     <CustomModal
       v-if="editVisible"
       v-model:open="editVisible"
@@ -504,46 +520,30 @@
     ></swarm-console>
 
     <!-- 分配到其他工作空间 -->
-    <CustomModal
+    <CustomDrawer
       v-if="syncToWorkspaceVisible"
       v-model:open="syncToWorkspaceVisible"
       destroy-on-close
-      :confirm-loading="confirmLoading"
-      :title="$t('i18n_ef8525efce')"
-      :mask-closable="false"
-      @ok="handleSyncToWorkspace"
+      placement="right"
+      width="600"
+      :title="$t('i18n_asset_assign_batch')"
+      :open="syncToWorkspaceVisible"
+      @close="syncToWorkspaceVisible = false"
     >
-      <a-form :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-        <a-form-item> </a-form-item>
-        <a-form-item :label="$t('i18n_0128cdaaa3')" name="type">
-          <a-radio-group v-model:value="temp.type">
-            <a-radio value="docker"> docker </a-radio>
-            <a-radio value="swarm" :disabled="temp.swarmId === true ? false : true">
-              {{ $t('i18n_85fe5099f6') }}
-            </a-radio>
-          </a-radio-group>
-        </a-form-item>
-        <a-form-item :label="$t('i18n_b4a8c78284')" name="workspaceId">
-          <a-select
-            v-model:value="temp.workspaceId"
-            show-search
-            :filter-option="
-              (input, option) => {
-                const children = option.children && option.children()
-                return (
-                  children &&
-                  children[0].children &&
-                  children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                )
-              }
-            "
-            :placeholder="$t('i18n_b3bda9bf9e')"
-          >
-            <a-select-option v-for="item in workspaceList" :key="item.id">{{ item.name }}</a-select-option>
-          </a-select>
-        </a-form-item>
-      </a-form>
-    </CustomModal>
+      <assetAssignBatch
+        v-if="syncToWorkspaceVisible"
+        type="docker"
+        :ids="batchIds"
+        :swarm-id="batchSwarmId"
+        :swarm-state="batchSwarmState"
+        @done="
+          () => {
+            syncToWorkspaceVisible = false
+            loadData()
+          }
+        "
+      />
+    </CustomDrawer>
     <!-- 查看 docker 关联工作空间的信息 -->
     <CustomModal
       v-if="viewWorkspaceDocker"
@@ -666,6 +666,8 @@ import {
   statusMap
 } from '@/api/system/assets-docker'
 import { machineSshSearchData } from '@/api/system/assets-ssh'
+import assetWorkspaceDrawer from '@/pages/system/assets/asset-workspace-drawer.vue'
+import assetAssignBatch from '@/pages/system/assets/asset-assign-batch.vue'
 import { CHANGE_PAGE, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, parseTime } from '@/utils/const'
 import { getWorkSpaceListAll } from '@/api/workspace'
 import Console from '@/pages/docker/console'
@@ -676,6 +678,8 @@ import CustomSelect from '@/components/customSelect'
 
 export default {
   components: {
+    assetAssignBatch,
+    assetWorkspaceDrawer,
     Console,
     SwarmConsole,
     certificate,
@@ -685,6 +689,11 @@ export default {
   data() {
     return {
       loading: false,
+      assetWsVisible: false,
+      assetWsRow: {},
+      batchIds: '',
+      batchSwarmId: '',
+      batchSwarmState: '',
       listQuery: Object.assign({}, PAGE_DEFAULT_LIST_QUERY),
       statusMap,
       list: [],
@@ -1040,6 +1049,10 @@ export default {
         }
       })
     },
+    openAssetWs(record) {
+      this.assetWsRow = { ...record }
+      this.assetWsVisible = true
+    },
     // 分页、排序、筛选变化时触发
     changePage(pagination, filters, sorter) {
       this.listQuery = CHANGE_PAGE(this.listQuery, { pagination, sorter })
@@ -1127,18 +1140,21 @@ export default {
     },
     // 同步到其他工作情况
     syncToWorkspaceShow(item) {
-      this.syncToWorkspaceVisible = true
-      this.loadWorkSpaceListAll()
-      if (item) {
-        this.temp = {
-          ids: item.id,
-          swarmId: item.swarmId ? true : false
-        }
+      const ids = item ? [item.id] : (this.tableSelections || [])
+      const selected = (this.list || []).filter((row) => ids.includes(row.id))
+      this.batchIds = ids.join(',')
+      const swarmIds = selected.map((row) => row.swarmId).filter((id) => !!id)
+      if (selected.length && swarmIds.length === selected.length && new Set(swarmIds).size === 1) {
+        this.batchSwarmId = swarmIds[0]
+        this.batchSwarmState = 'ok'
+      } else if (swarmIds.length === 0) {
+        this.batchSwarmId = ''
+        this.batchSwarmState = 'not-in-cluster'
       } else {
-        this.temp = {
-          swarmId: true
-        }
+        this.batchSwarmId = ''
+        this.batchSwarmState = 'mixed'
       }
+      this.syncToWorkspaceVisible = true
     },
     handleSyncToWorkspace() {
       if (!this.temp.type) {

@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -129,7 +130,7 @@ public class FileStorageApiController extends BaseDownloadApiController {
         List<FileStorageModel> fileStorageModels = fileStorageService.queryList(where, 1, orders.toArray(new Order[]{}));
         FileStorageModel storageModel = CollUtil.getFirst(fileStorageModels);
         // 按别名查询可能命中同别名的多条记录，必须再次确认记录绑定的 token 与请求一致
-        Assert.state(storageModel != null && StrUtil.equals(token, storageModel.getTriggerToken()),
+        Assert.state(storageModel != null && CryptoUtil.constantTimeEquals(token, storageModel.getTriggerToken()),
             I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
         return storageModel;
     }
@@ -206,7 +207,7 @@ public class FileStorageApiController extends BaseDownloadApiController {
             Assert.notNull(storageModel, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         }
         // 无论主键还是别名分支，都校验记录绑定的 token 与请求一致
-        Assert.state(StrUtil.equals(token, storageModel.getTriggerToken()), I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, storageModel.getTriggerToken()), I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
         //
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, fileStorageService.typeName());
         //

@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 项目触发器
@@ -98,7 +99,7 @@ public class ProjectTriggerApiController extends BaseJpomController {
     public IJsonMessage<Object> trigger(@PathVariable String id, @PathVariable String token, String action) {
         ProjectInfoCacheModel item = projectInfoCacheService.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         //
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, projectInfoCacheService.typeName());
         //
@@ -159,7 +160,7 @@ public class ProjectTriggerApiController extends BaseJpomController {
                     return jsonObject;
                 }
                 //
-                if (!StrUtil.equals(token, item.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
                     return jsonObject;

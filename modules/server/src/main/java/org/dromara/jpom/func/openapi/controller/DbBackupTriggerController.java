@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.concurrent.Future;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -66,7 +67,7 @@ public class DbBackupTriggerController {
                                         HttpServletRequest request,
                                         String reserveCount) {
         String configToken = systemParametersServer.getConfig("backup-db-token", String.class);
-        Assert.state(StrUtil.equals(configToken, token), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(configToken, token), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         //
         Future<BackupInfoModel> future = backupInfoService.triggerBackup();
         Assert.notNull(future, I18nMessageUtil.get("i18n.database_auto_backup_support.7b8f"));

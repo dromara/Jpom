@@ -112,6 +112,20 @@
             </a-tooltip>
           </template>
           <template #tableBodyCell="{ column, text, record }">
+        <template v-if="column.dataIndex === 'workspaces'">
+          <a-tooltip v-if="assignMap[record.id] && assignMap[record.id].length">
+            <template #title>
+              <div v-for="item in assignMap[record.id]" :key="item.workspaceId + item.objectId">
+                {{ item.workspaceName }} / {{ item.objectName }}
+              </div>
+            </template>
+            <a-space :size="2" wrap>
+              <a-tag v-for="item in assignMap[record.id].slice(0, 2)" :key="item.workspaceId">{{ item.workspaceName }}</a-tag>
+              <a-tag v-if="assignMap[record.id].length > 2">+{{ assignMap[record.id].length - 2 }}</a-tag>
+            </a-space>
+          </a-tooltip>
+          <span v-else>-</span>
+        </template>
             <template v-if="column.dataIndex === 'name'">
               <a-tooltip :title="text">
                 <a-button style="padding: 0" type="link" size="small" @click="handleEdit(record)"> {{ text }}</a-button>
@@ -232,8 +246,8 @@
                     </a-menu>
                   </template>
                 </a-dropdown>
-                <a-button size="small" type="primary" @click="syncToWorkspaceShow(record)">{{
-                  $t('i18n_e39de3376e')
+                <a-button size="small" type="primary" @click="openAssetWs(record)">{{
+                  $t('i18n_asset_assign_entry')
                 }}</a-button>
                 <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
                 <!-- 只有「无法连接(0)」与「监控已暂停(3)」允许立即重试；禁用监控(2)点了也只会被跳过，改为展示原因 -->
@@ -248,9 +262,6 @@
                 <a-tooltip v-else-if="record.status === 2" :title="record.statusMsg || $t('i18n_46158d0d6e')">
                   <a-tag color="orange">{{ $t('i18n_46158d0d6e') }}</a-tag>
                 </a-tooltip>
-                <a-button size="small" type="primary" @click="openGrant(record)">{{
-                  $t('i18n_wl_ssh_grant')
-                }}</a-button>
 
                 <a-dropdown>
                   <a @click="(e) => e.preventDefault()">
@@ -282,7 +293,25 @@
           </template>
         </CustomTable>
         <!-- 编辑区 -->
-        <CustomModal
+        <!-- 工作空间分配与授权（统一入口：分配 / 关联 / 授权 合并） -->
+    <CustomDrawer
+      v-if="assetWsVisible"
+      destroy-on-close
+      placement="right"
+      width="760"
+      :title="`${$t('i18n_asset_assign_entry')} · ${assetWsRow.name || ''}`"
+      :open="assetWsVisible"
+      @close="assetWsVisible = false"
+    >
+      <assetWorkspaceDrawer
+        v-if="assetWsVisible"
+        type="ssh"
+        :asset-id="assetWsRow.id"
+        :asset-name="assetWsRow.name"
+      />
+    </CustomDrawer>
+
+    <CustomModal
           v-if="editSshVisible"
           v-model:open="editSshVisible"
           destroy-on-close
@@ -465,18 +494,6 @@
         >
           <fastInstall v-if="nodeVisible"></fastInstall>
         </CustomModal>
-        <!-- 授权（工作空间维度的目录/后缀/禁止命令）-->
-        <CustomDrawer
-          v-if="grantVisible"
-          destroy-on-close
-          :title="`${$t('i18n_wl_ssh_grant')} · ${temp.name || ''}`"
-          placement="right"
-          width="720"
-          :open="grantVisible"
-          @close="grantVisible = false"
-        >
-          <sshGrant v-if="grantVisible" :machine-ssh-id="temp.id" />
-        </CustomDrawer>
 
         <!-- 文件管理 -->
         <CustomDrawer
@@ -651,42 +668,29 @@
           </a-form>
         </CustomModal>
         <!-- 分配到其他工作空间 -->
-        <CustomModal
-          v-if="syncToWorkspaceVisible"
-          v-model:open="syncToWorkspaceVisible"
-          destroy-on-close
-          :confirm-loading="confirmLoading"
-          :title="$t('i18n_ef8525efce')"
-          :mask-closable="false"
-          @ok="handleSyncToWorkspace"
-        >
-          <a-space direction="vertical" style="width: 100%">
-            <a-alert :message="$t('i18n_138a676635')" type="warning" show-icon>
-              <template #description>{{ $t('i18n_a63fe7b615') }}</template>
-            </a-alert>
-            <a-form :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-              <a-form-item :label="$t('i18n_b4a8c78284')" name="workspaceId">
-                <a-select
-                  v-model:value="temp.workspaceId"
-                  show-search
-                  :filter-option="
-                    (input, option) => {
-                      const children = option.children && option.children()
-                      return (
-                        children &&
-                        children[0].children &&
-                        children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                      )
-                    }
-                  "
-                  :placeholder="$t('i18n_b3bda9bf9e')"
-                >
-                  <a-select-option v-for="item in workspaceList" :key="item.id">{{ item.name }}</a-select-option>
-                </a-select>
-              </a-form-item>
-            </a-form>
-          </a-space>
-        </CustomModal>
+        <CustomDrawer
+      v-if="syncToWorkspaceVisible"
+      v-model:open="syncToWorkspaceVisible"
+      destroy-on-close
+      placement="right"
+      width="600"
+      :title="$t('i18n_asset_assign_batch')"
+      :open="syncToWorkspaceVisible"
+      @close="syncToWorkspaceVisible = false"
+    >
+      <assetAssignBatch
+        v-if="syncToWorkspaceVisible"
+        type="ssh"
+        :ids="batchIds"
+        :swarm-id="batchSwarmId"
+        @done="
+          () => {
+            syncToWorkspaceVisible = false
+            loadData()
+          }
+        "
+      />
+    </CustomDrawer>
       </a-tab-pane>
       <a-tab-pane key="2" :tab="$t('i18n_d7c077c6f6')"> <OperationLog type="machinessh"></OperationLog></a-tab-pane>
     </a-tabs>
@@ -719,27 +723,38 @@ import {
   formatPercent2Number
 } from '@/utils/const'
 import fastInstall from '@/pages/node/fast-install.vue'
+import assetWorkspaceDrawer from '@/pages/system/assets/asset-workspace-drawer.vue'
+import assetAssignBatch from '@/pages/system/assets/asset-assign-batch.vue'
 import CustomSelect from '@/components/customSelect'
 import CustomInput from '@/components/customInput'
 import SshFile from '@/pages/ssh/ssh-file'
 import Terminal2 from '@/pages/ssh/terminal.vue'
 import OperationLog from '@/pages/system/assets/ssh/operation-log'
 import { deleteForeSsh } from '@/api/ssh'
+import { loadAssignMap } from '@/utils/workspace-assign'
 import { getWorkspaceEnvAll, getWorkSpaceListAll } from '@/api/workspace'
+
+// 抽屉按需加载：SSH 列表页 chunk 较大，避免抽屉模块影响列表首屏
 
 export default {
   components: {
+    assetAssignBatch,
+    assetWorkspaceDrawer,
     fastInstall,
     CustomSelect,
     Terminal2,
     SshFile,
     OperationLog,
-    sshGrant,
     CustomInput
   },
   data() {
     return {
       loading: true,
+      assetWsVisible: false,
+      assetWsRow: {},
+      batchIds: '',
+      batchSwarmId: '',
+      assignMap: {},
       groupList: [],
       list: [],
       listQuery: Object.assign({}, PAGE_DEFAULT_LIST_QUERY),
@@ -761,6 +776,11 @@ export default {
           width: 120,
           sorter: true,
           ellipsis: true
+        },
+        {
+          title: this.$t('i18n_wl_bound_workspaces'),
+          dataIndex: 'workspaces',
+          width: 200
         },
 
         {
@@ -880,7 +900,6 @@ export default {
       drawerVisible: false,
       workspaceSshList: [],
       viewWorkspaceSsh: false,
-      grantVisible: false,
       configWorkspaceSshVisible: false,
       syncToWorkspaceVisible: false,
       workspaceList: [],
@@ -929,6 +948,12 @@ export default {
         }
       })
     },
+    // 已分配到哪些工作空间（列表列）
+    refreshAssignMap() {
+      loadAssignMap('ssh', this.list || []).then((map) => {
+        this.assignMap = map
+      })
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.loading = true
@@ -937,6 +962,7 @@ export default {
         if (res.code === 200) {
           this.list = res.data.result
           this.listQuery.total = res.data.total
+          this.refreshAssignMap()
           //
         }
         this.loading = false
@@ -999,6 +1025,10 @@ export default {
             this.confirmLoading = false
           })
       })
+    },
+    openAssetWs(record) {
+      this.assetWsRow = { ...record }
+      this.assetWsVisible = true
     },
     // 分页、排序、筛选变化时触发
     changePage(pagination, filters, sorter) {
@@ -1107,10 +1137,6 @@ export default {
         }
       })
     },
-    openGrant(item) {
-      this.temp = { ...item }
-      this.grantVisible = true
-    },
     // 授权直达：只关联了一个工作空间时直接打开授权表单（少一层），多个时回落到「关联」列表
     handleGrant(item) {
       machineListGroupWorkspaceSsh({ id: item.id }).then((res) => {
@@ -1207,13 +1233,9 @@ export default {
     },
     // 同步到其他工作情况
     syncToWorkspaceShow(item) {
+      this.batchIds = item ? item.id : (this.tableSelections || []).join(',')
+      this.batchSwarmId = item && item.swarmId ? item.swarmId : ''
       this.syncToWorkspaceVisible = true
-      this.loadWorkSpaceListAll()
-      if (item) {
-        this.temp = {
-          ids: item.id
-        }
-      }
     },
     handleSyncToWorkspace() {
       if (!this.temp.workspaceId) {

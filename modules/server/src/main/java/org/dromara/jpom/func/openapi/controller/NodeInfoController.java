@@ -40,6 +40,7 @@ import java.net.InetSocketAddress;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 节点管理
@@ -79,7 +80,7 @@ public class NodeInfoController extends BaseServerController {
                                                 @ValidatorItem(msg = "i18n.workspace_id_required.c967") String workspaceId,
                                                 @ValidatorItem(value = ValidatorRule.NUMBERS, msg = "i18n.port_error.312e") int port,
                                                 String ping) {
-        Assert.state(StrUtil.equals(token, JpomManifest.getInstance().randomIdSign()), I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, JpomManifest.getInstance().randomIdSign()), I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
         boolean exists = workspaceService.exists(new WorkspaceModel(workspaceId));
         Assert.state(exists, I18nMessageUtil.get("i18n.workspace_not_exist.a6fd"));
         String sha1Id = SecureUtil.sha1(ips);

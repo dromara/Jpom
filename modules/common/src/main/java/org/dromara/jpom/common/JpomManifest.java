@@ -135,7 +135,7 @@ public class JpomManifest {
         }
         jpomManifest.setJarFile(FileUtil.getAbsolutePath(jarFile));
         //
-        jpomManifest.randomId = IdUtil.fastSimpleUUID();
+        jpomManifest.randomId = CryptoUtil.randomUuid();
         return jpomManifest;
     }
 

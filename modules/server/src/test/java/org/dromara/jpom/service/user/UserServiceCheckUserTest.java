@@ -54,6 +54,19 @@ public class UserServiceCheckUserTest {
         assertNull(userService.checkUser(SecureUtil.md5("Poc123456")));
     }
 
+    /**
+     * 口令存储升级为 BCrypt 后，JPOM-USER-TOKEN / JWT id 传进来的就是 BCrypt 形态，
+     * 白名单必须接受；同时不能把条件表达式放进来。
+     */
+    @Test
+    public void testBcryptStoredFormAccepted() {
+        String bcrypt = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+        assertTrue(UserService.isPasswordDigest(bcrypt));
+        assertFalse(UserService.isPasswordDigest(bcrypt + " "));
+        assertFalse(UserService.isPasswordDigest(bcrypt.substring(0, 59)));
+        assertFalse(UserService.isPasswordDigest("$2a$10$" + "is not null"));
+    }
+
     @Test
     public void testPasswordDigestFormat() {
         // 密码摘要为 40 位十六进制字符串（sha1），合法值必须被接受

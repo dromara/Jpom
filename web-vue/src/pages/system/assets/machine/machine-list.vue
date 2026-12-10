@@ -134,6 +134,20 @@
         </a-tooltip>
       </template>
       <template #tableBodyCell="{ column, text, record }">
+        <template v-if="column.dataIndex === 'workspaces'">
+          <a-tooltip v-if="assignMap[record.id] && assignMap[record.id].length">
+            <template #title>
+              <div v-for="item in assignMap[record.id]" :key="item.workspaceId + item.objectId">
+                {{ item.workspaceName }} / {{ item.objectName }}
+              </div>
+            </template>
+            <a-space :size="2" wrap>
+              <a-tag v-for="item in assignMap[record.id].slice(0, 2)" :key="item.workspaceId">{{ item.workspaceName }}</a-tag>
+              <a-tag v-if="assignMap[record.id].length > 2">+{{ assignMap[record.id].length - 2 }}</a-tag>
+            </a-space>
+          </a-tooltip>
+          <span v-else>-</span>
+        </template>
         <template v-if="column.dataIndex === 'name'">
           <a-tooltip :title="text">
             <a-button style="padding: 0" type="link" size="small" @click="showMachineInfo(record)">
@@ -184,8 +198,8 @@
         <template v-else-if="column.dataIndex === 'operation'">
           <a-space>
             <a-button type="primary" size="small" @click="handleEdit(record)">{{ $t('i18n_95b351c862') }}</a-button>
-            <a-button type="primary" size="small" @click="syncToWorkspaceShow(record)">{{
-              $t('i18n_e39de3376e')
+            <a-button type="primary" size="small" @click="openAssetWs(record)">{{
+              $t('i18n_asset_assign_entry')
             }}</a-button>
             <a-button type="primary" danger size="small" @click="deleteMachineInfo(record)">{{
               $t('i18n_2f4aaddde3')
@@ -321,6 +335,24 @@
     <!-- </template> -->
     <!-- </a-card> -->
     <!-- 编辑区 -->
+    <!-- 工作空间分配与授权（统一入口：分配 / 关联 / 授权 合并） -->
+    <CustomDrawer
+      v-if="assetWsVisible"
+      destroy-on-close
+      placement="right"
+      width="760"
+      :title="`${$t('i18n_asset_assign_entry')} · ${assetWsRow.name || ''}`"
+      :open="assetWsVisible"
+      @close="assetWsVisible = false"
+    >
+      <assetWorkspaceDrawer
+        v-if="assetWsVisible"
+        type="machine"
+        :asset-id="assetWsRow.id"
+        :asset-name="assetWsRow.name"
+      />
+    </CustomDrawer>
+
     <CustomModal
       v-if="editVisible"
       v-model:open="editVisible"
@@ -539,37 +571,29 @@
     />
 
     <!-- 分配到其他工作空间 -->
-    <CustomModal
+    <CustomDrawer
       v-if="syncToWorkspaceVisible"
       v-model:open="syncToWorkspaceVisible"
       destroy-on-close
-      :confirm-loading="confirmLoading"
-      :title="$t('i18n_ef8525efce')"
-      :mask-closable="false"
-      @ok="handleSyncToWorkspace"
+      placement="right"
+      width="600"
+      :title="$t('i18n_asset_assign_batch')"
+      :open="syncToWorkspaceVisible"
+      @close="syncToWorkspaceVisible = false"
     >
-      <a-form :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-        <a-form-item :label="$t('i18n_b4a8c78284')" name="workspaceId">
-          <a-select
-            v-model:value="temp.workspaceId"
-            show-search
-            :filter-option="
-              (input, option) => {
-                const children = option.children && option.children()
-                return (
-                  children &&
-                  children[0].children &&
-                  children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                )
-              }
-            "
-            :placeholder="$t('i18n_b3bda9bf9e')"
-          >
-            <a-select-option v-for="item in workspaceList" :key="item.id">{{ item.name }}</a-select-option>
-          </a-select>
-        </a-form-item>
-      </a-form>
-    </CustomModal>
+      <assetAssignBatch
+        v-if="syncToWorkspaceVisible"
+        type="machine"
+        :ids="batchIds"
+        :swarm-id="batchSwarmId"
+        @done="
+          () => {
+            syncToWorkspaceVisible = false
+            loadData()
+          }
+        "
+      />
+    </CustomDrawer>
 
     <!-- 查看机器关联节点 -->
     <CustomModal
@@ -743,10 +767,13 @@ import {
   // getCachePageLimit
 } from '@/utils/const'
 import CustomSelect from '@/components/customSelect'
+import assetWorkspaceDrawer from '@/pages/system/assets/asset-workspace-drawer.vue'
+import assetAssignBatch from '@/pages/system/assets/asset-assign-batch.vue'
 import { useAppStore } from '@/stores/app'
 import { mapState } from 'pinia'
 import machineInfo from './machine-func'
 import { getWorkSpaceListAll } from '@/api/workspace'
+import { loadAssignMap } from '@/utils/workspace-assign'
 // import Upgrade from "@/pages/node/node-layout/system/upgrade.vue";
 
 import { getWhiteList } from '@/api/node-system'
@@ -755,6 +782,8 @@ import codeEditor from '@/components/codeEditor'
 
 export default {
   components: {
+    assetAssignBatch,
+    assetWorkspaceDrawer,
     CustomSelect,
     machineInfo,
 
@@ -768,6 +797,11 @@ export default {
       list: [],
       groupList: [],
       loading: true,
+      assetWsVisible: false,
+      assetWsRow: {},
+      batchIds: '',
+      batchSwarmId: '',
+      assignMap: {},
       editVisible: false,
       // 当前编辑机器是否通过反向隧道在线（决定「通讯方式」旁的提示）
       tunnelOnline: false,
@@ -790,6 +824,11 @@ export default {
           dataIndex: 'name',
           width: 150,
           ellipsis: true
+        },
+        {
+          title: this.$t('i18n_wl_bound_workspaces'),
+          dataIndex: 'workspaces',
+          width: 200
         },
         {
           title: this.$t('i18n_cdc478d90c'),
@@ -1042,9 +1081,20 @@ export default {
         if (res.code === 200) {
           this.list = res.data.result
           this.listQuery.total = res.data.total
+          this.refreshAssignMap()
         }
         this.loading = false
       })
+    },
+    // 已分配到哪些工作空间（列表列）
+    refreshAssignMap() {
+      loadAssignMap('machine', this.list || []).then((map) => {
+        this.assignMap = map
+      })
+    },
+    openAssetWs(record) {
+      this.assetWsRow = { ...record }
+      this.assetWsVisible = true
     },
     // 分页、排序、筛选变化时触发
     changePage(pagination, filters, sorter) {
@@ -1156,13 +1206,9 @@ export default {
     },
     // 同步到其他工作情况
     syncToWorkspaceShow(item) {
+      this.batchIds = item ? item.id : (this.tableSelections || []).join(',')
+      this.batchSwarmId = item && item.swarmId ? item.swarmId : ''
       this.syncToWorkspaceVisible = true
-      this.loadWorkSpaceListAll()
-      if (item) {
-        this.temp = {
-          ids: item.id
-        }
-      }
     },
     handleSyncToWorkspace() {
       if (!this.temp.workspaceId) {

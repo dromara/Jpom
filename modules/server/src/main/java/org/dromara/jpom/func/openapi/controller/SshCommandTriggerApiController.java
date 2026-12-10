@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * ssh 脚本触发器
@@ -69,7 +70,7 @@ public class SshCommandTriggerApiController extends BaseJpomController {
     public IJsonMessage<JSONObject> trigger2(@PathVariable String id, @PathVariable String token, HttpServletRequest request) {
         CommandModel item = sshCommandService.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         //
         Assert.hasText(item.getSshIds(), I18nMessageUtil.get("i18n.script_not_bound_to_ssh_node.3459"));
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, sshCommandService.typeName());
@@ -140,7 +141,7 @@ public class SshCommandTriggerApiController extends BaseJpomController {
                     return;
                 }
                 //
-                if (!StrUtil.equals(token, item.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
                     return;
