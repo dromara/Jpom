@@ -35,6 +35,7 @@ import org.dromara.jpom.util.StringUtil;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -220,6 +221,8 @@ public class WhitelistChannelService {
                         values.add(value);
                     }
                 }
+                // 历史字段的顺序在不同数据库/记录里不一致，统一排序后返回，避免同一份配置在 H2 与 MySQL 上展示顺序不同
+                Collections.sort(values);
                 return values;
             }
             return new ArrayList<>();
@@ -236,6 +239,8 @@ public class WhitelistChannelService {
                 values.add(entry.getValue());
             }
         }
+        // 条目读取顺序依赖数据库返回顺序（H2/MySQL/PG 各不相同），这里统一排序：展示与比较都更稳定
+        Collections.sort(values);
         return values;
     }
 
