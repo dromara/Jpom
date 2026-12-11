@@ -46,6 +46,7 @@
 <script>
 import { mapState } from 'pinia'
 import { getDispatchWhiteList } from '@/api/dispatch'
+import { openGrantManage } from '@/utils/grant-link'
 import { useUserStore } from '@/stores/user'
 
 export default {
@@ -83,7 +84,8 @@ export default {
   },
   methods: {
     openManage() {
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 页面级入口：带上当前空间，跳到授权管理后直接筛出该空间
+      openGrantManage(this.$router, { workspaceId: this.workspaceId, tab: 'entries' })
     }
   }
 }

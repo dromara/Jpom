@@ -235,6 +235,7 @@
         :asset-id="assetWsRow.id"
         :asset-name="assetWsRow.name"
         :swarm-id="assetWsRow.swarmId || ''"
+        @close="assetWsVisible = false"
       />
     </CustomDrawer>
 

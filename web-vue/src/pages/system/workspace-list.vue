@@ -287,7 +287,7 @@
       :open="configDir"
       @close="configDir = false"
     >
-      <workspaceGrant v-if="configDir" :workspace-id="temp.id" />
+      <workspaceGrant v-if="configDir" :workspace-id="temp.id" @close="configDir = false" />
     </CustomDrawer>
 
     <!-- 删除工作空间检查 -->

@@ -559,7 +559,18 @@ export default {
       ]
     }
   },
+  activated() {
+    // 页面被 keep-alive 缓存：再次进入不会执行 mounted，这里补一次定位
+    if (this.$route.path === '/system/assets/whitelist' && Object.keys(this.$route.query || {}).length) {
+      this.applyRouteQuery()
+    }
+  },
   watch: {
+    '$route.query'() {
+      if (this.$route.path === '/system/assets/whitelist') {
+        this.applyRouteQuery()
+      }
+    },
     activeTab(key) {
       if (key === 'channels') {
         this.loadChannels()
@@ -572,8 +583,12 @@ export default {
     }
   },
   mounted() {
-    // 资产管理是系统级页面：默认「全部空间」，不依赖当前工作空间
-    this.filterWorkspace = ALL
+    // 其他页面跳转过来时会带定位参数（空间/用途/页签），一步到位
+    this.applyRouteQuery()
+    if (!this.filterWorkspace) {
+      // 资产管理是系统级页面：默认「全部空间」，不依赖当前工作空间
+      this.filterWorkspace = ALL
+    }
     this.loadSpaces()
     this.loadChannelAssets()
     whitelistOptions().then((res) => {
@@ -594,8 +609,42 @@ export default {
     })
     this.loadMachines()
     this.loadList()
+    if (this.activeTab === 'channels') {
+      // 直接带 tab=channels 进来时 watch 不会触发，这里补一次
+      this.loadChannels()
+    }
   },
   methods: {
+    applyRouteQuery() {
+      const query = this.$route.query || {}
+      let workspaceChanged = false
+      if (query.workspaceId && query.workspaceId !== this.filterWorkspace) {
+        this.filterWorkspace = query.workspaceId
+        workspaceChanged = true
+      }
+      if (query.usage) {
+        this.filterUsage = query.usage
+      } else if (Object.keys(query).length) {
+        // 带定位参数跳进来但没给 usage：清掉上一次残留的用途筛选，否则列表会被莫名其妙收窄
+        this.filterUsage = undefined
+      }
+      let tab = query.tab
+      if (tab !== 'entries' && tab !== 'channels' && tab !== 'machines') {
+        tab = query.usage
+          ? (String(query.usage).startsWith('SSH') || String(query.usage).startsWith('FTP') ? 'channels' : 'entries')
+          : this.activeTab
+      }
+      if (tab && tab !== this.activeTab) {
+        this.activeTab = tab
+        if (tab === 'channels') {
+          // 页签已切换时 watch 会触发，这里显式再补一次，避免 keep-alive 场景漏加载
+          this.loadChannels()
+        }
+      }
+      if (workspaceChanged || Object.keys(query).length) {
+        this.loadList()
+      }
+    },
     parseTime,
     labelOf(item) {
       if (!item) {
@@ -622,6 +671,12 @@ export default {
     scopeName(scopeType, scopeId) {
       if (scopeType === 'MACHINE') {
         const hit = (this.machines || []).find((item) => item.id === scopeId)
+        return hit ? hit.name || scopeId : scopeId
+      }
+      if (scopeType === 'ASSET') {
+        // 通道条目的 scopeId 是通道资产 id：展示资产名，未找到再回退 id
+        const assets = [...(this.sshAssets || []), ...(this.ftpAssets || [])]
+        const hit = assets.find((item) => item.id === scopeId)
         return hit ? hit.name || scopeId : scopeId
       }
       return scopeId

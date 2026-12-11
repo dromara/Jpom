@@ -308,6 +308,7 @@
         type="ssh"
         :asset-id="assetWsRow.id"
         :asset-name="assetWsRow.name"
+        @close="assetWsVisible = false"
       />
     </CustomDrawer>
 
@@ -608,6 +609,7 @@ import Terminal2 from '@/pages/ssh/terminal.vue'
 import OperationLog from '@/pages/system/assets/ssh/operation-log'
 import { deleteForeSsh } from '@/api/ssh'
 import { loadAssignMap } from '@/utils/workspace-assign'
+import { openGrantManage } from '@/utils/grant-link'
 import { getWorkspaceEnvAll, getWorkSpaceListAll } from '@/api/workspace'
 
 // 抽屉按需加载：SSH 列表页 chunk 较大，避免抽屉模块影响列表首屏
@@ -810,7 +812,9 @@ export default {
   },
   methods: {
     goGrantManage() {
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 编辑弹窗先关掉再跳，否则弹窗盖住目标页面
+      this.editSshVisible = false
+      openGrantManage(this.$router, { usage: 'SSH_EDIT_SUFFIX' })
     },
     /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
     resetFilter() {

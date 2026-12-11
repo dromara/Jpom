@@ -129,6 +129,7 @@ import { machineDistribute } from '@/api/system/assets-machine'
 import { machineSshDistribute } from '@/api/system/assets-ssh'
 import { machineFtpDistribute } from '@/api/system/assets-ftp'
 import { machineDockerDistribute } from '@/api/system/assets-docker'
+import { openGrantManage } from '@/utils/grant-link'
 
 const split = (value) => (value || '').split('\n').map((item) => item.trim()).filter((item) => item.length > 0)
 const join = (value) => (value || []).join('\n')
@@ -148,6 +149,7 @@ const parseList = (value) => {
 
 export default {
   name: 'AssetWorkspaceDrawer',
+  emits: ['close'],
   components: { CustomModal },
   props: {
     type: {
@@ -260,8 +262,13 @@ export default {
       }
     },
     goGrantManage() {
-      // 授权只有一个编辑入口：资产管理 → 授权管理
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 授权只有一个编辑入口：先关抽屉，再带着当前空间/通道用途跳过去
+      const usage = this.type === 'ssh' ? 'SSH_EDIT_SUFFIX' : 'FTP_EDIT_SUFFIX'
+      this.$emit('close')
+      openGrantManage(this.$router, {
+        workspaceId: this.current && this.current.workspaceId,
+        usage
+      })
     },
     openDistribute() {
       this.targetWorkspaceId = undefined

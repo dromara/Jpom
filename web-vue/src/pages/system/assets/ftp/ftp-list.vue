@@ -205,6 +205,7 @@
         type="ftp"
         :asset-id="assetWsRow.id"
         :asset-name="assetWsRow.name"
+        @close="assetWsVisible = false"
       />
     </CustomDrawer>
 
@@ -411,6 +412,7 @@ import CustomInput from '@/components/customInput'
 import FtpFile from '@/pages/ftp/ftp-file'
 import { deleteForeFtp } from '@/api/ftp'
 import { loadAssignMap } from '@/utils/workspace-assign'
+import { openGrantManage } from '@/utils/grant-link'
 import { getWorkspaceEnvAll, getWorkSpaceListAll } from '@/api/workspace'
 
 export default {
@@ -584,7 +586,9 @@ export default {
   },
   methods: {
     goGrantManage() {
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 编辑弹窗先关掉再跳，否则弹窗盖住目标页面
+      this.editFtpVisible = false
+      openGrantManage(this.$router, { usage: 'FTP_EDIT_SUFFIX' })
     },
     /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
     resetFilter() {

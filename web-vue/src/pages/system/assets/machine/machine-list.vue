@@ -347,6 +347,7 @@
         type="machine"
         :asset-id="assetWsRow.id"
         :asset-name="assetWsRow.name"
+        @close="assetWsVisible = false"
       />
     </CustomDrawer>
 

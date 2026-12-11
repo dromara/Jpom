@@ -40,6 +40,7 @@
 <script>
 import { mapState } from 'pinia'
 import { getWhiteList } from '@/api/node-system'
+import { openGrantManage } from '@/utils/grant-link'
 import { useUserStore } from '@/stores/user'
 
 export default {
@@ -78,7 +79,9 @@ export default {
   },
   methods: {
     openManage() {
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 先在弹窗内触发取消（父级据此关闭弹窗），再跳授权管理
+      this.$emit('cancel')
+      openGrantManage(this.$router, { tab: 'entries', usage: 'PROJECT_PATH' })
     }
   }
 }

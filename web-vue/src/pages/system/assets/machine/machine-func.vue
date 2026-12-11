@@ -51,7 +51,7 @@
       <!-- 机器信息组件 -->
       <machine-info v-if="current === 'info'" :machine-id="machineId" />
       <upgrade v-if="current === 'upgrade'" :machine-id="machineId" />
-      <white-list v-if="current === 'path-config'" :machine-id="machineId" />
+      <white-list v-if="current === 'path-config'" :machine-id="machineId" @close="$emit('close')" />
       <cache v-if="current === 'cache'" :machine-id="machineId" />
       <log v-if="current === 'log'" :machine-id="machineId" />
       <config-file v-if="current === 'config'" :machine-id="machineId" />

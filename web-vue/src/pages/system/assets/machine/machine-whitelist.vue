@@ -28,7 +28,7 @@
         {{ snapshot.pushTime ? parseTime(snapshot.pushTime) : '-' }}
       </a-descriptions-item>
       <a-descriptions-item :label="$t('i18n_wl_space_count')" :span="2">
-        {{ (bindingWorkspaces || []).join(' / ') || '-' }}
+        {{ bindingWorkspaceNames.join(' / ') || '-' }}
       </a-descriptions-item>
     </a-descriptions>
 
@@ -61,10 +61,12 @@ import { mapState } from 'pinia'
 import { parseTime } from '@/utils/const'
 import { useUserStore } from '@/stores/user'
 import { whitelistOptions, whitelistRefresh, whitelistResolve } from '@/api/whitelist'
+import { openGrantManage } from '@/utils/grant-link'
 import { getWorkSpaceListAll } from '@/api/workspace'
 
 export default {
   name: 'MachineWhitelist',
+  emits: ['close'],
   props: {
     machineId: {
       type: String,
@@ -93,6 +95,16 @@ export default {
     ...mapState(useUserStore, ['getUserInfo']),
     canEdit() {
       return !!(this.getUserInfo && this.getUserInfo.systemUser)
+    },
+    bindingWorkspaceNames() {
+      // 接口给的是工作空间 id：展示必须转成名称，未知/已删除的回退原 id 便于排查
+      return (this.bindingWorkspaces || []).map((id) => {
+        if (id === 'GLOBAL') {
+          return this.$t('i18n_wl_global')
+        }
+        const hit = (this.spaces || []).find((item) => item.id === id)
+        return hit ? hit.name || id : id
+      })
     },
     displayEntries() {
       return (this.entries || []).map((item, index) => ({ ...item, key: `${item.usage}-${item.scopeType}-${item.value}-${index}` }))
@@ -195,7 +207,12 @@ export default {
         .finally(() => (this.refreshing = false))
     },
     openManage() {
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 先关掉机器抽屉再跳转，否则覆盖层还在，用户会以为没跳
+      this.$emit('close')
+      openGrantManage(this.$router, {
+        workspaceId: this.workspaceId,
+        tab: 'entries'
+      })
     }
   }
 }

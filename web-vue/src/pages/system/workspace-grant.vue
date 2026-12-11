@@ -78,9 +78,11 @@ import { mapState } from 'pinia'
 import { parseTime } from '@/utils/const'
 import { useUserStore } from '@/stores/user'
 import { whitelistGrouped, whitelistMatrix, whitelistOptions } from '@/api/whitelist'
+import { openGrantManage } from '@/utils/grant-link'
 
 export default {
   name: 'WorkspaceGrant',
+  emits: ['close'],
   props: {
     workspaceId: {
       type: String,
@@ -191,7 +193,9 @@ export default {
         .finally(() => (this.machineLoading = false))
     },
     openManage() {
-      this.$router.push({ path: '/system/assets/whitelist' })
+      // 先关抽屉再跳，避免覆盖层挡住目标页面
+      this.$emit('close')
+      openGrantManage(this.$router, { workspaceId: this.workspaceId, tab: 'entries' })
     }
   }
 }
