@@ -3596,5 +3596,7 @@
   "i18n_asset_assign_swarm_unavailable": "该 Docker 资产尚未加入集群，不能分配到 Swarm 集群。",
   "i18n_asset_assign_kind_ssh": "SSH 项目",
   "i18n_asset_assign_kind_ftp": "FTP 项目",
-  "i18n_asset_assign_swarm_mixed": "所选资产里有的未加入集群、或不在同一集群，不能批量分配到 Docker Swarm。"
+  "i18n_asset_assign_swarm_mixed": "所选资产里有的未加入集群、或不在同一集群，不能批量分配到 Docker Swarm。",
+  "i18n_asset_assign_unbind_elsewhere": "资产侧不提供取消关联：请在目标工作空间的 SSH/FTP 项目管理（或节点管理）里删除，那里会校验构建/流水线/节点/隧道等依赖。",
+  "i18n_asset_assign_selected_assets": "已选资产"
 }

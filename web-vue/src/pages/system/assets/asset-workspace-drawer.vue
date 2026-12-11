@@ -51,9 +51,7 @@
             >
               {{ selectedId === record.objectId ? $t('i18n_asset_assign_selected') : $t('i18n_asset_assign_edit') }}
             </a-button>
-            <a-popconfirm v-if="canEdit && canUnbind" :title="$t('i18n_asset_assign_unbind_confirm')" @confirm="onUnbind(record)">
-              <a-button size="small" danger>{{ $t('i18n_ssh_grant_unbind') }}</a-button>
-            </a-popconfirm>
+
           </a-space>
         </template>
       </template>
@@ -131,8 +129,6 @@ import { machineDistribute } from '@/api/system/assets-machine'
 import { machineSshDistribute, machineSshSaveWorkspaceConfig } from '@/api/system/assets-ssh'
 import { machineFtpDistribute, machineFtpSaveWorkspaceConfig } from '@/api/system/assets-ftp'
 import { machineDockerDistribute } from '@/api/system/assets-docker'
-import { deleteForeSsh } from '@/api/ssh'
-import { deleteForeFtp } from '@/api/ftp'
 
 const split = (value) => (value || '').split('\n').map((item) => item.trim()).filter((item) => item.length > 0)
 const join = (value) => (value || []).join('\n')
@@ -193,9 +189,6 @@ export default {
     authEditable() {
       return this.type === 'ssh' || this.type === 'ftp'
     },
-    canUnbind() {
-      return this.type === 'ssh' || this.type === 'ftp'
-    },
     hintText() {
       if (this.authEditable) {
         return this.$t('i18n_asset_assign_hint_auth')
@@ -215,7 +208,7 @@ export default {
         { title: this.$t('i18n_asset_assign_object'), dataIndex: 'object', ellipsis: true },
         { title: this.$t('i18n_asset_assign_kind'), dataIndex: 'kind', width: 130 }
       ]
-      if (this.authEditable || this.canUnbind) {
+      if (this.authEditable) {
         list.push({ title: this.$t('i18n_wl_action'), dataIndex: 'operation', width: '1%', fixed: 'right', align: 'center' })
       }
       return list
@@ -318,16 +311,6 @@ export default {
         })
         .finally(() => (this.saving = false))
     },
-    onUnbind(record) {
-      const api = this.type === 'ssh' ? deleteForeSsh : deleteForeFtp
-      api(record.objectId).then((res) => {
-        if (res.code === 200) {
-          $notification.success({ message: res.msg })
-          this.selectedId = ''
-          this.load()
-        }
-      })
-    }
   }
 }
 </script>

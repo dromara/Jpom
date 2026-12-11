@@ -585,6 +585,7 @@
         v-if="syncToWorkspaceVisible"
         type="machine"
         :ids="batchIds"
+        :items="batchItems"
         :swarm-id="batchSwarmId"
         @done="
           () => {
@@ -974,6 +975,12 @@ export default {
     }
   },
   computed: {
+    batchItems() {
+      const ids = (this.batchIds || '').split(',').filter(Boolean)
+      return (this.list || [])
+        .filter((row) => ids.includes(row.id))
+        .map((row) => ({ id: row.id, name: row.name, kind: 'machine' }))
+    },
     ...mapState(useAppStore, ['getCollapsed']),
     // 通讯方式（0 自动 / 1 仅反向隧道 / 2 仅正向拉取）
     connectModeValue() {
@@ -1209,34 +1216,6 @@ export default {
       this.batchIds = item ? item.id : (this.tableSelections || []).join(',')
       this.batchSwarmId = item && item.swarmId ? item.swarmId : ''
       this.syncToWorkspaceVisible = true
-    },
-    handleSyncToWorkspace() {
-      if (!this.temp.workspaceId) {
-        $notification.warn({
-          message: this.$t('i18n_b3bda9bf9e')
-        })
-        return false
-      }
-      if (!this.temp.ids) {
-        this.temp = { ...this.temp, ids: this.tableSelections.join(',') }
-        this.tableSelections = []
-      }
-      // 同步
-      this.confirmLoading = true
-      machineDistribute(this.temp)
-        .then((res) => {
-          if (res.code == 200) {
-            $notification.success({
-              message: res.msg
-            })
-
-            this.syncToWorkspaceVisible = false
-            return false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
     },
     // 显示节点版本信息
     showMachineUpgrade(item) {

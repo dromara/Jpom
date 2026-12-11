@@ -116,6 +116,8 @@ public final class PasswordUtil {
             return false;
         }
         try {
+            // BCrypt 校验必须用其自身实现（含盐解析与恒定的块比较），不能先哈希再用字符串比较；
+            // 这是「秘密值统一走 CryptoUtil」契约的唯一例外，理由在此说明。
             return BCrypt.checkpw(secret, stored);
         } catch (IllegalArgumentException e) {
             // 存储值形态合法但内容损坏（例如手工改库）时按校验失败处理，不抛出到登录入口

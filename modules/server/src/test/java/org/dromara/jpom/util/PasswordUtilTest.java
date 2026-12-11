@@ -82,6 +82,34 @@ public class PasswordUtilTest {
         assertFalse(PasswordUtil.needsUpgrade(null));
     }
 
+    /**
+     * AC-6：存量 SHA-1 校验通过 → 判定需要升级 → 升级后 BCrypt 可用、旧形态不再匹配
+     */
+    @Test
+    public void legacyVerifyThenUpgrade() {
+        String salt = "abcd1234-1700000000000";
+        String legacyStored = SecureUtil.sha1(SECRET + salt);
+        assertTrue(PasswordUtil.matchesLegacy(SECRET, legacyStored, salt));
+        assertTrue(PasswordUtil.needsUpgrade(legacyStored));
+        String upgraded = PasswordUtil.encode(SECRET);
+        assertTrue(PasswordUtil.matches(SECRET, upgraded));
+        assertFalse(PasswordUtil.needsUpgrade(upgraded));
+        assertFalse(PasswordUtil.matches(SECRET, legacyStored));
+    }
+
+    /**
+     * AC-7：错误口令不通过校验（调用方因此不会执行升级），库值形态保持「待升级」
+     */
+    @Test
+    public void wrongSecretNotUpgraded() {
+        String salt = "abcd1234-1700000000000";
+        String legacyStored = SecureUtil.sha1(SECRET + salt);
+        String wrong = SecureUtil.sha1("WrongPass");
+        assertFalse(PasswordUtil.matchesLegacy(wrong, legacyStored, salt));
+        assertFalse(PasswordUtil.matches(wrong, legacyStored));
+        assertTrue(PasswordUtil.needsUpgrade(legacyStored));
+    }
+
     @Test
     public void storedFormWhitelistBlocksConditionExpressions() {
         String[] rejected = {"is not null", "is null", "= null", "> 0", "in (1,2)", "like %a%", "", "   ",

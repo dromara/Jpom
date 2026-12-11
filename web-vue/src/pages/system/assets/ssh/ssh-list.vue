@@ -548,125 +548,6 @@
         >
           <OperationLog v-if="viewOperationLog" :machine-ssh-id="temp.id"></OperationLog>
         </CustomModal>
-        <!-- 查看 ssh 关联工作空间的信息 -->
-        <CustomModal
-          v-if="viewWorkspaceSsh"
-          v-model:open="viewWorkspaceSsh"
-          destroy-on-close
-          width="50%"
-          :title="$t('i18n_0e5f01b9be')"
-          :footer="null"
-          :mask-closable="false"
-        >
-          <a-space direction="vertical" style="width: 100%">
-            <a-alert
-              v-if="workspaceSshList && workspaceSshList.length"
-              :message="$t('i18n_1d0269cb77')"
-              type="info"
-              show-icon
-            />
-            <a-list bordered :data-source="workspaceSshList">
-              <template #renderItem="{ item }">
-                <a-list-item style="display: block">
-                  <a-row>
-                    <a-col :span="10">SSH{{ $t('i18n_5b47861521') }}{{ item.name }}</a-col>
-                    <a-col :span="10">{{ $t('i18n_2358e1ef49') }}{{ item.workspace && item.workspace.name }}</a-col>
-                    <a-col :span="4">
-                      <a-button v-if="item.workspace" size="small" type="primary" @click="configWorkspaceSsh(item)"
-                        >{{ $t('i18n_224e2ccda8') }}
-                      </a-button>
-                      <a-button v-else size="small" type="primary" danger @click="handleDeleteWorkspaceItem(item)"
-                        >{{ $t('i18n_2f4aaddde3') }}
-                      </a-button>
-                    </a-col>
-                  </a-row>
-                </a-list-item>
-              </template>
-            </a-list>
-          </a-space>
-        </CustomModal>
-        <CustomModal
-          v-if="configWorkspaceSshVisible"
-          v-model:open="configWorkspaceSshVisible"
-          destroy-on-close
-          :confirm-loading="confirmLoading"
-          width="50%"
-          :title="$t('i18n_13627c5c46')"
-          :mask-closable="false"
-          @ok="handleConfigWorkspaceSshOk"
-        >
-          <a-form
-            ref="editConfigWorkspaceSshForm"
-            :rules="rules"
-            :model="temp"
-            :label-col="{ span: 4 }"
-            :wrapper-col="{ span: 18 }"
-          >
-            <a-form-item label="" :label-col="{ span: 0 }" :wrapper-col="{ span: 24 }">
-              <a-alert :message="$t('i18n_ce7e6e0ea9')" banner />
-            </a-form-item>
-            <a-form-item :label="$t('i18n_10f6fc171a')">
-              <a-input
-                v-model:value="temp.name"
-                :disabled="true"
-                :max-length="50"
-                :placeholder="$t('i18n_10f6fc171a')"
-              />
-            </a-form-item>
-            <a-form-item :label="$t('i18n_6a588459d0')">
-              <a-input
-                v-model:value="temp.workspaceName"
-                :disabled="true"
-                :max-length="50"
-                :placeholder="$t('i18n_6a588459d0')"
-              />
-            </a-form-item>
-
-            <a-form-item name="fileDirs">
-              <template #label>
-                <a-tooltip>
-                  {{ $t('i18n_7a3c815b1e') }}
-                  <template #title> {{ $t('i18n_d0874922f0') }} </template>
-                  <QuestionCircleOutlined />
-                </a-tooltip>
-              </template>
-              <a-textarea
-                v-model:value="temp.fileDirs"
-                :auto-size="{ minRows: 3, maxRows: 5 }"
-                :placeholder="$t('i18n_baefd3db91')"
-              />
-            </a-form-item>
-
-            <a-form-item :label="$t('i18n_649231bdee')" name="suffix">
-              <a-textarea
-                v-model:value="temp.allowEditSuffix"
-                :rows="5"
-                style="resize: none"
-                :placeholder="$t('i18n_01081f7817')"
-              />
-            </a-form-item>
-            <a-form-item name="notAllowedCommand">
-              <template #label>
-                <a-tooltip>
-                  {{ $t('i18n_a39340ec59') }}
-                  <template #title>
-                    {{ $t('i18n_6bb5ba7438') }}
-                    <ul>
-                      <li>{{ $t('i18n_7114d41b1d') }}</li>
-                      <li>{{ $t('i18n_d8bf90b42b') }}</li>
-                    </ul>
-                  </template>
-                  <QuestionCircleOutlined />
-                </a-tooltip>
-              </template>
-              <a-textarea
-                v-model:value="temp.notAllowedCommand"
-                :auto-size="{ minRows: 3, maxRows: 5 }"
-                :placeholder="$t('i18n_b6afcf9851')"
-              />
-            </a-form-item>
-          </a-form>
-        </CustomModal>
         <!-- 分配到其他工作空间 -->
         <CustomDrawer
       v-if="syncToWorkspaceVisible"
@@ -682,6 +563,7 @@
         v-if="syncToWorkspaceVisible"
         type="ssh"
         :ids="batchIds"
+        :items="batchItems"
         :swarm-id="batchSwarmId"
         @done="
           () => {
@@ -898,9 +780,6 @@ export default {
       terminalFullscreen: false,
       viewOperationLog: false,
       drawerVisible: false,
-      workspaceSshList: [],
-      viewWorkspaceSsh: false,
-      configWorkspaceSshVisible: false,
       syncToWorkspaceVisible: false,
       workspaceList: [],
       tableSelections: [],
@@ -909,6 +788,12 @@ export default {
     }
   },
   computed: {
+    batchItems() {
+      const ids = (this.batchIds || '').split(',').filter(Boolean)
+      return (this.list || [])
+        .filter((row) => ids.includes(row.id))
+        .map((row) => ({ id: row.id, name: row.name, kind: 'ssh' }))
+    },
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
     },
@@ -1124,99 +1009,10 @@ export default {
       this.viewOperationLog = true
     },
     // 查看工作空间的 ssh
-    handleViewWorkspaceSsh(item) {
-      machineListGroupWorkspaceSsh({
-        id: item.id
-      }).then((res) => {
-        if (res.code === 200) {
-          this.temp = {
-            machineSshId: item.id
-          }
-          this.viewWorkspaceSsh = true
-          this.workspaceSshList = res.data
-        }
-      })
-    },
     // 授权直达：只关联了一个工作空间时直接打开授权表单（少一层），多个时回落到「关联」列表
-    handleGrant(item) {
-      machineListGroupWorkspaceSsh({ id: item.id }).then((res) => {
-        if (res.code !== 200) {
-          return
-        }
-        const list = (res.data || []).filter((row) => row.workspace)
-        this.temp = { machineSshId: item.id }
-        this.workspaceSshList = res.data || []
-        if (list.length === 1) {
-          this.configWorkspaceSsh(list[0])
-          return
-        }
-        this.viewWorkspaceSsh = true
-      })
-    },
     // 配置 ssh
-    configWorkspaceSsh(item) {
-      this.temp = {
-        ...this.temp,
-        id: item.id,
-        name: item.name,
-        fileDirs: item.fileDirs ? JSON.parse(item.fileDirs).join('\r\n') : '',
-        allowEditSuffix: item.allowEditSuffix ? JSON.parse(item.allowEditSuffix).join('\r\n') : '',
-        workspaceName: item.workspace?.name,
-        notAllowedCommand: item.notAllowedCommand
-      }
-      this.configWorkspaceSshVisible = true
-    },
     // 提交 SSH 配置 数据
-    handleConfigWorkspaceSshOk() {
-      // 检验表单
-      this.$refs['editConfigWorkspaceSshForm'].validate().then(() => {
-        this.confirmLoading = true
-        // 提交数据
-        machineSshSaveWorkspaceConfig(this.temp)
-          .then((res) => {
-            if (res.code === 200) {
-              $notification.success({
-                message: res.msg
-              })
-              this.configWorkspaceSshVisible = false
-              machineListGroupWorkspaceSsh({
-                id: this.temp.machineSshId
-              }).then((res) => {
-                if (res.code === 200) {
-                  this.workspaceSshList = res.data
-                }
-              })
-            }
-          })
-          .finally(() => {
-            this.confirmLoading = false
-          })
-      })
-    },
     // 删除工作空间的数据
-    handleDeleteWorkspaceItem(record) {
-      $confirm({
-        title: this.$t('i18n_c4535759ee'),
-        zIndex: 1009,
-        content: this.$t('i18n_2ff65378a4'),
-        okText: this.$t('i18n_e83a256e4f'),
-        cancelText: this.$t('i18n_625fb26b4b'),
-        onOk: async () => {
-          const { code, msg } = await deleteForeSsh(record.id)
-          if (code === 200) {
-            $notification.success({
-              message: msg
-            })
-            const res = await machineListGroupWorkspaceSsh({
-              id: this.temp.machineSshId
-            })
-            if (res.code === 200) {
-              this.workspaceSshList = res.data
-            }
-          }
-        }
-      })
-    },
     // 文件管理
     handleFile(record) {
       this.temp = Object.assign({}, record)
@@ -1236,34 +1032,6 @@ export default {
       this.batchIds = item ? item.id : (this.tableSelections || []).join(',')
       this.batchSwarmId = item && item.swarmId ? item.swarmId : ''
       this.syncToWorkspaceVisible = true
-    },
-    handleSyncToWorkspace() {
-      if (!this.temp.workspaceId) {
-        $notification.warn({
-          message: this.$t('i18n_b3bda9bf9e')
-        })
-        return false
-      }
-      if (!this.temp.ids) {
-        this.temp = { ...this.temp, ids: this.tableSelections.join(',') }
-        this.tableSelections = []
-      }
-      this.confirmLoading = true
-      // 同步
-      machineSshDistribute(this.temp)
-        .then((res) => {
-          if (res.code == 200) {
-            $notification.success({
-              message: res.msg
-            })
-
-            this.syncToWorkspaceVisible = false
-            return false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
     },
     // 清除隐藏字段
     handerRestHideField(record) {

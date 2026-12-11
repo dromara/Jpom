@@ -534,6 +534,7 @@
         v-if="syncToWorkspaceVisible"
         type="docker"
         :ids="batchIds"
+        :items="batchItems"
         :swarm-id="batchSwarmId"
         :swarm-state="batchSwarmState"
         @done="
@@ -545,54 +546,6 @@
       />
     </CustomDrawer>
     <!-- 查看 docker 关联工作空间的信息 -->
-    <CustomModal
-      v-if="viewWorkspaceDocker"
-      v-model:open="viewWorkspaceDocker"
-      destroy-on-close
-      width="50%"
-      :title="$t('i18n_9086111cff')"
-      :footer="null"
-      :mask-closable="false"
-    >
-      <a-space direction="vertical" style="width: 100%">
-        <a-alert
-          v-if="
-            workspaceDockerData && (workspaceDockerData.dockerList?.length || workspaceDockerData.swarmList?.length)
-          "
-          :message="$t('i18n_1b03b0c1ff')"
-          type="info"
-          show-icon
-        />
-        <a-tabs>
-          <a-tab-pane key="1" tab="docker">
-            <a-list bordered :data-source="workspaceDockerData && workspaceDockerData.dockerList">
-              <template #renderItem="{ item }">
-                <a-list-item style="display: block">
-                  <a-row>
-                    <a-col :span="10">Docker {{ $t('i18n_5b47861521') }}{{ item.name }}</a-col>
-                    <a-col :span="10">{{ $t('i18n_2358e1ef49') }}{{ item.workspace && item.workspace.name }}</a-col>
-                    <a-col :span="4"> </a-col>
-                  </a-row>
-                </a-list-item>
-              </template>
-            </a-list>
-          </a-tab-pane>
-          <a-tab-pane key="2" :tab="$t('i18n_85fe5099f6')">
-            <a-list bordered :data-source="workspaceDockerData && workspaceDockerData.swarmList">
-              <template #renderItem="{ item }">
-                <a-list-item style="display: block">
-                  <a-row>
-                    <a-col :span="10">{{ $t('i18n_f668c8c881') }}{{ item.name }}</a-col>
-                    <a-col :span="10">{{ $t('i18n_2358e1ef49') }}{{ item.workspace && item.workspace.name }}</a-col>
-                    <a-col :span="4"> </a-col>
-                  </a-row>
-                </a-list-item>
-              </template>
-            </a-list>
-          </a-tab-pane>
-        </a-tabs>
-      </a-space>
-    </CustomModal>
     <!-- 选择证书文件 -->
     <CustomDrawer
       v-if="certificateVisible"
@@ -815,11 +768,6 @@ export default {
       },
       syncToWorkspaceVisible: false,
       workspaceList: [],
-      viewWorkspaceDocker: false,
-      workspaceDockerData: {
-        dockerList: [],
-        swarmList: []
-      },
       tableSelections: [],
       certificateVisible: false,
       confirmLoading: false,
@@ -827,6 +775,12 @@ export default {
     }
   },
   computed: {
+    batchItems() {
+      const ids = (this.batchIds || '').split(',').filter(Boolean)
+      return (this.list || [])
+        .filter((row) => ids.includes(row.id))
+        .map((row) => ({ id: row.id, name: row.name, kind: 'docker' }))
+    },
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
     },
@@ -1156,52 +1110,6 @@ export default {
       }
       this.syncToWorkspaceVisible = true
     },
-    handleSyncToWorkspace() {
-      if (!this.temp.type) {
-        $notification.warn({
-          message: this.$t('i18n_dabdc368f5')
-        })
-        return false
-      }
-      if (!this.temp.workspaceId) {
-        $notification.warn({
-          message: this.$t('i18n_b3bda9bf9e')
-        })
-        return false
-      }
-      if (!this.temp.ids) {
-        this.temp = { ...this.temp, ids: this.tableSelections.join(',') }
-        this.tableSelections = []
-      }
-      // 同步
-      this.confirmLoading = true
-      machineDockerDistribute(this.temp)
-        .then((res) => {
-          if (res.code == 200) {
-            $notification.success({
-              message: res.msg
-            })
-
-            this.syncToWorkspaceVisible = false
-            return false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
-    },
-    // 查看工作空间的 docker 信息
-    viewWorkspaceDataHander(item) {
-      this.workspaceDockerData = {}
-      dockerListWorkspace({
-        id: item.id
-      }).then((res) => {
-        if (res.code === 200) {
-          this.viewWorkspaceDocker = true
-          this.workspaceDockerData = res.data
-        }
-      })
-    }
   }
 }
 </script>

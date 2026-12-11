@@ -13,6 +13,21 @@
   <div>
     <a-alert type="info" show-icon :message="$t('i18n_asset_assign_batch_hint', { count: ids.split(',').filter(Boolean).length })" />
 
+    <a-table
+      v-if="items.length"
+      size="small"
+      :pagination="false"
+      :data-source="items"
+      :columns="itemColumns"
+      row-key="id"
+      :scroll="{ x: 'max-content' }"
+      style="margin-top: 12px"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.dataIndex === 'kind'">{{ kindLabel(record.kind) }}</template>
+      </template>
+    </a-table>
+
     <a-form :label-col="{ style: { width: '112px' } }" :wrapper-col="{ style: { width: 'calc(100% - 112px)' } }" style="margin-top: 16px">
       <a-form-item v-if="type === 'docker'" :label="$t('i18n_asset_assign_kind')" required>
         <a-radio-group v-model:value="dockerType">
@@ -47,6 +62,8 @@ export default {
   props: {
     type: { type: String, default: 'machine' },
     ids: { type: String, default: '' },
+    // 已选资产清单（id/name），用于在抽屉里先确认要分配哪些
+    items: { type: Array, default: () => [] },
     swarmId: { type: String, default: '' },
     // ok=全部已入同一集群；not-in-cluster=都没入集群；mixed=部分未入/集群不一致
     swarmState: { type: String, default: '' }
@@ -60,6 +77,12 @@ export default {
     }
   },
   computed: {
+    itemColumns() {
+      return [
+        { title: this.$t('i18n_asset_assign_selected_assets'), dataIndex: 'name', ellipsis: true },
+        { title: this.$t('i18n_asset_assign_kind'), dataIndex: 'kind', width: 130 }
+      ]
+    },
     swarmHelp() {
       if (this.swarmState === 'not-in-cluster') {
         return this.$t('i18n_asset_assign_swarm_unavailable')
@@ -81,6 +104,16 @@ export default {
     })
   },
   methods: {
+    kindLabel(kind) {
+      const map = {
+        machine: this.$t('i18n_asset_assign_kind_node'),
+        ssh: this.$t('i18n_asset_assign_kind_ssh'),
+        ftp: this.$t('i18n_asset_assign_kind_ftp'),
+        docker: 'Docker',
+        swarm: 'Docker Swarm'
+      }
+      return map[kind] || kind
+    },
     onSubmit() {
       if (!this.workspaceId) {
         $notification.warn({ message: this.$t('i18n_wl_workspace_required') })

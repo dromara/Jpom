@@ -3596,5 +3596,7 @@
   "i18n_asset_assign_swarm_unavailable": "This Docker asset is not in a cluster yet, so Docker Swarm cannot be assigned.",
   "i18n_asset_assign_kind_ssh": "SSH project",
   "i18n_asset_assign_kind_ftp": "FTP project",
-  "i18n_asset_assign_swarm_mixed": "Some selected assets are not in a cluster, or not in the same cluster, so Docker Swarm cannot be assigned in bulk."
+  "i18n_asset_assign_swarm_mixed": "Some selected assets are not in a cluster, or not in the same cluster, so Docker Swarm cannot be assigned in bulk.",
+  "i18n_asset_assign_unbind_elsewhere": "Unbinding is not offered on the asset side: delete it in the target workspace's SSH/FTP project (or node) management, where dependency checks run.",
+  "i18n_asset_assign_selected_assets": "Selected assets"
 }
