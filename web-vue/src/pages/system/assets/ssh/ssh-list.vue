@@ -249,6 +249,10 @@
                 <a-button size="small" type="primary" @click="openAssetWs(record)">{{
                   $t('i18n_asset_assign_entry')
                 }}</a-button>
+                <!-- 授权只有「配置管理 → 授权管理 → SSH/FTP 通道」一个写入口，这里做直达（少点两层，不在此处编辑） -->
+                <a-button size="small" type="primary" @click="goChannelGrant">{{
+                  $t('i18n_wl_ssh_grant')
+                }}</a-button>
                 <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
                 <!-- 只有「无法连接(0)」与「监控已暂停(3)」允许立即重试；禁用监控(2)点了也只会被跳过，改为展示原因 -->
                 <a-button
@@ -815,6 +819,11 @@ export default {
       // 编辑弹窗先关掉再跳，否则弹窗盖住目标页面
       this.editSshVisible = false
       openGrantManage(this.$router, { usage: 'SSH_EDIT_SUFFIX' })
+    },
+    // 行「授权」直达：目录/后缀/禁止命令统一在「配置管理 → 授权管理 → SSH/FTP 通道」维护（单一写入口）
+    // 本行没有弹窗/抽屉，不需要先关闭任何浮层；不要先开「工作空间」抽屉再跳，否则覆盖层会盖住目标页
+    goChannelGrant() {
+      openGrantManage(this.$router, { usage: 'SSH_FILE_DIR' })
     },
     /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
     resetFilter() {

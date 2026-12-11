@@ -235,6 +235,8 @@
                 <a-button size="small" type="primary" :disabled="true">{{ $t('i18n_2a0c4740f1') }}</a-button>
               </a-tooltip>
             </template>
+            <!-- 授权只有「配置管理 → 授权管理 → SSH/FTP 通道」一个写入口，这里做直达（只读视图 + 去维护） -->
+            <a-button size="small" type="link" @click="goChannelGrant">{{ $t('i18n_wl_ssh_grant') }}</a-button>
 
             <a-dropdown>
               <a @click="(e) => e.preventDefault()">
@@ -428,6 +430,7 @@ import {
   formatPercent
 } from '@/utils/const'
 import { getWorkSpaceListAll } from '@/api/workspace'
+import { openGrantManage } from '@/utils/grant-link'
 
 import { mapState } from 'pinia'
 import { useUserStore } from '@/stores/user'
@@ -609,6 +612,11 @@ export default {
     hasChannelFileDirs(record) {
       const dirs = (record && (record.channelFileDirs || record.fileDirs)) || []
       return Array.isArray(dirs) ? dirs.length > 0 : String(dirs).length > 2
+    },
+
+    // 授权直达：目录/后缀/禁止命令统一在「配置管理 → 授权管理 → SSH/FTP 通道」维护（单一写入口）
+    goChannelGrant() {
+      openGrantManage(this.$router, { usage: 'SSH_FILE_DIR' })
     },
 
     /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */

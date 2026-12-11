@@ -944,7 +944,8 @@ export default {
             $notification.warn({ message: failed[0].msg })
             return
           }
-          $notification.success({ message: results[0].msg })
+          // 后端成功响应只回 successCount/failures 明细，msg 为空串；空通知会让用户以为没生效
+          $notification.success({ message: results[0].msg || this.$t('i18n_wl_channel_save_ok') })
           this.channelVisible = false
           this.loadChannels()
         })

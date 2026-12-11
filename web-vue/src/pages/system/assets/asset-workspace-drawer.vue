@@ -57,7 +57,7 @@
       </template>
     </a-table>
 
-    <!-- 通道授权：只读展示，编辑统一在资产管理 → 授权管理 -->
+    <!-- 通道授权：只读展示，编辑统一在配置管理 → 授权管理 -->
     <div v-if="authEditable && current" style="margin-top: 16px">
       <a-divider orientation="left" style="margin: 8px 0">
         {{ current.workspaceName }} · {{ current.objectName }}
