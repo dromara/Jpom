@@ -301,45 +301,6 @@ public class MachineSshController extends BaseGroupNameController {
     }
 
     /**
-     * 保存工作空间配置
-     *
-     * @param fileDirs          文件夹
-     * @param id                ID
-     * @param notAllowedCommand 禁止输入的命令
-     * @return json
-     */
-    @PostMapping(value = "save-workspace-config", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Feature(method = MethodFeature.EDIT)
-    public IJsonMessage<String> saveWorkspaceConfig(
-        String fileDirs,
-        @ValidatorItem String id,
-        String notAllowedCommand,
-        String allowEditSuffix) {
-        SshModel sshModel = new SshModel(id);
-        // 目录
-        if (StrUtil.isEmpty(fileDirs)) {
-            sshModel.fileDirs(null);
-        } else {
-            List<String> list = StrSplitter.splitTrim(fileDirs, StrUtil.LF, true);
-            for (String s : list) {
-                String normalize = FileUtil.normalize(s + StrUtil.SLASH);
-                int count = StrUtil.count(normalize, StrUtil.SLASH);
-                Assert.state(count >= 2, I18nMessageUtil.get("i18n.ssh_authorization_directory_cannot_be_root.8125"));
-            }
-            //
-            UserModel userModel = getUser();
-            Assert.state(!userModel.isDemoUser(), PermissionInterceptor.DEMO_TIP);
-            sshModel.fileDirs(list);
-        }
-        sshModel.setNotAllowedCommand(notAllowedCommand);
-        // 获取允许编辑的后缀
-        List<String> allowEditSuffixList = AgentWhitelist.parseToList(allowEditSuffix, I18nMessageUtil.get("i18n.suffix_cannot_be_empty.ec72"));
-        sshModel.allowEditSuffix(allowEditSuffixList);
-        sshService.updateById(sshModel);
-        return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
-    }
-
-    /**
      * 将 ssh 分配到指定工作空间
      *
      * @param ids         ssh id

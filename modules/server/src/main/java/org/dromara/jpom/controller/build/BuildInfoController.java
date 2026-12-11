@@ -48,6 +48,8 @@ import org.dromara.jpom.model.data.BuildInfoModel;
 import org.dromara.jpom.model.data.FtpModel;
 import org.dromara.jpom.model.data.NodeModel;
 import org.dromara.jpom.model.data.RepositoryModel;
+import org.dromara.jpom.func.whitelist.WhitelistChannelMigration;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.data.SshProjectModel;
 import org.dromara.jpom.model.enums.BuildMode;
@@ -109,6 +111,7 @@ public class BuildInfoController extends BaseServerController {
     private final MachineNodeServer machineNodeServer;
     private final SshProjectService sshProjectService;
     private final RepositoryAccessService repositoryAccessService;
+    private final WhitelistChannelService whitelistChannelService;
 
     public BuildInfoController(DbBuildHistoryLogService dbBuildHistoryLogService,
                                SshService sshService, FtpService ftpService,
@@ -122,7 +125,8 @@ public class BuildInfoController extends BaseServerController {
                                NodeService nodeService,
                                MachineNodeServer machineNodeServer,
                                SshProjectService sshProjectService,
-                               RepositoryAccessService repositoryAccessService) {
+                               RepositoryAccessService repositoryAccessService,
+                               WhitelistChannelService whitelistChannelService) {
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.sshService = sshService;
         this.ftpService = ftpService;
@@ -137,6 +141,7 @@ public class BuildInfoController extends BaseServerController {
         this.machineNodeServer = machineNodeServer;
         this.sshProjectService = sshProjectService;
         this.repositoryAccessService = repositoryAccessService;
+        this.whitelistChannelService = whitelistChannelService;
     }
 
     /**
@@ -521,9 +526,11 @@ public class BuildInfoController extends BaseServerController {
             SshModel sshServiceItem = sshService.getByKey(releaseMethodDataIdItem, request);
             Assert.notNull(sshServiceItem, I18nMessageUtil.get("i18n.no_corresponding_ssh_item.2deb"));
             //
+            WhitelistChannelService channelService = this.whitelistChannelService;
             if (releasePath.startsWith(StrUtil.SLASH)) {
-                // 以根路径开始
-                List<String> fileDirs = sshServiceItem.fileDirs();
+                // 以根路径开始（目录来自授权条目，历史字段只在迁移未完成时兜底）
+                List<String> fileDirs = channelService.sshDirs(sshServiceItem.getWorkspaceId(), sshServiceItem.getMachineSshId(),
+                    sshServiceItem::fileDirs);
                 Assert.notEmpty(fileDirs, sshServiceItem.getName() + I18nMessageUtil.get("i18n.ssh_unauthorized_directory.df78"));
 
                 boolean find = false;
@@ -541,8 +548,10 @@ public class BuildInfoController extends BaseServerController {
                 //return JsonMessage.getString(405, "请输入发布命令");
                 String[] commands = StrUtil.splitToArray(releaseCommand, StrUtil.LF);
 
+                List<String> deniedCommands = channelService.sshDenyCommands(sshServiceItem.getWorkspaceId(), sshServiceItem.getMachineSshId(),
+                    () -> WhitelistChannelMigration.splitCommands(sshServiceItem.getNotAllowedCommand()));
                 for (String commandItem : commands) {
-                    boolean checkInputItem = SshModel.checkInputItem(sshServiceItem, commandItem);
+                    boolean checkInputItem = SshModel.checkInputItem(deniedCommands, commandItem);
                     Assert.state(checkInputItem, sshServiceItem.getName() + I18nMessageUtil.get("i18n.publish_command_contains_forbidden_command.097d"));
                 }
             }
@@ -573,8 +582,9 @@ public class BuildInfoController extends BaseServerController {
             Assert.notNull(ftpServiceItem, I18nMessageUtil.get("i18n.no_ftp_item.8e39"));
             //
             if (releasePath.startsWith(StrUtil.SLASH)) {
-                // 以根路径开始
-                List<String> fileDirs = ftpServiceItem.fileDirs();
+                // 以根路径开始（目录来自授权条目，历史字段只在迁移未完成时兜底）
+                List<String> fileDirs = this.whitelistChannelService.ftpDirs(ftpServiceItem.getWorkspaceId(),
+                    ftpServiceItem.getMachineFtpId(), ftpServiceItem::fileDirs);
                 Assert.notEmpty(fileDirs, ftpServiceItem.getName() + I18nMessageUtil.get("i18n.ftp_unauthorized_directory.df73"));
 
                 boolean find = false;

@@ -16,7 +16,12 @@
       },
       {
         "id": "machine_ssh_info",
-        "title": "SSH管理",
+        "title": "SSH 資產",
+        "role": "system"
+      },
+      {
+        "id": "machine_ftp_info",
+        "title": "FTP 資產",
         "role": "system"
       },
       {

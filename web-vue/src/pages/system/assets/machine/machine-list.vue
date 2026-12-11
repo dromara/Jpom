@@ -105,9 +105,6 @@
                   <a-menu-item key="1" @click="syncToWorkspaceShow()">
                     {{ $t('i18n_5c89a5353d') }}
                   </a-menu-item>
-                  <a-menu-item key="2" @click="syncNodeWhiteConfig">
-                    {{ $t('i18n_542a0e7db4') }}
-                  </a-menu-item>
                   <a-menu-item key="3" @click="syncNodeConfig">
                     {{ $t('i18n_51c92e6956') }}
                   </a-menu-item>
@@ -624,64 +621,6 @@
         </a-list>
       </a-space>
     </CustomModal>
-    <!-- 分发节点授权 -->
-    <CustomModal
-      v-if="whiteConfigVisible"
-      v-model:open="whiteConfigVisible"
-      destroy-on-close
-      :confirm-loading="confirmLoading"
-      width="50%"
-      :title="$t('i18n_e19cc5ed70')"
-      :mask-closable="false"
-      @ok="onSubmitWhitelist"
-    >
-      <a-alert
-        :message="`${$t('i18n_6fa1229ea9')},${$t('i18n_acf14aad3c')},${$t('i18n_332ba869d9')}`"
-        style="margin-top: 10px; margin-bottom: 20px"
-        banner
-      />
-      <a-form ref="editWhiteForm" :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-        <a-form-item :label="$t('i18n_04edc35414')">
-          <a-select
-            v-model:value="temp.templateNodeId"
-            show-search
-            :filter-option="
-              (input, option) => {
-                const children = option.children && option.children()
-                return (
-                  children &&
-                  children[0].children &&
-                  children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                )
-              }
-            "
-            :placeholder="$t('i18n_8d92fb62a7')"
-            @change="(id) => loadWhitelistData(id)"
-          >
-            <a-select-option v-for="item in templateNodeList" :key="item.id" :value="item.id">
-              {{ item.name }}
-            </a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-form-item :label="$t('i18n_aabdc3b7c0')" name="project">
-          <a-textarea
-            v-model:value="temp.project"
-            :rows="5"
-            style="resize: none"
-            :placeholder="$t('i18n_631d5b88ab')"
-          />
-        </a-form-item>
-
-        <a-form-item :label="$t('i18n_649231bdee')" name="allowEditSuffix">
-          <a-textarea
-            v-model:value="temp.allowEditSuffix"
-            :rows="5"
-            style="resize: none"
-            :placeholder="$t('i18n_afa8980495')"
-          />
-        </a-form-item>
-      </a-form>
-    </CustomModal>
     <!-- 分发机器配置 -->
     <CustomModal
       v-if="nodeConfigVisible"
@@ -752,7 +691,6 @@ import {
   machineDistribute,
   machineListNode,
   machineListTemplateNode,
-  saveWhitelist,
   saveNodeConfig,
   tunnelOnlineMachines,
   tunnelMachineStatus
@@ -968,7 +906,6 @@ export default {
       ],
 
       tableSelections: [],
-      whiteConfigVisible: false,
       nodeConfigVisible: false,
       templateNodeList: [],
       confirmLoading: false
@@ -1248,64 +1185,6 @@ export default {
       window.open(newpage.href, '_blank')
     },
 
-    syncNodeWhiteConfig() {
-      if (!this.tableSelections || this.tableSelections.length <= 0) {
-        $notification.warn({
-          message: this.$t('i18n_d82b19148f')
-        })
-        return
-      }
-      machineListTemplateNode().then((res) => {
-        //
-        if (res.code === 200) {
-          if (res.data && res.data.length) {
-            this.whiteConfigVisible = true
-            this.templateNodeList = res.data
-            this.temp = {
-              ...this.temp,
-              templateNodeId: this.templateNodeList[0].id
-            }
-            this.loadWhitelistData(this.temp.templateNodeId)
-          } else {
-            $notification.warn({
-              message: this.$t('i18n_d7ef19d05b')
-            })
-          }
-        }
-      })
-    },
-
-    // 加载节点授权分发配置
-    loadWhitelistData(id) {
-      getWhiteList({
-        machineId: id
-      }).then((res) => {
-        if (res.code === 200 && res.data) {
-          this.temp = Object.assign({}, this.temp, res.data)
-          // { ...thie.temp,res.data };
-        }
-      })
-    },
-    onSubmitWhitelist() {
-      this.confirmLoading = true
-      saveWhitelist({
-        ...this.temp,
-        ids: this.tableSelections.join(',')
-      })
-        .then((res) => {
-          if (res.code === 200) {
-            // 成功
-            $notification.success({
-              message: res.msg
-            })
-            this.tableSelections = []
-            this.whiteConfigVisible = false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
-    },
     syncNodeConfig() {
       if (!this.tableSelections || this.tableSelections.length <= 0) {
         $notification.warn({

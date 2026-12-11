@@ -36,6 +36,10 @@ public final class WhitelistConst {
      * 作用域：单台机器
      */
     public static final String SCOPE_MACHINE = "MACHINE";
+    /**
+     * 作用域：单个连接通道（SSH/FTP 记录，scopeId 为对应资产 id）
+     */
+    public static final String SCOPE_ASSET = "ASSET";
 
     /**
      * 用途：项目存放路径授权（下发到插件端）
@@ -65,6 +69,26 @@ public final class WhitelistConst {
      * 用途：发布目标路径（服务端校验）
      */
     public static final String USAGE_RELEASE_PATH = "RELEASE_PATH";
+    /**
+     * 用途：SSH 通道可浏览/操作的目录
+     */
+    public static final String USAGE_SSH_FILE_DIR = "SSH_FILE_DIR";
+    /**
+     * 用途：SSH 通道可编辑文件后缀
+     */
+    public static final String USAGE_SSH_EDIT_SUFFIX = "SSH_EDIT_SUFFIX";
+    /**
+     * 用途：SSH 通道禁止执行的命令片段
+     */
+    public static final String USAGE_SSH_CMD_DENY = "SSH_CMD_DENY";
+    /**
+     * 用途：FTP 通道可浏览/操作的目录
+     */
+    public static final String USAGE_FTP_FILE_DIR = "FTP_FILE_DIR";
+    /**
+     * 用途：FTP 通道可编辑文件后缀
+     */
+    public static final String USAGE_FTP_EDIT_SUFFIX = "FTP_EDIT_SUFFIX";
 
     /**
      * 条目类型：目录
@@ -78,6 +102,10 @@ public final class WhitelistConst {
      * 条目类型：文件后缀（可带编码）
      */
     public static final String ITEM_SUFFIX = "SUFFIX";
+    /**
+     * 条目类型：命令片段（禁止执行）
+     */
+    public static final String ITEM_COMMAND = "COMMAND";
 
     /**
      * 合并方式：并集（默认）
@@ -137,12 +165,23 @@ public final class WhitelistConst {
     }
 
     /**
+     * 判断用途是否为连接通道型（SSH/FTP，按 ASSET 作用域生效，不下发插件端）
+     *
+     * @param usage 用途
+     * @return true 通道授权
+     */
+    public static boolean channelUsage(String usage) {
+        return USAGE_SSH_FILE_DIR.equals(usage) || USAGE_SSH_EDIT_SUFFIX.equals(usage) || USAGE_SSH_CMD_DENY.equals(usage)
+            || USAGE_FTP_FILE_DIR.equals(usage) || USAGE_FTP_EDIT_SUFFIX.equals(usage);
+    }
+
+    /**
      * 判断用途是否为服务端校验型
      *
      * @param usage 用途
      * @return true 服务端校验
      */
     public static boolean serverUsage(String usage) {
-        return !machineUsage(usage);
+        return !machineUsage(usage) && !channelUsage(usage);
     }
 }

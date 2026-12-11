@@ -152,7 +152,7 @@
                 </a-menu>
               </template>
             </a-dropdown>-->
-            <template v-if="record.fileDirs">
+            <template v-if="hasChannelFileDirs(record)">
               <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
             </template>
             <template v-else>
@@ -470,6 +470,12 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    // 通道授权目录（响应字段，来源为授权条目；旧字段仅兼容历史响应）
+    hasChannelFileDirs(record) {
+      const dirs = (record && (record.channelFileDirs || record.fileDirs)) || []
+      return Array.isArray(dirs) ? dirs.length > 0 : String(dirs).length > 2
+    },
+
     /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
     resetFilter() {
       this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)

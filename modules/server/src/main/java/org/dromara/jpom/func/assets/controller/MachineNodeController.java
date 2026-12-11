@@ -228,27 +228,6 @@ public class MachineNodeController extends BaseGroupNameController {
     }
 
 
-    /**
-     * 保存授权配置
-     *
-     * @return json
-     */
-    @RequestMapping(value = "save-whitelist", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Feature(cls = ClassFeature.SYSTEM_NODE_WHITELIST, method = MethodFeature.EDIT)
-    @SystemPermission
-    public IJsonMessage<List<Map<String, Object>>> saveWhitelist(@ValidatorItem(msg = "i18n.distribution_machine_required.5921") String ids,
-                                                                 String project,
-                                                                 String allowEditSuffix,
-                                                                 HttpServletRequest request) {
-        // 机器资产是系统级数据：写入会改变该机器上所有工作空间的可用目录，只允许系统管理员
-        List<String> idList = StrUtil.splitTrim(ids, StrUtil.COMMA);
-        String workspaceId = nodeService.getCheckUserWorkspace(request);
-        String user = getUserModel() == null ? null : getUserModel().getId();
-        List<Map<String, Object>> results = whitelistBatchService.applyToMachines(workspaceId, idList, project, allowEditSuffix, user);
-        return JsonMessage.success(I18nMessageUtil.get("i18n.save_succeeded.3b10"), results);
-    }
-
-
     @PostMapping(value = "save-node-config", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(cls = ClassFeature.SYSTEM_CONFIG, method = MethodFeature.EDIT)
     @SystemPermission(superUser = true)

@@ -72,6 +72,9 @@ public class WhitelistEntry {
      */
     public int scopePriority() {
         if (WhitelistConst.SCOPE_MACHINE.equals(scopeType)) {
+            return 4;
+        }
+        if (WhitelistConst.SCOPE_ASSET.equals(scopeType)) {
             return 3;
         }
         if (WhitelistConst.SCOPE_GROUP.equals(scopeType)) {
@@ -81,6 +84,24 @@ public class WhitelistEntry {
             return 1;
         }
         return 0;
+    }
+
+    /**
+     * 工作空间优先级：本空间条目优先于全局基线（GLOBAL）
+     *
+     * @return 优先级
+     */
+    public int workspacePriority() {
+        return "GLOBAL".equalsIgnoreCase(workspaceId) ? 0 : 1;
+    }
+
+    /**
+     * 综合优先级：作用域优先，作用域相同时本空间优先于全局基线
+     *
+     * @return 综合优先级
+     */
+    public int rank() {
+        return this.scopePriority() * 2 + this.workspacePriority();
     }
 
     /**

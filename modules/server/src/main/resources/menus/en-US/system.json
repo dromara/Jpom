@@ -16,7 +16,12 @@
       },
       {
         "id": "machine_ssh_info",
-        "title": "SSH Management",
+        "title": "SSH Assets",
+        "role": "system"
+      },
+      {
+        "id": "machine_ftp_info",
+        "title": "FTP Assets",
         "role": "system"
       },
       {
@@ -36,7 +41,7 @@
       },
       {
         "id": "whitelist_manage",
-        "title": "Whitelist",
+        "title": "Grants",
         "role": "system"
       }
     ]

@@ -36,6 +36,7 @@ import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.service.dblog.BuildInfoService;
 import org.dromara.jpom.service.dblog.SshTerminalExecuteLogService;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.service.node.ssh.SshService;
 import org.dromara.jpom.service.sshtunnel.SshTunnelService;
 import org.springframework.http.MediaType;
@@ -67,19 +68,22 @@ public class SshController extends BaseServerController {
     private final MachineSshServer machineSshServer;
     private final PipelineReferenceFinder pipelineReferenceFinder;
     private final SshTunnelService sshTunnelService;
+    private final WhitelistChannelService whitelistChannelService;
 
     public SshController(SshService sshService,
                          SshTerminalExecuteLogService sshTerminalExecuteLogService,
                          BuildInfoService buildInfoService,
                          MachineSshServer machineSshServer,
                          PipelineReferenceFinder pipelineReferenceFinder,
-                         SshTunnelService sshTunnelService) {
+                         SshTunnelService sshTunnelService,
+                         WhitelistChannelService whitelistChannelService) {
         this.sshService = sshService;
         this.sshTerminalExecuteLogService = sshTerminalExecuteLogService;
         this.buildInfoService = buildInfoService;
         this.machineSshServer = machineSshServer;
         this.pipelineReferenceFinder = pipelineReferenceFinder;
         this.sshTunnelService = sshTunnelService;
+        this.whitelistChannelService = whitelistChannelService;
     }
 
 
@@ -89,6 +93,7 @@ public class SshController extends BaseServerController {
         PageResultDto<SshModel> pageResultDto = sshService.listPage(request);
         pageResultDto.each(sshModel -> {
             sshModel.setMachineSsh(machineSshServer.getByKey(sshModel.getMachineSshId()));
+            this.fillChannelDirs(sshModel);
             List<NodeModel> nodeBySshId = nodeService.getNodeBySshId(sshModel.getId());
             sshModel.setLinkNode(CollUtil.getFirst(nodeBySshId));
         });
@@ -99,7 +104,18 @@ public class SshController extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<List<SshModel>> listDataAll(HttpServletRequest request) {
         List<SshModel> list = sshService.listByWorkspace(request);
+        list.forEach(this::fillChannelDirs);
         return new JsonMessage<>(200, "", list);
+    }
+
+    /**
+     * 用授权条目的目录填充展示字段（历史字段不再作为数据源）
+     *
+     * @param sshModel 通道记录
+     */
+    private void fillChannelDirs(SshModel sshModel) {
+        List<String> fileDirs = whitelistChannelService.sshDirs(sshModel.getWorkspaceId(), sshModel.getMachineSshId(), sshModel::fileDirs);
+        sshModel.setChannelFileDirs(fileDirs);
     }
 
     @GetMapping(value = "list-tree", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -116,7 +132,7 @@ public class SshController extends BaseServerController {
                 //
                 TreeNode<String> treeNode = new TreeNode<>(sshModel.getId(), groupId2, sshModel.getName(), sshModel.getName());
                 Map<String, Object> extra = new HashMap<>();
-                extra.put("fileDirs", sshModel.getFileDirs());
+                extra.put("fileDirs", whitelistChannelService.sshDirs(sshModel.getWorkspaceId(), sshModel.getMachineSshId(), sshModel::fileDirs));
                 extra.put("isLeaf", true);
                 treeNode.setExtra(extra);
                 return treeNode;
@@ -133,6 +149,7 @@ public class SshController extends BaseServerController {
     public IJsonMessage<SshModel> getItem(@ValidatorItem String id, HttpServletRequest request) {
         SshModel byKey = sshService.getByKey(id, request);
         Assert.notNull(byKey, I18nMessageUtil.get("i18n.ssh_does_not_exist_with_message.de6c"));
+        this.fillChannelDirs(byKey);
         return new JsonMessage<>(200, "", byKey);
     }
 

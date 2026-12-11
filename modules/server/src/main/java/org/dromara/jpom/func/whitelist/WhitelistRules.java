@@ -55,14 +55,14 @@ public final class WhitelistRules {
             if (!entry.override()) {
                 continue;
             }
-            if (overrideTop == null || entry.scopePriority() > overrideTop.scopePriority()) {
+            if (overrideTop == null || entry.rank() > overrideTop.rank()) {
                 overrideTop = entry;
             }
         }
         if (overrideTop != null) {
             List<WhitelistEntry> result = new ArrayList<>();
             for (WhitelistEntry entry : entries) {
-                if (entry.override() || entry.scopePriority() >= overrideTop.scopePriority()) {
+                if (entry.override() || entry.rank() >= overrideTop.rank()) {
                     result.add(entry);
                 }
             }
@@ -82,7 +82,7 @@ public final class WhitelistRules {
         for (WhitelistEntry entry : entries) {
             String key = StrUtil.nullToEmpty(entry.getValue());
             WhitelistEntry exists = map.get(key);
-            if (exists == null || entry.scopePriority() > exists.scopePriority()) {
+            if (exists == null || entry.rank() > exists.rank()) {
                 map.put(key, entry);
             }
         }

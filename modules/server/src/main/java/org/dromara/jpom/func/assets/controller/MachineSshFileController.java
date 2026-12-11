@@ -12,8 +12,10 @@ package org.dromara.jpom.func.assets.controller;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.model.MachineSshModel;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.SystemPermission;
@@ -23,6 +25,7 @@ import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.annotation.Resource;
 import java.util.List;
 import java.util.function.BiFunction;
 
@@ -36,6 +39,20 @@ import java.util.function.BiFunction;
 @Slf4j
 @SystemPermission
 public class MachineSshFileController extends BaseSshFileController {
+
+    @Resource
+    private WhitelistChannelService whitelistChannelService;
+
+    /**
+     * 资产级页面没有「当前工作空间」上下文，只取全局默认值
+     *
+     * @param machineSshModel 资产
+     * @return 后缀
+     */
+    private List<String> effectiveSuffix(MachineSshModel machineSshModel) {
+        return whitelistChannelService.sshSuffix(ServerConst.WORKSPACE_GLOBAL, machineSshModel.getId(),
+            () -> StringUtil.jsonConvertArray(machineSshModel.getAllowEditSuffix(), String.class));
+    }
     @Override
     protected <T> T checkConfigPath(String id, BiFunction<MachineSshModel, ItemConfig, T> function) {
         MachineSshModel machineSshModel = machineSshServer.getByKey(id, false);
@@ -43,7 +60,7 @@ public class MachineSshFileController extends BaseSshFileController {
         return function.apply(machineSshModel, new ItemConfig() {
             @Override
             public List<String> allowEditSuffix() {
-                return StringUtil.jsonConvertArray(machineSshModel.getAllowEditSuffix(), String.class);
+                return effectiveSuffix(machineSshModel);
             }
 
             @Override
@@ -62,7 +79,7 @@ public class MachineSshFileController extends BaseSshFileController {
         return function.apply(machineSshModel, new ItemConfig() {
             @Override
             public List<String> allowEditSuffix() {
-                return StringUtil.jsonConvertArray(machineSshModel.getAllowEditSuffix(), String.class);
+                return effectiveSuffix(machineSshModel);
             }
 
             @Override

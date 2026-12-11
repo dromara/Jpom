@@ -109,6 +109,10 @@ public class WhitelistResolveService {
      */
     public List<WhitelistEntry> legacyEntries(String workspaceId, String machineId, String usage) {
         List<WhitelistEntry> entries = new ArrayList<>();
+        if (WhitelistConst.channelUsage(usage)) {
+            // 通道用途的历史值由 SSH/FTP 记录迁移写入，不在服务端参数里
+            return entries;
+        }
         if (WhitelistConst.serverUsage(usage)) {
             ServerWhitelist serverWhitelist = whitelistLegacyService.getLegacy(workspaceId);
             if (WhitelistConst.USAGE_OUTGIVING.equals(usage) || WhitelistConst.USAGE_RELEASE_PATH.equals(usage)) {
@@ -239,7 +243,7 @@ public class WhitelistResolveService {
      * @return 建议文案，无冲突返回 null
      */
     public String conflictSuggestion(String workspaceId, String machineId, String usage, String value) {
-        if (StrUtil.isEmpty(machineId) || WhitelistConst.serverUsage(usage)) {
+        if (StrUtil.isEmpty(machineId) || WhitelistConst.serverUsage(usage) || WhitelistConst.channelUsage(usage)) {
             return null;
         }
         List<WhitelistEntry> union = new ArrayList<>();
@@ -328,7 +332,7 @@ public class WhitelistResolveService {
      * @return 建议文案，无冲突返回 null
      */
     public String spaceConflictSuggestion(String workspaceId, String usage, String value) {
-        if (StrUtil.isEmpty(value) || WhitelistConst.serverUsage(usage)) {
+        if (StrUtil.isEmpty(value) || WhitelistConst.serverUsage(usage) || WhitelistConst.channelUsage(usage)) {
             return null;
         }
         Entity where = Entity.create();
@@ -366,7 +370,7 @@ public class WhitelistResolveService {
      * @return 建议文案，无冲突返回 null
      */
     public String groupConflictSuggestion(String workspaceId, String groupName, String usage, String value) {
-        if (StrUtil.isEmpty(groupName) || StrUtil.isEmpty(value) || WhitelistConst.serverUsage(usage)) {
+        if (StrUtil.isEmpty(groupName) || StrUtil.isEmpty(value) || WhitelistConst.serverUsage(usage) || WhitelistConst.channelUsage(usage)) {
             return null;
         }
         Entity where = Entity.create();
@@ -443,7 +447,7 @@ public class WhitelistResolveService {
      */
     public List<String> newConflicts(String workspaceId, String usage, String scopeType, String scopeId, List<String> values) {
         List<String> result = new ArrayList<>();
-        if (CollUtil.isEmpty(values) || WhitelistConst.serverUsage(usage)) {
+        if (CollUtil.isEmpty(values) || WhitelistConst.serverUsage(usage) || WhitelistConst.channelUsage(usage)) {
             return result;
         }
         List<String> existing = this.existingValues(workspaceId, usage, scopeType, scopeId);

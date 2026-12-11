@@ -43,6 +43,17 @@ export function whitelistMatrix(params) {
 }
 
 /**
+ * 当前空间的 SSH/FTP 通道及其生效授权
+ */
+export function whitelistChannels(params) {
+  return axios({
+    url: '/system/assets/whitelist/channels',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
  * 保存授权条目（values 支持多行，按作用域 + 用途整组替换；冲突逐台返回）
  */
 export function whitelistSave(params) {

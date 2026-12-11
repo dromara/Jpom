@@ -149,7 +149,71 @@
           </template>
         </CustomTable>
       </a-tab-pane>
+
+      <!-- 通道视角：SSH/FTP 的目录与后缀（与机器授权同表，按通道作用域生效） -->
+      <a-tab-pane key="channels" :tab="$t('i18n_wl_tab_channels')">
+        <a-alert type="info" show-icon :message="$t('i18n_wl_channel_hint')" style="margin-bottom: 10px" />
+        <FilterBar :loading="channelLoading" @search="loadChannels" @reset="loadChannels" />
+        <CustomTable
+          is-show-tools
+          table-name="whitelistChannel"
+          :columns="channelColumns"
+          :data-source="channelRows"
+          :loading="channelLoading"
+          :pagination="false"
+          :scroll="{ x: 'max-content' }"
+          size="middle"
+          bordered
+          :row-key="(record) => `${record.kind}-${record.workspaceId}-${record.assetId}`"
+          :empty-description="$t('i18n_wl_channel_empty')"
+          @refresh="loadChannels"
+        >
+          <template #tableBodyCell="{ column, record }">
+            <template v-if="column.dataIndex === 'workspace'">{{ workspaceName(record.workspaceId) }}</template>
+            <template v-else-if="column.dataIndex === 'kind'">
+              <a-tag>{{ record.kind === 'ssh' ? 'SSH' : 'FTP' }}</a-tag>
+            </template>
+            <template v-else-if="column.dataIndex === 'fileDirs' || column.dataIndex === 'allowEditSuffix' || column.dataIndex === 'denyCommands'">
+              <div class="wl-values">
+                <a-tag v-for="item in record[column.dataIndex] || []" :key="item">{{ item }}</a-tag>
+                <span v-if="!(record[column.dataIndex] || []).length">-</span>
+              </div>
+            </template>
+            <template v-else-if="column.dataIndex === 'action'">
+              <a-button v-if="canEdit" size="small" type="link" @click="openChannel(record)">{{ $t('i18n_wl_edit') }}</a-button>
+              <span v-else>-</span>
+            </template>
+          </template>
+        </CustomTable>
+      </a-tab-pane>
     </a-tabs>
+
+    <CustomModal
+      v-if="channelVisible"
+      v-model:open="channelVisible"
+      destroy-on-close
+      width="680px"
+      :title="`${channelForm.kind === 'ssh' ? 'SSH' : 'FTP'} · ${channelForm.name || ''}`"
+      :confirm-loading="saving"
+      :mask-closable="false"
+      @ok="onSaveChannel"
+    >
+      <a-alert type="info" show-icon :message="$t('i18n_wl_channel_form_hint')" style="margin-bottom: 10px" />
+      <a-form :label-col="{ style: { width: '112px' } }" :wrapper-col="{ style: { width: 'calc(100% - 112px)' } }">
+        <a-form-item :label="$t('i18n_ssh_grant_dirs')">
+          <template #help>{{ $t('i18n_ssh_grant_dirs_help') }}</template>
+          <a-textarea v-model:value="channelForm.fileDirs" :rows="3" />
+        </a-form-item>
+        <a-form-item :label="$t('i18n_649231bdee')">
+          <template #help>{{ $t('i18n_ssh_grant_suffix_help') }}</template>
+          <a-textarea v-model:value="channelForm.allowEditSuffix" :rows="2" />
+        </a-form-item>
+        <a-form-item v-if="channelForm.kind === 'ssh'" :label="$t('i18n_ssh_grant_not_allowed')">
+          <template #help>{{ $t('i18n_ssh_grant_not_allowed_help') }}</template>
+          <a-textarea v-model:value="channelForm.denyCommands" :rows="2" />
+        </a-form-item>
+      </a-form>
+    </CustomModal>
 
     <CustomModal
       v-if="formVisible"
@@ -276,6 +340,7 @@ import { machineListData, machineListGroup } from '@/api/system/assets-machine'
 import { getWorkSpaceListAll } from '@/api/workspace'
 import { useUserStore } from '@/stores/user'
 import {
+  whitelistChannels,
   whitelistDelete,
   whitelistGrouped,
   whitelistMatrix,
@@ -328,6 +393,21 @@ export default {
       filterKeyword: '',
       formVisible: false,
       resultRows: [],
+      channelRows: [],
+      channelLoading: false,
+      channelWorkspace: undefined,
+      channelVisible: false,
+      channelForm: { kind: 'ssh', assetId: '', workspaceId: '', name: '', fileDirs: '', allowEditSuffix: '', denyCommands: '' },
+      channelColumns: [
+        { title: this.$t('i18n_wl_workspace'), dataIndex: 'workspace', width: 150, ellipsis: true },
+        { title: this.$t('i18n_wl_channel_kind'), dataIndex: 'kind', width: 80 },
+        { title: this.$t('i18n_wl_channel_name'), dataIndex: 'name', width: 180, ellipsis: true },
+        { title: this.$t('i18n_wl_channel_asset'), dataIndex: 'assetName', width: 180, ellipsis: true },
+        { title: this.$t('i18n_ssh_grant_dirs'), dataIndex: 'fileDirs', width: 260 },
+        { title: this.$t('i18n_649231bdee'), dataIndex: 'allowEditSuffix', width: 220 },
+        { title: this.$t('i18n_ssh_grant_not_allowed'), dataIndex: 'denyCommands', width: 200 },
+        { title: this.$t('i18n_wl_action'), dataIndex: 'action', width: '1%', fixed: 'right', align: 'center' }
+      ],
       diffVisible: false,
       diffRow: {},
       temp: {},
@@ -378,6 +458,10 @@ export default {
       const list = (this.spaces || []).map((item) => ({ value: item.id, label: item.name || item.id }))
       list.unshift({ value: GLOBAL, label: this.$t('i18n_wl_global') })
       return list
+    },
+    channelWorkspaceOptions() {
+      // 通道按空间记录存在，全局基线不在本页签展示
+      return (this.spaces || []).map((item) => ({ value: item.id, label: item.name || item.id }))
     },
     workspaceFilterOptions() {
       return [{ value: ALL, label: this.$t('i18n_wl_all_workspace') }].concat(this.workspaceNameOptions)
@@ -455,6 +539,11 @@ export default {
     }
   },
   watch: {
+    activeTab(key) {
+      if (key === 'channels') {
+        this.loadChannels()
+      }
+    },
     'pagination.total'(val) {
       if (this.pagination.current > 1 && (this.pagination.current - 1) * this.pagination.pageSize >= val) {
         this.pagination.current = 1
@@ -703,6 +792,67 @@ export default {
           }
         })
         .finally(() => (this.refreshingId = ''))
+    },
+    loadChannels() {
+      // 资产管理是系统级页面：通道按「全部空间」列出，行上带归属空间
+      this.channelLoading = true
+      whitelistChannels({})
+        .then((res) => {
+          if (res.code === 200) {
+            this.channelRows = res.data || []
+          }
+        })
+        .finally(() => (this.channelLoading = false))
+    },
+    openChannel(record) {
+      this.channelForm = {
+        kind: record.kind,
+        assetId: record.assetId,
+        workspaceId: record.workspaceId,
+        name: record.name,
+        fileDirs: (record.fileDirs || []).join('\n'),
+        allowEditSuffix: (record.allowEditSuffix || []).join('\n'),
+        denyCommands: (record.denyCommands || []).join('\n')
+      }
+      this.channelVisible = true
+    },
+    onSaveChannel() {
+      const ssh = this.channelForm.kind === 'ssh'
+      const jobs = [
+        { usage: ssh ? 'SSH_FILE_DIR' : 'FTP_FILE_DIR', values: this.channelForm.fileDirs },
+        { usage: ssh ? 'SSH_EDIT_SUFFIX' : 'FTP_EDIT_SUFFIX', values: this.channelForm.allowEditSuffix }
+      ]
+      if (ssh) {
+        jobs.push({ usage: 'SSH_CMD_DENY', values: this.channelForm.denyCommands })
+      }
+      const effective = jobs.filter((job) => (job.values || '').trim().length > 0)
+      if (!effective.length) {
+        $notification.warn({ message: this.$t('i18n_wl_channel_empty_save') })
+        return
+      }
+      this.saving = true
+      Promise.all(
+        effective.map((job) =>
+          whitelistSave({
+            workspaceId: this.channelForm.workspaceId,
+            scopeType: 'ASSET',
+            scopeId: this.channelForm.assetId,
+            usage: job.usage,
+            values: job.values
+          })
+        )
+      )
+        .then((results) => {
+          const failed = (results || []).filter((res) => res.code !== 200)
+          if (failed.length) {
+            $notification.warn({ message: failed[0].msg })
+            return
+          }
+          $notification.success({ message: results[0].msg })
+          this.channelVisible = false
+          this.loadChannels()
+        })
+        .finally(() => (this.saving = false))
     },
     openDiff(record) {
       this.diffRow = record

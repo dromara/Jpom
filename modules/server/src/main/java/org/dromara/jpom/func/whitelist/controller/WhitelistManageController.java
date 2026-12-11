@@ -30,6 +30,7 @@ import org.dromara.jpom.func.whitelist.model.WhitelistGrantModel;
 import org.dromara.jpom.func.whitelist.model.WhitelistSnapshotModel;
 import org.dromara.jpom.func.whitelist.server.WhitelistGrantServer;
 import org.dromara.jpom.func.whitelist.server.WhitelistSnapshotServer;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.func.whitelist.service.WhitelistPushService;
 import org.dromara.jpom.func.whitelist.service.WhitelistResolveService;
 import org.dromara.jpom.model.PageResultDto;
@@ -37,6 +38,7 @@ import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.permission.SystemPermission;
+import org.dromara.jpom.common.interceptor.PermissionInterceptor;
 import org.dromara.jpom.util.StringUtil;
 import org.dromara.jpom.model.user.UserModel;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -79,15 +81,18 @@ public class WhitelistManageController extends BaseServerController {
     private final WhitelistSnapshotServer whitelistSnapshotServer;
     private final WhitelistResolveService whitelistResolveService;
     private final WhitelistPushService whitelistPushService;
+    private final WhitelistChannelService whitelistChannelService;
 
     public WhitelistManageController(WhitelistGrantServer whitelistGrantServer,
                                      WhitelistSnapshotServer whitelistSnapshotServer,
                                      WhitelistResolveService whitelistResolveService,
-                                     WhitelistPushService whitelistPushService) {
+                                     WhitelistPushService whitelistPushService,
+                                     WhitelistChannelService whitelistChannelService) {
         this.whitelistGrantServer = whitelistGrantServer;
         this.whitelistSnapshotServer = whitelistSnapshotServer;
         this.whitelistResolveService = whitelistResolveService;
         this.whitelistPushService = whitelistPushService;
+        this.whitelistChannelService = whitelistChannelService;
     }
 
     /**
@@ -256,8 +261,16 @@ public class WhitelistManageController extends BaseServerController {
         // 归属工作空间必须由调用方显式给出：资产管理是系统级页面，服务器不能替用户「猜」一个空间落库
         //（只靠前端必填不算校验）
         Assert.hasText(workspaceId, I18nMessageUtil.get("i18n.workspace_required.b3bd"));
-        whitelistGrantServer.checkUserWorkspace(workspaceId);
+        UserModel currentUser = getUserModel();
+        // 演示账号不允许改授权（与旧入口口径一致，前端隐藏不算校验）
+        Assert.state(currentUser == null || !currentUser.isDemoUser(), PermissionInterceptor.DEMO_TIP);
         String space = workspaceId;
+        if (StrUtil.equals(space, ServerConst.WORKSPACE_GLOBAL)) {
+            // 全局基线是资产级默认值，只允许系统管理员维护
+            Assert.state(currentUser != null && currentUser.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
+        } else {
+            whitelistGrantServer.checkUserWorkspace(space);
+        }
         Assert.hasText(usage, I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
         String itemType = this.itemType(usage);
         // 多值一次性维护：values 按行拆分（兼容旧的单值 value）
@@ -276,6 +289,11 @@ public class WhitelistManageController extends BaseServerController {
             }
         }
         String finalScopeType = StrUtil.emptyToDefault(scopeType, WhitelistConst.SCOPE_SPACE);
+        // 通道用途只能落在通道作用域上，否则条目永远不会被通道读取到
+        if (WhitelistConst.channelUsage(usage)) {
+            Assert.state(StrUtil.equals(finalScopeType, WhitelistConst.SCOPE_ASSET), I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
+            Assert.hasText(scopeId, I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, String>> failures = new ArrayList<>();
         int success = 0;
@@ -396,6 +414,28 @@ public class WhitelistManageController extends BaseServerController {
      *
      * @return options
      */
+    /**
+     * 当前空间内的 SSH/FTP 通道及其生效授权（「SSH/FTP 通道」页签数据源）
+     *
+     * @param workspaceId 工作空间（空则取当前请求空间）
+     * @param request     请求
+     * @return 通道行
+     */
+    @PostMapping(value = "channels", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST)
+    public IJsonMessage<List<Map<String, Object>>> channels(String workspaceId, HttpServletRequest request) {
+        if (StrUtil.isEmpty(workspaceId)) {
+            // 资产管理是系统级页面：系统管理员可看全部空间的通道；其他用户只看自己当前空间
+            UserModel user = getUserModel();
+            if (user != null && user.isSystemUser()) {
+                return JsonMessage.success("", whitelistChannelService.channels(null));
+            }
+            workspaceId = whitelistGrantServer.getCheckUserWorkspace(request);
+        }
+        whitelistGrantServer.checkUserWorkspace(workspaceId);
+        return JsonMessage.success("", whitelistChannelService.channels(workspaceId));
+    }
+
     @GetMapping(value = "options", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<Map<String, Object>> options() {
@@ -408,11 +448,17 @@ public class WhitelistManageController extends BaseServerController {
         usages.add(this.option(WhitelistConst.USAGE_STATIC_DIR, "静态目录", "i18n_wl_usage_static_dir"));
         usages.add(this.option(WhitelistConst.USAGE_REMOTE_DOWNLOAD, "远程下载安全 HOST", "i18n_wl_usage_remote_download"));
         usages.add(this.option(WhitelistConst.USAGE_RELEASE_PATH, "发布目标路径", "i18n_wl_usage_release_path"));
+        usages.add(this.option(WhitelistConst.USAGE_SSH_FILE_DIR, "SSH 可用目录", "i18n_wl_usage_ssh_file_dir"));
+        usages.add(this.option(WhitelistConst.USAGE_SSH_EDIT_SUFFIX, "SSH 可编辑后缀", "i18n_wl_usage_ssh_edit_suffix"));
+        usages.add(this.option(WhitelistConst.USAGE_SSH_CMD_DENY, "SSH 禁止命令", "i18n_wl_usage_ssh_cmd_deny"));
+        usages.add(this.option(WhitelistConst.USAGE_FTP_FILE_DIR, "FTP 可用目录", "i18n_wl_usage_ftp_file_dir"));
+        usages.add(this.option(WhitelistConst.USAGE_FTP_EDIT_SUFFIX, "FTP 可编辑后缀", "i18n_wl_usage_ftp_edit_suffix"));
         data.put("usages", usages);
         List<Map<String, String>> scopes = new ArrayList<>();
         scopes.add(this.option(WhitelistConst.SCOPE_SPACE, "整个工作空间", "i18n_wl_scope_space"));
         scopes.add(this.option(WhitelistConst.SCOPE_GROUP, "机器分组", "i18n_wl_scope_group"));
         scopes.add(this.option(WhitelistConst.SCOPE_MACHINE, "单台机器", "i18n_wl_scope_machine"));
+        scopes.add(this.option(WhitelistConst.SCOPE_ASSET, "连接通道", "i18n_wl_scope_asset"));
         data.put("scopes", scopes);
         return JsonMessage.success("", data);
     }
@@ -436,7 +482,11 @@ public class WhitelistManageController extends BaseServerController {
         if (WhitelistConst.USAGE_REMOTE_DOWNLOAD.equals(usage)) {
             return WhitelistConst.ITEM_HOST;
         }
-        if (WhitelistConst.USAGE_FILE_EDIT_SUFFIX.equals(usage)) {
+        if (WhitelistConst.USAGE_SSH_CMD_DENY.equals(usage)) {
+            return WhitelistConst.ITEM_COMMAND;
+        }
+        if (WhitelistConst.USAGE_FILE_EDIT_SUFFIX.equals(usage) || WhitelistConst.USAGE_SSH_EDIT_SUFFIX.equals(usage)
+            || WhitelistConst.USAGE_FTP_EDIT_SUFFIX.equals(usage)) {
             return WhitelistConst.ITEM_SUFFIX;
         }
         return WhitelistConst.ITEM_PATH;

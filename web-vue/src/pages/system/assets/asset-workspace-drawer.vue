@@ -57,36 +57,36 @@
       </template>
     </a-table>
 
-    <a-form
-      v-if="authEditable && current"
-      :label-col="{ style: { width: '112px' } }"
-      :wrapper-col="{ style: { width: 'calc(100% - 112px)' } }"
-      style="margin-top: 16px"
-    >
+    <!-- 通道授权：只读展示，编辑统一在资产管理 → 授权管理 -->
+    <div v-if="authEditable && current" style="margin-top: 16px">
       <a-divider orientation="left" style="margin: 8px 0">
         {{ current.workspaceName }} · {{ current.objectName }}
       </a-divider>
-      <a-form-item :label="$t('i18n_ssh_grant_dirs')">
-        <template #help>{{ $t('i18n_ssh_grant_dirs_help') }}</template>
-        <a-textarea v-model:value="form.fileDirs" :rows="4" :disabled="!canEdit" />
-      </a-form-item>
-      <a-form-item :label="$t('i18n_649231bdee')">
-        <template #help>{{ $t('i18n_ssh_grant_suffix_help') }}</template>
-        <a-textarea v-model:value="form.allowEditSuffix" :rows="3" :disabled="!canEdit" />
-      </a-form-item>
-      <a-form-item v-if="type === 'ssh'" :label="$t('i18n_ssh_grant_not_allowed')">
-        <template #help>{{ $t('i18n_ssh_grant_not_allowed_help') }}</template>
-        <a-textarea v-model:value="form.notAllowedCommand" :rows="3" :disabled="!canEdit" />
-      </a-form-item>
-      <a-form-item :wrapper-col="{ style: { width: 'calc(100% - 112px)', marginLeft: '112px' } }">
-        <a-space>
-          <a-button type="primary" :disabled="!canEdit" :loading="saving" @click="onSaveAuth">
-            {{ $t('i18n_wl_save') }}
+      <a-alert type="info" show-icon :message="$t('i18n_wl_channel_readonly')" style="margin-bottom: 12px">
+        <template #action>
+          <a-button v-if="canEdit" size="small" type="primary" @click="goGrantManage">
+            {{ $t('i18n_wl_go_manage') }}
           </a-button>
+        </template>
+      </a-alert>
+      <a-form :label-col="{ style: { width: '112px' } }" :wrapper-col="{ style: { width: 'calc(100% - 112px)' } }">
+        <a-form-item :label="$t('i18n_ssh_grant_dirs')">
+          <template #help>{{ $t('i18n_ssh_grant_dirs_help') }}</template>
+          <a-textarea :value="form.fileDirs" :rows="3" readonly />
+        </a-form-item>
+        <a-form-item :label="$t('i18n_649231bdee')">
+          <template #help>{{ $t('i18n_ssh_grant_suffix_help') }}</template>
+          <a-textarea :value="form.allowEditSuffix" :rows="2" readonly />
+        </a-form-item>
+        <a-form-item v-if="type === 'ssh'" :label="$t('i18n_ssh_grant_not_allowed')">
+          <template #help>{{ $t('i18n_ssh_grant_not_allowed_help') }}</template>
+          <a-textarea :value="form.notAllowedCommand" :rows="2" readonly />
+        </a-form-item>
+        <a-form-item :wrapper-col="{ style: { width: 'calc(100% - 112px)', marginLeft: '112px' } }">
           <a-button :loading="loading" @click="load">{{ $t('i18n_wl_refresh') }}</a-button>
-        </a-space>
-      </a-form-item>
-    </a-form>
+        </a-form-item>
+      </a-form>
+    </div>
 
     <CustomModal
       v-if="distributeVisible"
@@ -126,8 +126,8 @@ import { loadAssignments } from '@/utils/workspace-assign'
 import { getWorkSpaceListAll } from '@/api/workspace'
 import { useUserStore } from '@/stores/user'
 import { machineDistribute } from '@/api/system/assets-machine'
-import { machineSshDistribute, machineSshSaveWorkspaceConfig } from '@/api/system/assets-ssh'
-import { machineFtpDistribute, machineFtpSaveWorkspaceConfig } from '@/api/system/assets-ftp'
+import { machineSshDistribute } from '@/api/system/assets-ssh'
+import { machineFtpDistribute } from '@/api/system/assets-ftp'
 import { machineDockerDistribute } from '@/api/system/assets-docker'
 
 const split = (value) => (value || '').split('\n').map((item) => item.trim()).filter((item) => item.length > 0)
@@ -191,7 +191,7 @@ export default {
     },
     hintText() {
       if (this.authEditable) {
-        return this.$t('i18n_asset_assign_hint_auth')
+        return this.$t('i18n_asset_assign_hint_auth_readonly')
       }
       if (this.type === 'machine') {
         return this.$t('i18n_asset_assign_hint_machine')
@@ -259,25 +259,9 @@ export default {
         notAllowedCommand: (record.raw && record.raw.notAllowedCommand) || ''
       }
     },
-    onSaveAuth() {
-      if (!this.current) {
-        return
-      }
-      const api = this.type === 'ssh' ? machineSshSaveWorkspaceConfig : machineFtpSaveWorkspaceConfig
-      this.saving = true
-      api({
-        id: this.current.objectId,
-        fileDirs: this.form.fileDirs,
-        allowEditSuffix: this.form.allowEditSuffix,
-        notAllowedCommand: this.form.notAllowedCommand
-      })
-        .then((res) => {
-          if (res.code === 200) {
-            $notification.success({ message: res.msg })
-            this.load()
-          }
-        })
-        .finally(() => (this.saving = false))
+    goGrantManage() {
+      // 授权只有一个编辑入口：资产管理 → 授权管理
+      this.$router.push({ path: '/system/assets/whitelist' })
     },
     openDistribute() {
       this.targetWorkspaceId = undefined

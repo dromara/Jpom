@@ -31,7 +31,7 @@
       },
       {
         "id": "outgivingWhitelistDirectory",
-        "title": "授权配置",
+        "title": "本空间授权（只读）",
         "role": "system"
       },
       {
@@ -64,7 +64,7 @@
     ]
   },
   {
-    "title": "SSH管理",
+    "title": "SSH 运维",
     "icon_v3": "code",
     "id": "sshManager",
     "childs": [
@@ -91,7 +91,7 @@
     ]
   },
   {
-    "title": "FTP管理",
+    "title": "FTP 运维",
     "icon_v3": "code",
     "id": "ftpManager",
     "childs": [

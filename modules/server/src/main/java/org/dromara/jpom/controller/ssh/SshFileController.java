@@ -16,6 +16,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.controller.BaseSshFileController;
 import org.dromara.jpom.func.assets.model.MachineSshModel;
+import org.dromara.jpom.func.whitelist.WhitelistChannelMigration;
+import org.dromara.jpom.func.whitelist.WhitelistConst;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
@@ -24,6 +27,7 @@ import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.annotation.Resource;
 import java.util.List;
 import java.util.function.BiFunction;
 
@@ -39,13 +43,15 @@ import java.util.function.BiFunction;
 @Slf4j
 public class SshFileController extends BaseSshFileController {
 
+    @Resource
+    private WhitelistChannelService whitelistChannelService;
 
     @Override
     protected <T> T checkConfigPath(String id, BiFunction<MachineSshModel, ItemConfig, T> function) {
         SshModel sshModel = sshService.getByKey(id, getRequest());
         Assert.notNull(sshModel, I18nMessageUtil.get("i18n.no_corresponding_ssh.aa68"));
         MachineSshModel machineSshModel = machineSshServer.getByKey(sshModel.getMachineSshId(), false);
-        return function.apply(machineSshModel, sshModel);
+        return function.apply(machineSshModel, this.itemConfig(sshModel));
     }
 
     @Override
@@ -55,11 +61,33 @@ public class SshFileController extends BaseSshFileController {
 
         SshModel sshModel = sshService.getByKey(id, getRequest());
         Assert.notNull(sshModel, I18nMessageUtil.get("i18n.no_corresponding_ssh.aa68"));
-        List<String> fileDirs = sshModel.fileDirs();
-        String normalize = FileUtil.normalize(StrUtil.SLASH + path + StrUtil.SLASH);
+        ItemConfig itemConfig = this.itemConfig(sshModel);
+        String normalize = WhitelistChannelMigration.normalize(WhitelistConst.ITEM_PATH, StrUtil.SLASH + path);
+        boolean find = CollUtil.emptyIfNull(itemConfig.fileDirs()).stream()
+            .anyMatch(dir -> StrUtil.equals(WhitelistChannelMigration.normalize(WhitelistConst.ITEM_PATH, dir), normalize));
         //
-        Assert.state(CollUtil.contains(fileDirs, normalize), I18nMessageUtil.get("i18n.cannot_operate_current_directory.aa3d"));
+        Assert.state(find, I18nMessageUtil.get("i18n.cannot_operate_current_directory.aa3d"));
         MachineSshModel machineSshModel = machineSshServer.getByKey(sshModel.getMachineSshId(), false);
-        return function.apply(machineSshModel, sshModel);
+        return function.apply(machineSshModel, itemConfig);
+    }
+
+    /**
+     * 通道授权取自授权条目（历史字段只在迁移未完成时兜底）
+     *
+     * @param sshModel 空间通道记录
+     * @return 授权配置
+     */
+    private ItemConfig itemConfig(SshModel sshModel) {
+        return new ItemConfig() {
+            @Override
+            public List<String> allowEditSuffix() {
+                return whitelistChannelService.sshSuffix(sshModel.getWorkspaceId(), sshModel.getMachineSshId(), sshModel::allowEditSuffix);
+            }
+
+            @Override
+            public List<String> fileDirs() {
+                return whitelistChannelService.sshDirs(sshModel.getWorkspaceId(), sshModel.getMachineSshId(), sshModel::fileDirs);
+            }
+        };
     }
 }
