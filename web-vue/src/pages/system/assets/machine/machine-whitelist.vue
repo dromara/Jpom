@@ -49,8 +49,8 @@
     >
       <template #bodyCell="{ column, record }">
         <template v-if="column.dataIndex === 'usage'">{{ usageLabel(record.usage) }}</template>
-        <template v-else-if="column.dataIndex === 'scope'">{{ record.scopeType }}</template>
-        <template v-else-if="column.dataIndex === 'source'">{{ record.source }}</template>
+        <template v-else-if="column.dataIndex === 'scope'">{{ scopeLabel(record.scopeType) }}</template>
+        <template v-else-if="column.dataIndex === 'source'">{{ sourceLabel(record.source) }}</template>
       </template>
     </a-table>
   </div>
@@ -132,6 +132,23 @@ export default {
       }
       return hit.labelKey ? this.$t(hit.labelKey) : hit.label
     },
+    scopeLabel(scopeType) {
+      const map = {
+        SPACE: 'i18n_wl_scope_space',
+        GROUP: 'i18n_wl_scope_group',
+        MACHINE: 'i18n_wl_scope_machine',
+        ASSET: 'i18n_wl_scope_asset'
+      }
+      return map[scopeType] ? this.$t(map[scopeType]) : scopeType || '-'
+    },
+    sourceLabel(source) {
+      const map = {
+        MANUAL: 'i18n_wl_source_manual',
+        LEGACY: 'i18n_wl_source_legacy',
+        PROJECT_DERIVED: 'i18n_wl_source_project'
+      }
+      return map[source] ? this.$t(map[source]) : source || '-'
+    },
     statusLabel(status) {
       const map = {
         OK: this.$t('i18n_wl_status_ok'),
@@ -163,15 +180,6 @@ export default {
           this.entries = data.entries || []
           this.bindingWorkspaces = data.bindingWorkspaces || []
           this.snapshot = data.snapshot || {}
-          // 预填：优先机器级条目；没有条目时用解析结果（历史来源）兜底，保证存量数据照常可改
-          const project = this.entries
-            .filter((item) => item.usage === 'PROJECT_PATH' || item.usage === 'PROJECT_LOG')
-            .map((item) => item.value)
-          const suffix = this.entries.filter((item) => item.usage === 'FILE_EDIT_SUFFIX').map((item) => item.value)
-          this.temp = {
-            project: Array.from(new Set(project)).join('\n'),
-            suffix: Array.from(new Set(suffix)).join('\n')
-          }
         })
         .finally(() => (this.loading = false))
     },

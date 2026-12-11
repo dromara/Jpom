@@ -13,6 +13,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -48,6 +49,7 @@ import java.util.stream.Collectors;
  * @since 2.11.17
  */
 @Service
+@Slf4j
 public class WhitelistResolveService {
 
     private final WhitelistGrantServer whitelistGrantServer;
@@ -80,6 +82,10 @@ public class WhitelistResolveService {
         if (StrUtil.hasEmpty(workspaceId, usage)) {
             return new ArrayList<>();
         }
+        if (WhitelistConst.channelUsage(usage)) {
+            // 通道授权只按「空间 + 通道资产」解析（见 WhitelistChannelService），机器/空间维度不存在这类条目
+            return new ArrayList<>();
+        }
         String groupName = this.groupName(machineId);
         List<WhitelistGrantModel> effective = whitelistGrantServer.listEffective(workspaceId, machineId, groupName, usage);
         List<WhitelistEntry> entries = effective.stream()
@@ -97,6 +103,27 @@ public class WhitelistResolveService {
         }
         // 读路径不做写库（独立验收 R3）：历史值由 push/refresh 前的 ensureImported 一次性落库
         return WhitelistRules.applyPriority(this.legacyEntries(workspaceId, machineId, usage));
+    }
+
+    /**
+     * 同 {@link #entries}，但单用途失败不影响其它用途。
+     * <p>
+     * 「当前生效条目」会一次解析全部用途；机器离线时读取该机器的历史配置会抛连接异常，
+     * 这时只跳过该用途，不能把整块列表打空。
+     * </p>
+     *
+     * @param workspaceId 工作空间
+     * @param machineId   机器
+     * @param usage       用途
+     * @return 生效条目（失败返回空列表）
+     */
+    public List<WhitelistEntry> entriesLenient(String workspaceId, String machineId, String usage) {
+        try {
+            return this.entries(workspaceId, machineId, usage);
+        } catch (Exception e) {
+            log.warn("resolve whitelist entries failed, workspace={} machine={} usage={}: {}", workspaceId, machineId, usage, e.getMessage());
+            return new ArrayList<>();
+        }
     }
 
     /**

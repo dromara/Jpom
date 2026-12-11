@@ -9,6 +9,11 @@
  */
 package org.dromara.jpom.func.whitelist;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * 授权集中管理的常量定义。
  * <p>
@@ -153,6 +158,33 @@ public final class WhitelistConst {
      * 下发状态：跨工作空间目录冲突，等待人工处理
      */
     public static final String STATUS_CONFLICT = "CONFLICT";
+
+    /**
+     * 全部用途（顺序即展示顺序）；新增用途必须同步这里，避免「解析全部用途」漏项
+     */
+    public static final List<String> ALL_USAGES = Collections.unmodifiableList(Arrays.asList(
+        USAGE_PROJECT_PATH, USAGE_PROJECT_LOG, USAGE_FILE_EDIT_SUFFIX, USAGE_OUTGIVING, USAGE_STATIC_DIR,
+        USAGE_REMOTE_DOWNLOAD, USAGE_RELEASE_PATH, USAGE_SSH_FILE_DIR, USAGE_SSH_EDIT_SUFFIX, USAGE_SSH_CMD_DENY,
+        USAGE_FTP_FILE_DIR, USAGE_FTP_EDIT_SUFFIX));
+
+    /**
+     * 机器维度可见的用途：只有「下发插件端」的 3 类（项目路径 / 项目日志 / 可编辑后缀）。
+     * <p>
+     * 服务端校验型用途（分发/静态目录/远程下载 HOST/发布目标路径）按工作空间校验，与具体机器无关；
+     * SSH/FTP 通道用途按通道资产校验。它们都不能出现在「这台机器的生效条目」里。
+     * </p>
+     */
+    public static final List<String> MACHINE_DIMENSION_USAGES = machineDimensionUsages();
+
+    private static List<String> machineDimensionUsages() {
+        List<String> usages = new ArrayList<>();
+        for (String usage : ALL_USAGES) {
+            if (machineUsage(usage)) {
+                usages.add(usage);
+            }
+        }
+        return Collections.unmodifiableList(usages);
+    }
 
     /**
      * 判断用途是否需要下发到插件端

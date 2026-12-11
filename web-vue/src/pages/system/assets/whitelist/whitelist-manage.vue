@@ -250,6 +250,16 @@
             :placeholder="$t('i18n_wl_select_machine')"
           />
         </a-form-item>
+        <a-form-item v-if="temp.scopeType === 'ASSET'" :label="$t('i18n_wl_channel_asset')" required>
+          <a-select
+            v-model:value="temp.scopeId"
+            show-search
+            option-filter-prop="label"
+            :options="channelAssetOptions"
+            :placeholder="$t('i18n_wl_channel_asset_placeholder')"
+          />
+          <template #help>{{ $t('i18n_wl_channel_asset_help') }}</template>
+        </a-form-item>
         <a-form-item v-if="temp.scopeType === 'GROUP'" :label="$t('i18n_wl_group')" required>
           <a-select
             v-model:value="temp.scopeId"
@@ -337,6 +347,8 @@ import CustomTable from '@/components/customTable'
 import CustomDrawer from '@/components/customDrawer'
 import FilterBar from '@/components/filterBar'
 import { machineListData, machineListGroup } from '@/api/system/assets-machine'
+import { machineSshListData } from '@/api/system/assets-ssh'
+import { machineFtpListData } from '@/api/system/assets-ftp'
 import { getWorkSpaceListAll } from '@/api/workspace'
 import { useUserStore } from '@/stores/user'
 import {
@@ -393,6 +405,9 @@ export default {
       filterKeyword: '',
       formVisible: false,
       resultRows: [],
+      sshAssets: [],
+      ftpAssets: [],
+      ASSET_SCOPE: 'ASSET',
       channelRows: [],
       channelLoading: false,
       channelWorkspace: undefined,
@@ -458,6 +473,12 @@ export default {
       const list = (this.spaces || []).map((item) => ({ value: item.id, label: item.name || item.id }))
       list.unshift({ value: GLOBAL, label: this.$t('i18n_wl_global') })
       return list
+    },
+    channelAssetOptions() {
+      // 通道用途决定资产类型：SSH_* 只看 SSH 资产，FTP_* 只看 FTP 资产
+      const usage = this.temp && this.temp.usage ? this.temp.usage : ''
+      const list = usage.startsWith('SSH') ? this.sshAssets : usage.startsWith('FTP') ? this.ftpAssets : []
+      return (list || []).map((item) => ({ value: item.id, label: item.name || item.id }))
     },
     channelWorkspaceOptions() {
       // 通道按空间记录存在，全局基线不在本页签展示
@@ -554,6 +575,7 @@ export default {
     // 资产管理是系统级页面：默认「全部空间」，不依赖当前工作空间
     this.filterWorkspace = ALL
     this.loadSpaces()
+    this.loadChannelAssets()
     whitelistOptions().then((res) => {
       if (res.code === 200) {
         this.usages = res.data.usages || []
@@ -642,11 +664,30 @@ export default {
     onWorkspaceChange() {
       this.temp.scopeId = undefined
     },
-    onUsageChange() {
+    onUsageChange(usage) {
       this.temp.valueList = []
+      this.temp.scopeId = undefined
+      if (String(usage || '').startsWith('SSH') || String(usage || '').startsWith('FTP')) {
+        // 通道用途只能落在通道作用域上（服务端同样校验）
+        this.temp.scopeType = 'ASSET'
+      } else if (this.temp.scopeType === 'ASSET') {
+        this.temp.scopeType = 'SPACE'
+      }
     },
     onScopeChange() {
       this.temp.scopeId = undefined
+    },
+    loadChannelAssets() {
+      machineSshListData({ page: 1, limit: 100 }).then((res) => {
+        if (res.code === 200) {
+          this.sshAssets = (res.data && (res.data.result || res.data)) || []
+        }
+      })
+      machineFtpListData({ page: 1, limit: 100 }).then((res) => {
+        if (res.code === 200) {
+          this.ftpAssets = (res.data && (res.data.result || res.data)) || []
+        }
+      })
     },
     loadSpaces() {
       getWorkSpaceListAll().then((res) => {

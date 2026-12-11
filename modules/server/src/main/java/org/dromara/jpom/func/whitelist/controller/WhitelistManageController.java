@@ -180,7 +180,20 @@ public class WhitelistManageController extends BaseServerController {
             Assert.state(user != null && user.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
         }
         Map<String, Object> data = new HashMap<>(6);
-        List<WhitelistEntry> entries = whitelistResolveService.entries(space, machineId, usage);
+        // usage 为空表示「这台机器当前生效的全部条目」：机器抽屉的「当前生效条目」就是这么用的
+        List<WhitelistEntry> entries = new ArrayList<>();
+        if (StrUtil.isEmpty(usage)) {
+            for (String usageItem : WhitelistConst.MACHINE_DIMENSION_USAGES) {
+                // 逐用途容错：机器离线时只有该用途取不到历史值，不能整块打空
+                entries.addAll(whitelistResolveService.entriesLenient(space, machineId, usageItem));
+            }
+        } else if (StrUtil.isNotEmpty(machineId)
+            && (WhitelistConst.serverUsage(usage) || WhitelistConst.channelUsage(usage))) {
+            // 显式按机器查「服务端校验型 / 通道用途」没有意义：这批条目与具体机器无关，返回空避免误导
+            entries.clear();
+        } else {
+            entries.addAll(whitelistResolveService.entries(space, machineId, usage));
+        }
         List<Map<String, Object>> entryList = new ArrayList<>();
         for (WhitelistEntry entry : entries) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -194,7 +207,18 @@ public class WhitelistManageController extends BaseServerController {
             entryList.add(item);
         }
         data.put("entries", entryList);
-        data.put("configured", whitelistResolveService.configured(space, usage));
+        if (StrUtil.isEmpty(usage)) {
+            boolean configured = false;
+            for (String usageItem : WhitelistConst.MACHINE_DIMENSION_USAGES) {
+                if (whitelistResolveService.configured(space, usageItem)) {
+                    configured = true;
+                    break;
+                }
+            }
+            data.put("configured", configured);
+        } else {
+            data.put("configured", whitelistResolveService.configured(space, usage));
+        }
         if (StrUtil.isNotEmpty(machineId)) {
             data.put("bindingWorkspaces", whitelistResolveService.bindingWorkspaces(machineId));
             data.put("snapshot", whitelistSnapshotServer.getByMachine(machineId));
@@ -293,6 +317,9 @@ public class WhitelistManageController extends BaseServerController {
         if (WhitelistConst.channelUsage(usage)) {
             Assert.state(StrUtil.equals(finalScopeType, WhitelistConst.SCOPE_ASSET), I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
             Assert.hasText(scopeId, I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
+        } else {
+            // 反过来也要拦：通道作用域 + 非通道用途的条目永远不会被任何读取点消费
+            Assert.state(!StrUtil.equals(finalScopeType, WhitelistConst.SCOPE_ASSET), I18nMessageUtil.get("i18n.whitelist_value_illegal.4e30"));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, String>> failures = new ArrayList<>();

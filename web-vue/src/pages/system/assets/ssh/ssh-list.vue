@@ -463,16 +463,10 @@
                 "
               />
             </a-form-item>
-            <a-form-item :label="$t('i18n_649231bdee')" name="suffix">
-              <template #help>
-                {{ $t('i18n_4f095befc0') }}<span style="color: red">{{ $t('i18n_6adcbc6663') }}</span>
-              </template>
-              <a-textarea
-                v-model:value="temp.allowEditSuffix"
-                :rows="5"
-                style="resize: none"
-                :placeholder="$t('i18n_01081f7817')"
-              />
+            <a-form-item :label="$t('i18n_649231bdee')">
+              <template #help>{{ $t('i18n_wl_suffix_readonly_help') }}</template>
+              <a-textarea :value="temp.allowEditSuffix" :rows="3" style="resize: none" readonly />
+              <a-button size="small" type="link" @click="goGrantManage">{{ $t('i18n_wl_go_manage') }}</a-button>
             </a-form-item>
           </a-form>
         </CustomModal>
@@ -815,6 +809,9 @@ export default {
     this.getWorkEnvList()
   },
   methods: {
+    goGrantManage() {
+      this.$router.push({ path: '/system/assets/whitelist' })
+    },
     /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
     resetFilter() {
       this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
@@ -895,7 +892,10 @@ export default {
       this.$refs['editSshForm'].validate().then(() => {
         // 提交数据
         this.confirmLoading = true
-        machineSshEdit(this.temp)
+        const payload = { ...this.temp }
+        // 可编辑后缀已统一到授权管理，旧接口参数不再提交（服务端也已停止写入）
+        delete payload.allowEditSuffix
+        machineSshEdit(payload)
           .then((res) => {
             if (res.code === 200) {
               $notification.success({

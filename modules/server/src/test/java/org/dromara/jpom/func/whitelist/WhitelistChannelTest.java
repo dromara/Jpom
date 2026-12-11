@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -100,6 +101,30 @@ public class WhitelistChannelTest {
         Assertions.assertEquals(Arrays.asList("rm -rf", "sudo"), WhitelistChannelMigration.splitCommands("rm -rf,sudo"));
         Assertions.assertEquals(0, WhitelistChannelMigration.splitCommands("").size());
         Assertions.assertEquals(0, WhitelistChannelMigration.splitCommands(null).size());
+    }
+
+    @Test
+    public void testAllUsagesComplete() {
+        // 机器抽屉的「当前生效条目」按 ALL_USAGES 逐个解析；漏一个用途就会静默少一行
+        List<String> expected = Arrays.asList(WhitelistConst.USAGE_PROJECT_PATH, WhitelistConst.USAGE_PROJECT_LOG,
+            WhitelistConst.USAGE_FILE_EDIT_SUFFIX, WhitelistConst.USAGE_OUTGIVING, WhitelistConst.USAGE_STATIC_DIR,
+            WhitelistConst.USAGE_REMOTE_DOWNLOAD, WhitelistConst.USAGE_RELEASE_PATH, WhitelistConst.USAGE_SSH_FILE_DIR,
+            WhitelistConst.USAGE_SSH_EDIT_SUFFIX, WhitelistConst.USAGE_SSH_CMD_DENY, WhitelistConst.USAGE_FTP_FILE_DIR,
+            WhitelistConst.USAGE_FTP_EDIT_SUFFIX);
+        Assertions.assertEquals(expected.size(), WhitelistConst.ALL_USAGES.size(), "ALL_USAGES 数量应为 12（新增用途要同步）");
+        Assertions.assertEquals(expected, WhitelistConst.ALL_USAGES, "ALL_USAGES 顺序与内容必须完整");
+        Assertions.assertEquals(expected.size(), new HashSet<>(expected).size(), "ALL_USAGES 不允许重复");
+        // 机器/空间维度只看非通道用途：SSH/FTP 通道条目与机器无关，混进来就是「机器抽屉显示 SSHFTP 配置」的 bug
+        // 机器维度只含「下发插件端」的 3 类：服务端校验型（分发/静态/下载/发布）与通道用途都与具体机器无关
+        Assertions.assertEquals(3, WhitelistConst.MACHINE_DIMENSION_USAGES.size(), "机器维度用途应为 3 个（下发插件端）");
+        for (String usage : WhitelistConst.MACHINE_DIMENSION_USAGES) {
+            Assertions.assertTrue(WhitelistConst.machineUsage(usage), "机器维度只能是下发插件端用途：" + usage);
+            Assertions.assertFalse(WhitelistConst.serverUsage(usage));
+            Assertions.assertFalse(WhitelistConst.channelUsage(usage));
+        }
+        Assertions.assertFalse(WhitelistConst.MACHINE_DIMENSION_USAGES.contains(WhitelistConst.USAGE_STATIC_DIR));
+        Assertions.assertFalse(WhitelistConst.MACHINE_DIMENSION_USAGES.contains(WhitelistConst.USAGE_OUTGIVING));
+        Assertions.assertFalse(WhitelistConst.MACHINE_DIMENSION_USAGES.contains(WhitelistConst.USAGE_SSH_FILE_DIR));
     }
 
     @Test

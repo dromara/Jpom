@@ -206,8 +206,10 @@ public class MachineSshController extends BaseGroupNameController {
         Opt.ofNullable(privateKey).ifPresent(sshModel::setPrivateKey);
 
         // 获取允许编辑的后缀
-        List<String> allowEditSuffixList = AgentWhitelist.parseToList(allowEditSuffix, I18nMessageUtil.get("i18n.suffix_cannot_be_empty.ec72"));
-        sshModel.allowEditSuffix(allowEditSuffixList);
+        // 可编辑后缀已统一到「授权管理 → SSH/FTP 通道」，这里只保留参数兼容旧客户端，不再写入旧列
+        if (StrUtil.isNotEmpty(allowEditSuffix)) {
+            log.debug("ignore deprecated allowEditSuffix on ssh asset edit, size: {}", allowEditSuffix.length());
+        }
         sshModel.setPort(port);
         sshModel.setUser(user);
         sshModel.setName(name);

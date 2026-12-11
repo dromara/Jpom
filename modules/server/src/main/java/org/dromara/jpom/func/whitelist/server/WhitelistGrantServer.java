@@ -190,6 +190,10 @@ public class WhitelistGrantServer extends BaseWorkspaceService<WhitelistGrantMod
             if (WhitelistConst.SCOPE_GROUP.equals(scopeType)) {
                 return StrUtil.isEmpty(groupName) || !StrUtil.equals(item.getScopeId(), groupName);
             }
+            if (WhitelistConst.SCOPE_ASSET.equals(scopeType)) {
+                // 通道作用域的 scopeId 是通道资产 id，与机器无关：机器维度一律不生效
+                return !StrUtil.equals(item.getScopeId(), machineId);
+            }
             return false;
         });
         return list;
