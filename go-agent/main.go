@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -87,6 +88,14 @@ func main() {
 	application.Log().Info("jpom go agent starting",
 		"version", version, "base", application.BaseDir, "listen", application.ListenAddr())
 
+	// 软内存上限（jpom.system.max-memory-bytes）。Go 没有 JVM 的 -Xmx，
+	// 异常的大分配会直接向内核要内存并拖死整机；设置软限让运行时提前加大 GC。
+	// 真正的边界在各读取入口（internal/textfile），本项只是兜底。
+	if limit := application.Config.Jpom.System.MaxMemoryBytes; limit > 0 {
+		debug.SetMemoryLimit(limit)
+		application.Log().Info("go runtime memory limit applied", "bytes", limit)
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
@@ -103,21 +112,22 @@ func main() {
 		}
 		local := tunnel.LoopbackAddr(application.ListenAddr())
 		client, tunnelErr := tunnel.New(tunnel.Options{
-			ServerURL:      settings.ServerURL,
-			MachineID:      settings.MachineID,
-			Key:            settings.Key,
-			AgentVersion:   version,
-			OS:             application.OsName(),
-			Arch:           runtime.GOARCH,
-			LocalHTTPBase:  "http://" + local,
-			LocalWSBase:    "ws://" + local,
-			Authorize:      application.Auth.Authorize,
-			UserAgent:      application.UserAgent(),
-			AuthUser:       application.Auth.Name,
-			AuthToken:      application.Auth.Authorize,
-			MaxConcurrency: settings.MaxConcurrency,
-			Timeout:        timeout,
-			Logger:         application.Log(),
+			ServerURL:           settings.ServerURL,
+			MachineID:           settings.MachineID,
+			Key:                 settings.Key,
+			AgentVersion:        version,
+			OS:                  application.OsName(),
+			Arch:                runtime.GOARCH,
+			LocalHTTPBase:       "http://" + local,
+			LocalWSBase:         "ws://" + local,
+			Authorize:           application.Auth.Authorize,
+			UserAgent:           application.UserAgent(),
+			AuthUser:            application.Auth.Name,
+			AuthToken:           application.Auth.Authorize,
+			MaxConcurrency:      settings.MaxConcurrency,
+			MaxRequestBodyBytes: settings.MaxRequestBody(),
+			Timeout:             timeout,
+			Logger:              application.Log(),
 		})
 		if tunnelErr != nil {
 			application.Log().Error("reverse tunnel disabled", "error", tunnelErr)

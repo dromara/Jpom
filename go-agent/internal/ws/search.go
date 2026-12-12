@@ -19,6 +19,13 @@ import (
 	"strings"
 )
 
+// maxSearchLinesDefault 是日志搜索一次扫描的区间行数上限。
+//
+// 日志文件动辄数 GB，若把区间行全部留在内存再匹配（历史实现），一次搜索就能
+// 按文件大小吃满内存（实测 500 MB 日志 → 651 MB 堆）。改为边读边匹配后仍需要
+// 一个扫描上限：它同时约束 CPU/IO 时间与输出量，超限时向调用方回报截断。
+const maxSearchLinesDefault = 20000
+
 // lineTuple is one numbered log line.
 type lineTuple struct {
 	no   int
@@ -62,64 +69,100 @@ func (m *Manager) searchProjectLog(session *Session, project map[string]any, req
 	head := bodyInt(request, "head")
 	tail := bodyInt(request, "tail")
 	first := bodyBool(request, "first")
+	limit := m.searchLineLimit()
 	go func() {
-		// 流式按行读取（Java FileSearchUtil 只保留区间行），避免整文件读入内存。
-		lines, err := scanSearchLines(file, head, tail, first, charset)
+		// 流式按行读取 + 边读边匹配：区间行不再整段驻留内存（Java 只保留区间行，
+		// 这里连区间行也不留，逐行匹配后立即回传）。
+		emitter := newSearchEmitter(keyword, beforeCount, afterCount, func(tuple lineTuple) error {
+			return session.Send(tuple.text)
+		})
+		scanned, truncated, err := scanSearchLinesStream(file, calculateSearchRange(head, tail, first), limit, charset, emitter.feed)
 		if err != nil {
 			_ = session.Send(m.translate(session, "i18n.command_execution_failed_details.77ed"))
 			_ = session.Send(err.Error())
 			return
 		}
-		shown := matchSearchLines(lines, keyword, beforeCount, afterCount, func(tuple lineTuple) {
-			_ = session.Send(tuple.text)
-		})
 		// Java: search_result_display(区间行数, 命中显示行数)。
-		_ = session.Send(m.translate(session, "i18n.search_result_display.d2c3", len(lines), shown))
+		_ = session.Send(m.translate(session, "i18n.search_result_display.d2c3", scanned, emitter.shown))
+		if truncated {
+			_ = session.Send(m.translate(session, "i18n.search_truncated_by_limit.7c1d", limit))
+		}
 	}()
 }
 
-// matchSearchLines echoes the matched lines plus the configured before/after
-// context and returns the number of distinct echoed lines (Java cacheLineNum).
-func matchSearchLines(lines []lineTuple, keyword string, beforeCount, afterCount int, echo func(lineTuple)) int {
+// searchLineLimit 返回日志搜索扫描行数上限（配置 jpom.project.log.max-search-lines）。
+func (m *Manager) searchLineLimit() int {
+	if m.App != nil && m.App.Config != nil && m.App.Config.Jpom.Project.Log.MaxSearchLines > 0 {
+		return m.App.Config.Jpom.Project.Log.MaxSearchLines
+	}
+	return maxSearchLinesDefault
+}
+
+// searchEmitter 把「关键词匹配 + 前后文窗口 + 去重」做成逐行状态机，
+// 语义与 Java FileSearchUtil#searchList / LimitQueue 一致，但不持有区间行。
+type searchEmitter struct {
+	matcher     func(string) bool
+	beforeCount int
+	afterCount  int
+	// before 是最近 beforeCount 行的窗口，下标 0 为最近一行（LimitQueue#offerFirst）。
+	before  []lineTuple
+	lastHit int
+	seen    map[int]struct{}
+	shown   int
+	echo    func(lineTuple) error
+}
+
+func newSearchEmitter(keyword string, beforeCount, afterCount int, echo func(lineTuple) error) *searchEmitter {
 	if beforeCount < 0 {
 		beforeCount = 0
 	}
 	if afterCount < 0 {
 		afterCount = 0
 	}
-	matcher := buildMatcher(keyword)
-	seen := make(map[int]struct{}, len(lines))
-	shown := 0
-	emit := func(tuple lineTuple) {
-		if _, ok := seen[tuple.no]; ok {
-			return
-		}
-		seen[tuple.no] = struct{}{}
-		shown++
-		echo(tuple)
+	return &searchEmitter{
+		matcher:     buildMatcher(keyword),
+		beforeCount: beforeCount,
+		afterCount:  afterCount,
+		seen:        make(map[int]struct{}),
+		echo:        echo,
 	}
-	hitIndex := 0
-	beforeQueue := make([]lineTuple, 0, beforeCount)
-	for _, tuple := range lines {
-		if matcher(tuple.text) {
-			for _, before := range beforeQueue {
-				emit(before)
-			}
-			emit(tuple)
-			hitIndex = tuple.no
-		}
-		if hitIndex > 0 && tuple.no > hitIndex && tuple.no <= hitIndex+afterCount {
-			emit(tuple)
-		}
-		if beforeCount > 0 {
-			// 头部插入（最近的在前），与 Hutool LimitQueue.offerFirst 一致。
-			beforeQueue = append([]lineTuple{tuple}, beforeQueue...)
-			if len(beforeQueue) > beforeCount {
-				beforeQueue = beforeQueue[:beforeCount]
+}
+
+// feed 处理一行（必须按行号升序调用）。
+func (e *searchEmitter) feed(tuple lineTuple) error {
+	if e.matcher(tuple.text) {
+		for index := 0; index < len(e.before); index++ {
+			if err := e.emit(e.before[index]); err != nil {
+				return err
 			}
 		}
+		if err := e.emit(tuple); err != nil {
+			return err
+		}
+		e.lastHit = tuple.no
 	}
-	return shown
+	if e.lastHit > 0 && tuple.no > e.lastHit && tuple.no <= e.lastHit+e.afterCount {
+		if err := e.emit(tuple); err != nil {
+			return err
+		}
+	}
+	if e.beforeCount > 0 {
+		e.before = append([]lineTuple{tuple}, e.before...)
+		if len(e.before) > e.beforeCount {
+			e.before = e.before[:e.beforeCount]
+		}
+	}
+	return nil
+}
+
+// emit 回传一行并去重（Java cacheLineNum）。
+func (e *searchEmitter) emit(tuple lineTuple) error {
+	if _, ok := e.seen[tuple.no]; ok {
+		return nil
+	}
+	e.seen[tuple.no] = struct{}{}
+	e.shown++
+	return e.echo(tuple)
 }
 
 // buildMatcher builds the keyword matcher: empty keyword matches everything,
@@ -178,23 +221,30 @@ func calculateSearchRange(head, tail int, first bool) searchRange {
 	return searchRange{last: tail}
 }
 
-// scanSearchLines reads the selected line range from the file line by line,
-// keeping only the window in memory (no os.ReadFile of the whole log).
-func scanSearchLines(path string, head, tail int, first bool, charset string) ([]lineTuple, error) {
+// scanSearchLinesStream 逐行读取区间并回调，内存只与窗口/上限有关，与文件大小无关。
+//
+// 返回区间行数（对应 Java CollUtil.size(strings)）与是否因超出 limit 被截断。
+// last > 0 时语义为「保留最后 N 行」，因此需要小块环形缓冲，读取结束再回放；
+// 其余窗口都是边读边回调，不保留任何行。
+func scanSearchLinesStream(path string, window searchRange, limit int, charset string, feed func(lineTuple) error) (int, bool, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return 0, false, err
 	}
 	defer func() { _ = file.Close() }()
-	window := calculateSearchRange(head, tail, first)
 	if window.start < 1 {
 		window.start = 1
 	}
 	if window.last < 0 {
 		window.last = 0
 	}
+	if limit <= 0 {
+		limit = maxSearchLinesDefault
+	}
 	reader := bufio.NewReaderSize(file, 64*1024)
-	lines := make([]lineTuple, 0, 32)
+	var ring []lineTuple
+	scanned := 0
+	truncated := false
 	lineNo := 0
 	for {
 		raw, readErr := reader.ReadBytes('\n')
@@ -205,22 +255,40 @@ func scanSearchLines(path string, head, tail int, first bool, charset string) ([
 			tuple := lineTuple{no: lineNo, text: decodeLine(raw, charset)}
 			switch {
 			case window.last > 0:
-				// readLastLine：环形保留最后 N 行。
-				lines = append(lines, tuple)
-				if len(lines) > window.last {
-					lines = lines[1:]
+				// readLastLine：环形保留最后 N 行，且不超过扫描上限。
+				ring = append(ring, tuple)
+				if len(ring) > window.last {
+					ring = ring[1:]
+				}
+				if len(ring) > limit {
+					ring = ring[len(ring)-limit:]
+					truncated = true
 				}
 			case lineNo >= window.start && (window.end < 0 || lineNo <= window.end):
-				lines = append(lines, tuple)
+				if scanned >= limit {
+					truncated = true
+					return scanned, truncated, nil
+				}
+				if err := feed(tuple); err != nil {
+					return scanned, truncated, err
+				}
+				scanned++
 			case window.end >= 0 && lineNo > window.end:
-				return lines, nil
+				return scanned, truncated, nil
 			}
 		}
 		if readErr != nil {
 			if readErr == io.EOF {
-				return lines, nil
+				break
 			}
-			return nil, readErr
+			return scanned, truncated, readErr
 		}
 	}
+	for _, tuple := range ring {
+		if err := feed(tuple); err != nil {
+			return scanned, truncated, err
+		}
+		scanned++
+	}
+	return scanned, truncated, nil
 }

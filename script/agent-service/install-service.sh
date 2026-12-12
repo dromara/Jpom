@@ -21,6 +21,7 @@
 # 用法：
 #   bin/install-service.sh [--base DIR] [--engine auto|java|go] [--instance N]
 #                          [--user USER] [--group GROUP] [--java-home DIR]
+#                          [--memory-high SIZE] [--memory-max SIZE]
 #                          [--dry-run] [--force]
 #
 #   --base      插件端根目录（含 bin/、lib/ 或 bin/agent），默认脚本所在目录的上一级
@@ -33,6 +34,11 @@
 #   --java-home JDK 根目录（仅 java 引擎），默认取 $JAVA_HOME；未设置时依次尝试
 #               /usr/bin/java 与 PATH 中的 java 反推 JDK 根，都拿不到则报错并要求传 --java-home
 #   --dry-run   只打印生成的单元内容，不写文件、不需要 root
+#   --memory-high/--memory-max
+#               cgroup 软/硬内存上限（systemd 写法，如 1G、1536M）。
+#               缺省：go 引擎 1G / 1536M（Go 没有 JVM 的 -Xmx，异常大分配会吃满整机，
+#               硬限保证被 OOM 杀掉的是插件端自己而不是整机）；java 引擎不设置
+#               （-Xmx 已封顶，再加 cgroup 硬限会误杀）。传 0 表示不设置。
 #   --force     单元已存在时覆盖
 #
 # 限制（Java 多实例）：
@@ -44,6 +50,8 @@ set -euo pipefail
 
 BASE=""
 ENGINE="auto"
+MEMORY_HIGH=""
+MEMORY_MAX=""
 INSTANCE=1
 RUN_USER="${SUDO_USER:-${USER:-}}"
 RUN_GROUP=""
@@ -71,6 +79,8 @@ while [ $# -gt 0 ]; do
     --user) RUN_USER="${2:?--user 需要一个用户名}"; shift 2 ;;
     --group) RUN_GROUP="${2:?--group 需要一个组名}"; shift 2 ;;
     --java-home) JAVA_HOME_ARG="${2:?--java-home 需要一个目录}"; shift 2 ;;
+    --memory-high) MEMORY_HIGH="${2:?--memory-high 需要一个值（如 1G）}"; shift 2 ;;
+    --memory-max) MEMORY_MAX="${2:?--memory-max 需要一个值（如 1536M）}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --force) FORCE=1; shift ;;
     -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
@@ -83,6 +93,8 @@ done
 [ -z "$RUN_USER" ] || require_single_line --user "$RUN_USER"
 [ -z "$RUN_GROUP" ] || require_single_line --group "$RUN_GROUP"
 [ -z "$JAVA_HOME_ARG" ] || require_single_line --java-home "$JAVA_HOME_ARG"
+[ -z "$MEMORY_HIGH" ] || require_single_line --memory-high "$MEMORY_HIGH"
+[ -z "$MEMORY_MAX" ] || require_single_line --memory-max "$MEMORY_MAX"
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 [ -n "$BASE" ] || BASE=$(cd "$script_dir/.." && pwd)
@@ -121,6 +133,15 @@ if [ "$ENGINE" = "java" ] && [ "$INSTANCE" != "1" ]; then
       原因：Agent.sh 用固定进程标记 JPOM_AGENT_APPLICATION 识别进程，同机第二个 Java 实例会误判「已在运行」、stop 会双杀。
       请使用独立用户/独立机器，或改用 --engine go 的独立实例；后续版本再做 Java 多实例支持。"
 fi
+# 内存上限缺省值：只有 Go 引擎默认加（没有 JVM 堆上限）；Java 引擎由 -Xmx 兜底，
+# 额外加 cgroup 硬限会在构建/大文件场景下误杀，需显式传参才设置。
+if [ "$ENGINE" = "go" ]; then
+  [ -n "$MEMORY_HIGH" ] || MEMORY_HIGH="1G"
+  [ -n "$MEMORY_MAX" ] || MEMORY_MAX="1536M"
+fi
+[ "$MEMORY_HIGH" = "0" ] && MEMORY_HIGH=""
+[ "$MEMORY_MAX" = "0" ] && MEMORY_MAX=""
+
 UNIT_PATH="/etc/systemd/system/$UNIT"
 
 [ -n "$RUN_USER" ] || die "无法确定运行用户，请用 --user 指定"
@@ -181,6 +202,11 @@ User=${RUN_USER}
 Group=${RUN_GROUP}
 Environment="JPOM_SERVICE=${UNIT}"
 EOF
+  # 内存上限：Go 引擎默认 MemoryHigh=1G / MemoryMax=1536M。
+  # 硬限保证异常大分配时被 OOM 杀掉的是插件端自己（systemd 会按 Restart=always 拉起），
+  # 而不是让整机 swap 抖动到连不上去。软限让内核提前回收而不是等到触顶。
+  [ -z "$MEMORY_HIGH" ] || printf 'MemoryHigh=%s\n' "$MEMORY_HIGH"
+  [ -z "$MEMORY_MAX" ] || printf 'MemoryMax=%s\n' "$MEMORY_MAX"
   # Java 引擎必须显式注入 JDK：systemd 的默认 PATH 不足以让 Agent.sh 找到 java
   # （Go 引擎不注入：静态二进制不依赖 JDK 与 PATH）
   if [ "$ENGINE" = "java" ]; then

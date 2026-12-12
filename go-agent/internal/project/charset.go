@@ -12,6 +12,7 @@ package project
 
 import (
 	"github.com/dromara/Jpom/go-agent/internal/proc"
+	"github.com/dromara/Jpom/go-agent/internal/textfile"
 )
 
 // ConsoleCharset 返回子进程/脚本输出解码字符集（jpom.system.console-charset，空则系统默认）。
@@ -41,7 +42,7 @@ func (r *Runtime) TailLogLines(info map[string]any, n int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return proc.TailLinesCharset(file, n, r.ResolveLogCharset(info))
+	return textfile.TailLines(file, n, r.ResolveLogCharset(info))
 }
 
 // ReadLogLinesFrom 从第 startLine 行开始读取项目控制台日志（按项目日志字符集解码），
@@ -51,7 +52,7 @@ func (r *Runtime) ReadLogLinesFrom(info map[string]any, startLine, max int) ([]s
 	if err != nil {
 		return nil, startLine, 0, err
 	}
-	return proc.ReadLinesFromCharset(file, startLine, max, r.ResolveLogCharset(info))
+	return textfile.LinesFrom(file, startLine, max, r.ResolveLogCharset(info))
 }
 
 // AppendLogLines 按项目日志字符集追加日志行（供 WS/脚本域写控制台日志复用）。

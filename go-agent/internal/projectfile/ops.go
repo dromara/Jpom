@@ -11,6 +11,7 @@
 package projectfile
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/dromara/Jpom/go-agent/internal/netx"
+	"github.com/dromara/Jpom/go-agent/internal/textfile"
 )
 
 // UploadOptions are the form fields of /manage/file/sharding-merge.
@@ -289,15 +291,26 @@ func (s *Service) ReadFile(id, filePath, filename string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	content, err := os.ReadFile(target)
+	// 有界整读：Go 运行时没有堆上限，整读一个大日志会把整机内存吃满
+	// （实测 512 MB 日志 → 进程 RSS 3.13 GB）。超过上限提示下载查看。
+	maxBytes := textfile.DefaultMaxViewBytes
+	if s.app != nil {
+		maxBytes = s.app.Config.ProjectMaxViewBytes()
+	}
+	content, err := textfile.ReadAllLimited(target, charset, maxBytes)
 	if err != nil {
+		var tooLarge *textfile.TooLargeError
+		if errors.As(err, &tooLarge) {
+			return "", invalidf("i18n.file_too_large_to_view.9c4d",
+				textfile.HumanSize(tooLarge.Size), textfile.HumanSize(tooLarge.Max))
+		}
 		// The Java agent lets hutool/FileReader throw, which Spring's generic
 		// handler renders as "服务异常：File not exist: <path>" (code 500). The
 		// Java path keeps the double slash of lib//filename.
 		s.Log().Warn("read project file failed", "path", target, "error", err)
 		return "", failSuffix("i18n.service_exception.3821", "File not exist: "+javaFilePath(lib, filePath, filename))
 	}
-	return decodeText(content, charset)
+	return content, nil
 }
 
 // UpdateConfigFile writes the text content of a project file, mirroring

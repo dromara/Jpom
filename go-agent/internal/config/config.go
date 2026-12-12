@@ -22,6 +22,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/dromara/Jpom/go-agent/internal/textfile"
 )
 
 // Config mirrors the subset of application.yml that is meaningful for an agent.
@@ -53,6 +55,11 @@ type Build struct {
 	MaxConcurrency int `yaml:"max-concurrency"`
 	// KeepLogDays 是节点侧构建日志/历史产物的保留天数，默认 7 天。
 	KeepLogDays int `yaml:"keep-log-days"`
+	// KeepJobs 是已完成 job 在内存中保留的个数上限，默认 8。
+	// 构建 job 持有日志文件句柄与事件环，不释放会随构建次数累积 fd 与内存。
+	KeepJobs int `yaml:"keep-jobs"`
+	// KeepCompletedSeconds 是已完成 job 在内存中保留的秒数上限，默认 600。
+	KeepCompletedSeconds int `yaml:"keep-completed-seconds"`
 }
 
 // BuildMaxConcurrency 返回节点构建并发上限（默认 1）。
@@ -61,6 +68,22 @@ func (c *Config) BuildMaxConcurrency() int {
 		return 1
 	}
 	return c.Jpom.Build.MaxConcurrency
+}
+
+// BuildKeepJobs 返回已完成 job 的内存保留个数（默认 8）。
+func (c *Config) BuildKeepJobs() int {
+	if c == nil || c.Jpom.Build.KeepJobs <= 0 {
+		return 8
+	}
+	return c.Jpom.Build.KeepJobs
+}
+
+// BuildKeepCompletedSeconds 返回已完成 job 的内存保留秒数（默认 600）。
+func (c *Config) BuildKeepCompletedSeconds() int {
+	if c == nil || c.Jpom.Build.KeepCompletedSeconds <= 0 {
+		return 600
+	}
+	return c.Jpom.Build.KeepCompletedSeconds
 }
 
 // BuildKeepLogDays 返回节点侧日志/产物保留天数（默认 7）。
@@ -82,6 +105,17 @@ type Tunnel struct {
 	PushEnabled *bool `yaml:"push-enabled"`
 	// PushInterval 主动推送间隔（秒），缺省 30
 	PushInterval int `yaml:"push-interval"`
+	// MaxRequestBodyBytes 是经隧道转发的单请求体上限（字节），缺省 1 GiB。
+	// 请求体按分片流式转发，本项只做兜底，防止异常客户端无限投递。
+	MaxRequestBodyBytes int64 `yaml:"max-request-body-bytes"`
+}
+
+// MaxRequestBody 返回隧道单请求体上限（默认 1 GiB）。
+func (t Tunnel) MaxRequestBody() int64 {
+	if t.MaxRequestBodyBytes <= 0 {
+		return 1 << 30
+	}
+	return t.MaxRequestBodyBytes
 }
 
 // PushOn reports whether node status push is enabled (default true).
@@ -118,9 +152,25 @@ type Project struct {
 	// VersionCount 是构建发布后保留的完整版本快照个数，0 表示关闭。
 	VersionCount int `yaml:"version-count"`
 	// VersionPath 是版本快照存储根目录，为空时使用 data/project_file_version。
-	VersionPath             string     `yaml:"version-path"`
-	StatusDetectionInterval int        `yaml:"status-detection-interval"`
-	Log                     ProjectLog `yaml:"log"`
+	VersionPath             string      `yaml:"version-path"`
+	StatusDetectionInterval int         `yaml:"status-detection-interval"`
+	Log                     ProjectLog  `yaml:"log"`
+	File                    ProjectFile `yaml:"file"`
+}
+
+// ProjectFile mirrors jpom.project.file（项目文件域配置）。
+type ProjectFile struct {
+	// MaxViewBytes 是在线查看一个文本文件的字节上限，缺省 10 MiB。
+	// 超过上限不再整读，提示下载查看：Go 运行时没有堆上限，整读会把整机内存吃满。
+	MaxViewBytes int64 `yaml:"max-view-bytes"`
+}
+
+// ProjectMaxViewBytes 返回在线查看文本文件的上限（默认 10 MiB）。
+func (c *Config) ProjectMaxViewBytes() int64 {
+	if c == nil || c.Jpom.Project.File.MaxViewBytes <= 0 {
+		return textfile.DefaultMaxViewBytes
+	}
+	return c.Jpom.Project.File.MaxViewBytes
 }
 
 type ProjectLog struct {
@@ -129,6 +179,9 @@ type ProjectLog struct {
 	AutoBackupToFile      bool   `yaml:"auto-backup-to-file"`
 	SaveDays              int    `yaml:"save-days"`
 	FileCharset           string `yaml:"file-charset"`
+	// MaxSearchLines 是日志搜索一次扫描的区间行数上限（默认 20000）。
+	// 日志文件大小与内存解耦：搜索改为流式匹配后，本项同时约束扫描时间与输出量。
+	MaxSearchLines int `yaml:"max-search-lines"`
 }
 
 type System struct {
@@ -140,6 +193,10 @@ type System struct {
 	AllowedDowngrade bool   `yaml:"allowed-downgrade"`
 	CommandUseSudo   bool   `yaml:"command-use-sudo"`
 	Lang             string `yaml:"lang"`
+	// MaxMemoryBytes 是 Go 运行时的软内存上限（debug.SetMemoryLimit），0 表示不设置。
+	// 只作为兜底：真正的修复是各读取入口的边界；本项让「再涨就快 GC」,
+	// 配合 systemd 的 MemoryMax 保证异常路径也不会拖死整机。
+	MaxMemoryBytes int64 `yaml:"max-memory-bytes"`
 }
 
 // Monitor mirrors jpom.monitor. It is a pointer in Config so that the agent can
@@ -297,7 +354,7 @@ func Default() *Config {
 	return &Config{
 		Jpom: Jpom{
 			Authorize: Authorize{AgentName: "jpomAgent"},
-			Tunnel:    Tunnel{TimeoutSeconds: 30, MaxConcurrency: 16},
+			Tunnel:    Tunnel{TimeoutSeconds: 30, MaxConcurrency: 16, MaxRequestBodyBytes: 1 << 30},
 			Project: Project{
 				StatusWaitTime:          10,
 				FileBackupCount:         0,
@@ -310,17 +367,20 @@ func Default() *Config {
 					AutoBackupSize:        "50MB",
 					AutoBackupToFile:      true,
 					SaveDays:              7,
+					MaxSearchLines:        20000,
 				},
-			},
-			InitReadLine: 10,
-			Build: Build{
-				MaxConcurrency: 1,
-				KeepLogDays:    7,
 			},
 			System: System{
 				OldJarsCount: 2,
 				LogCharset:   "UTF-8",
 				Lang:         "",
+			},
+			InitReadLine: 10,
+			Build: Build{
+				MaxConcurrency:       1,
+				KeepLogDays:          7,
+				KeepJobs:             8,
+				KeepCompletedSeconds: 600,
 			},
 		},
 		Server: Server{Port: 2123},

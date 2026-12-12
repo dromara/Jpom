@@ -34,6 +34,8 @@ jpom:
     push-enabled: true
     # 主动推送间隔（秒）
     push-interval: 30
+    # 经隧道转发的单请求体上限（字节），缺省 1 GiB；请求体按分片流式转发，本项只做兜底
+    max-request-body-bytes: 1073741824
   project:
     # 停止、启动项目(项目状态检测)等待的时长 单位秒
     status-wait-time: 10
@@ -58,6 +60,13 @@ jpom:
       save-days: 7
       # 日志文件的编码格式 （windows 的默认值为 GBK，其他系统默认均为 UTF8）
       file-charset:
+      # 日志搜索一次扫描的区间行数上限，缺省 20000；日志大小与内存解耦，超限会提示截断
+      max-search-lines: 20000
+    # 项目文件域配置
+    file:
+      # 在线查看一个文本文件的字节上限，缺省 10 MiB；超过上限提示下载查看
+      # （Go 插件端没有 JVM 堆上限，整读大日志会把整机内存吃满）
+      max-view-bytes: 10485760
   # 查看日志时初始读取最后多少行（默认10，0不读取）
   init-read-line: 10
   # 构建执行（构建节点）：构建任务在本插件端执行时的节点侧配置
@@ -67,6 +76,10 @@ jpom:
     max-concurrency: 1
     # 节点侧构建日志与历史产物保留天数（<= 0 关闭自动清理）
     keep-log-days: 7
+    # 已完成构建 job 在内存中保留的个数上限（缺省 8）：job 持有日志句柄与事件环，必须有上限
+    keep-jobs: 8
+    # 已完成 job 在内存中保留的秒数上限（缺省 600）
+    keep-completed-seconds: 600
   system:
     # cron 定时器是否开启匹配秒
     timer-match-second: false
@@ -84,6 +97,10 @@ jpom:
     command-use-sudo: false
     # 系统语言：zh-CN、en-US
     lang: zh-CN
+    # Go 运行时软内存上限（字节，0 表示不设置）。
+    # 只作兜底：正常路径的读取都已按上限/流式处理；本项让异常路径先快 GC，
+    # 配合 systemd 的 MemoryMax 保证不会把整机内存吃满。
+    max-memory-bytes: 0
   monitor:
     network:
       # 监控网络流量只统计对应的网卡,多个使用逗号分隔. 支持模糊匹配

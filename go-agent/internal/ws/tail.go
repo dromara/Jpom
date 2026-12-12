@@ -11,6 +11,7 @@
 package ws
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -23,6 +24,13 @@ import (
 )
 
 const tailPollInterval = time.Second
+
+const (
+	// tailReadChunk 是 tail 每次从文件读取的字节数：峰值内存由此固定，与日志大小无关。
+	tailReadChunk = 1 << 20
+	// tailMaxPending 是「不成行」残余字节的上限，防止无换行日志把 pending 撑爆。
+	tailMaxPending = 8 << 20
+)
 
 // TailManager feeds log file changes to websocket sessions. It mirrors
 // AgentFileTailWatcher/BaseFileTailWatcher: one watcher per file, shared by every
@@ -301,6 +309,10 @@ func (w *tailWatcher) replayTail() {
 }
 
 // poll reads new bytes appended to the file (and handles truncation/rotation).
+//
+// 必须按块读取：历史实现按「本次新增字节数」一次性 make 缓冲区并再复制一份，
+// 日志被清空/轮转（项目重启、日志清理）后 offset 归零，这一次分配就等于整个文件
+// 大小（实测 300 MB 文件 → heap 395 MB、进程内存峰值 1.2 GB），GB 级日志直接顶满内存。
 func (w *tailWatcher) poll() {
 	info, err := os.Stat(w.path)
 	if err != nil {
@@ -331,23 +343,50 @@ func (w *tailWatcher) poll() {
 	if _, err := file.Seek(offset, 0); err != nil {
 		return
 	}
-	buffer := make([]byte, info.Size()-offset)
-	read, _ := file.Read(buffer)
-	data := append(pending, buffer[:read]...)
-	lastNewline := strings.LastIndex(string(data), "\n")
-	if lastNewline < 0 {
-		w.mu.Lock()
-		w.pending = data
-		w.mu.Unlock()
-		return
+	remaining := info.Size() - offset
+	chunk := make([]byte, tailReadChunk)
+	for remaining > 0 {
+		size := int64(len(chunk))
+		if remaining < size {
+			size = remaining
+		}
+		read, readErr := file.Read(chunk[:size])
+		if read > 0 {
+			offset += int64(read)
+			remaining -= int64(read)
+			pending = append(pending, chunk[:read]...)
+			pending = w.rememberCompleteLines(pending)
+		}
+		if readErr != nil {
+			break
+		}
 	}
-	completed := string(data[:lastNewline])
-	rest := append([]byte{}, data[lastNewline+1:]...)
+	w.mu.Lock()
+	w.offset = offset
+	w.pending = pending
+	w.mu.Unlock()
+}
+
+// rememberCompleteLines 把 pending 中已成行的部分逐行回放，返回剩余的不完整行。
+//
+// 单行超过 tailMaxPending 时按行截断回放，避免畸形日志（无换行的二进制/超长行）
+// 让 pending 无限增长。
+func (w *tailWatcher) rememberCompleteLines(pending []byte) []byte {
+	lastNewline := bytes.LastIndexByte(pending, '\n')
+	if lastNewline < 0 {
+		if len(pending) <= tailMaxPending {
+			return pending
+		}
+		w.remember(decodeLine([]byte(strings.TrimSuffix(string(pending), "\r")), w.charset))
+		return pending[:0]
+	}
+	completed := string(pending[:lastNewline])
 	for _, line := range strings.Split(completed, "\n") {
 		w.remember(decodeLine([]byte(strings.TrimSuffix(line, "\r")), w.charset))
 	}
-	w.mu.Lock()
-	w.offset = offset + int64(lastNewline+1)
-	w.pending = rest
-	w.mu.Unlock()
+	rest := append([]byte{}, pending[lastNewline+1:]...)
+	if len(rest) > tailMaxPending {
+		rest = rest[:0]
+	}
+	return rest
 }
