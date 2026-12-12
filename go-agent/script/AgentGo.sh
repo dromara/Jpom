@@ -41,6 +41,14 @@ self="$bin_abs_path/$(basename "$0")"
 
 mkdir -p "$logs" "$base/data" "$base/tmp" "$base/project-log"
 
+# Go 运行时软内存上限（GOMEMLIMIT）：Go 没有 JVM 的 -Xmx，异常的大分配会直接向内核
+# 要内存并把整台机器拖死（实测一次「查看日志」就能涨到文件体积的数倍）。
+# 默认 1 GiB：正常读取路径已按上限/流式处理，本项只让异常路径提前 GC 而不是吃满整机。
+# 显式设置 GOMEMLIMIT（含设为 off/0）时以外部值为准。
+if [ -z "${GOMEMLIMIT+x}" ]; then
+  export GOMEMLIMIT=1GiB
+fi
+
 mode="${1:-start}"
 if [ "$#" -gt 0 ]; then shift; fi
 

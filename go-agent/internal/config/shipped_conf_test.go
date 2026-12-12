@@ -37,4 +37,10 @@ func TestShippedApplicationYmlLoads(t *testing.T) {
 	if got := cfg.Jpom.Tunnel.MaxRequestBody(); got != 1<<30 {
 		t.Fatalf("tunnel.max-request-body-bytes=%d want 1GiB", got)
 	}
+	if got := cfg.ProjectMaxViewBytes(); got != 10<<20 {
+		t.Fatalf("project.file.max-view-bytes=%d want 10MiB", got)
+	}
+	if got := cfg.Jpom.System.MaxMemoryBytes; got != 0 {
+		t.Fatalf("system.max-memory-bytes=%d want 0（默认不设软限）", got)
+	}
 }

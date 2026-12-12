@@ -193,18 +193,9 @@ func TestCharsetGBK(t *testing.T) {
 		t.Fatalf("未知字符集应回退 fallback: %s", got)
 	}
 
-	dir := t.TempDir()
-	file := filepath.Join(dir, "gbk.log")
-	content, _ := EncodeString("GBK", "第一行\n第二行\n第三行\n")
-	if err := os.WriteFile(file, content, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	lines, err := TailLinesCharset(file, 2, "GBK")
-	if err != nil || len(lines) != 2 || lines[0] != "第二行" || lines[1] != "第三行" {
-		t.Fatalf("GBK TailLinesCharset 错误: %#v err=%v", lines, err)
-	}
-	all, next, total, err := ReadLinesFromCharset(file, 2, 1000, "GBK")
-	if err != nil || total != 3 || next != 4 || len(all) != 2 || all[0] != "第二行" {
-		t.Fatalf("GBK ReadLinesFromCharset 错误: %#v next=%d total=%d err=%v", all, next, total, err)
+	// 按行读取（尾部窗口 / 指定起始行）已收口到 internal/textfile，
+	// 这里只保留字符集编解码本身的断言，读取语义用例见 internal/textfile。
+	if got := SplitLines("第一行\n第二行\n"); len(got) != 2 || got[0] != "第一行" {
+		t.Fatalf("SplitLines 错误: %#v", got)
 	}
 }

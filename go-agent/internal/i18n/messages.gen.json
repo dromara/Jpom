@@ -3509,6 +3509,12 @@
 "zh-HK": "上傳文件太大了,請重新選擇一個較小的文件上傳吧",
 "zh-TW": "上傳檔案太大了,請重新選擇一個較小的檔案上傳吧"
 },
+"i18n.file_too_large_to_view.9c4d": {
+"en-US": "The file is too large ({}). Online preview is limited to {}; download it to view.",
+"zh-CN": "文件过大（{}），超过在线查看上限 {}，请下载后查看",
+"zh-HK": "檔案過大（{}），超過線上查看上限 {}，請下載後查看",
+"zh-TW": "檔案過大（{}），超過線上檢視上限 {}，請下載後檢視"
+},
 "i18n.file_transfer_exception.bda6": {
 "en-US": "Forwarded file exception",
 "zh-CN": "转发文件异常",

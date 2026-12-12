@@ -22,6 +22,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/dromara/Jpom/go-agent/internal/textfile"
 )
 
 // Config mirrors the subset of application.yml that is meaningful for an agent.
@@ -150,9 +152,25 @@ type Project struct {
 	// VersionCount 是构建发布后保留的完整版本快照个数，0 表示关闭。
 	VersionCount int `yaml:"version-count"`
 	// VersionPath 是版本快照存储根目录，为空时使用 data/project_file_version。
-	VersionPath             string     `yaml:"version-path"`
-	StatusDetectionInterval int        `yaml:"status-detection-interval"`
-	Log                     ProjectLog `yaml:"log"`
+	VersionPath             string      `yaml:"version-path"`
+	StatusDetectionInterval int         `yaml:"status-detection-interval"`
+	Log                     ProjectLog  `yaml:"log"`
+	File                    ProjectFile `yaml:"file"`
+}
+
+// ProjectFile mirrors jpom.project.file（项目文件域配置）。
+type ProjectFile struct {
+	// MaxViewBytes 是在线查看一个文本文件的字节上限，缺省 10 MiB。
+	// 超过上限不再整读，提示下载查看：Go 运行时没有堆上限，整读会把整机内存吃满。
+	MaxViewBytes int64 `yaml:"max-view-bytes"`
+}
+
+// ProjectMaxViewBytes 返回在线查看文本文件的上限（默认 10 MiB）。
+func (c *Config) ProjectMaxViewBytes() int64 {
+	if c == nil || c.Jpom.Project.File.MaxViewBytes <= 0 {
+		return textfile.DefaultMaxViewBytes
+	}
+	return c.Jpom.Project.File.MaxViewBytes
 }
 
 type ProjectLog struct {
@@ -175,6 +193,10 @@ type System struct {
 	AllowedDowngrade bool   `yaml:"allowed-downgrade"`
 	CommandUseSudo   bool   `yaml:"command-use-sudo"`
 	Lang             string `yaml:"lang"`
+	// MaxMemoryBytes 是 Go 运行时的软内存上限（debug.SetMemoryLimit），0 表示不设置。
+	// 只作为兜底：真正的修复是各读取入口的边界；本项让「再涨就快 GC」,
+	// 配合 systemd 的 MemoryMax 保证异常路径也不会拖死整机。
+	MaxMemoryBytes int64 `yaml:"max-memory-bytes"`
 }
 
 // Monitor mirrors jpom.monitor. It is a pointer in Config so that the agent can

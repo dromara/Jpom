@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -86,6 +87,14 @@ func main() {
 
 	application.Log().Info("jpom go agent starting",
 		"version", version, "base", application.BaseDir, "listen", application.ListenAddr())
+
+	// 软内存上限（jpom.system.max-memory-bytes）。Go 没有 JVM 的 -Xmx，
+	// 异常的大分配会直接向内核要内存并拖死整机；设置软限让运行时提前加大 GC。
+	// 真正的边界在各读取入口（internal/textfile），本项只是兜底。
+	if limit := application.Config.Jpom.System.MaxMemoryBytes; limit > 0 {
+		debug.SetMemoryLimit(limit)
+		application.Log().Info("go runtime memory limit applied", "bytes", limit)
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
