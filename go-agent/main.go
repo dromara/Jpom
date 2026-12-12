@@ -103,21 +103,22 @@ func main() {
 		}
 		local := tunnel.LoopbackAddr(application.ListenAddr())
 		client, tunnelErr := tunnel.New(tunnel.Options{
-			ServerURL:      settings.ServerURL,
-			MachineID:      settings.MachineID,
-			Key:            settings.Key,
-			AgentVersion:   version,
-			OS:             application.OsName(),
-			Arch:           runtime.GOARCH,
-			LocalHTTPBase:  "http://" + local,
-			LocalWSBase:    "ws://" + local,
-			Authorize:      application.Auth.Authorize,
-			UserAgent:      application.UserAgent(),
-			AuthUser:       application.Auth.Name,
-			AuthToken:      application.Auth.Authorize,
-			MaxConcurrency: settings.MaxConcurrency,
-			Timeout:        timeout,
-			Logger:         application.Log(),
+			ServerURL:           settings.ServerURL,
+			MachineID:           settings.MachineID,
+			Key:                 settings.Key,
+			AgentVersion:        version,
+			OS:                  application.OsName(),
+			Arch:                runtime.GOARCH,
+			LocalHTTPBase:       "http://" + local,
+			LocalWSBase:         "ws://" + local,
+			Authorize:           application.Auth.Authorize,
+			UserAgent:           application.UserAgent(),
+			AuthUser:            application.Auth.Name,
+			AuthToken:           application.Auth.Authorize,
+			MaxConcurrency:      settings.MaxConcurrency,
+			MaxRequestBodyBytes: settings.MaxRequestBody(),
+			Timeout:             timeout,
+			Logger:              application.Log(),
 		})
 		if tunnelErr != nil {
 			application.Log().Error("reverse tunnel disabled", "error", tunnelErr)

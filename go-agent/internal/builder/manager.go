@@ -11,9 +11,11 @@
 package builder
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -60,6 +62,13 @@ type jobRecord struct {
 	LastSeq       int    `json:"lastSeq"`
 }
 
+// maxReplayEvents 是「已淘汰 job 从磁盘回放」的条数上限，避免回放本身把内存顶起来。
+const maxReplayEvents = 20000
+
+// replayLogByteBudget 是回放读取的字节预算：只读文件尾部，不整文件扫描，
+// 最坏情况（30000 行 × 8 KiB）也不再撑到几百 MB。
+const replayLogByteBudget = 8 << 20
+
 // Manager 是插件端构建执行器：并发闸门、job 注册表、状态持久化、重启恢复、事件补发。
 type Manager struct {
 	app *app.App
@@ -72,6 +81,11 @@ type Manager struct {
 
 	maxConcurrency int
 	keepLogDays    int
+	// keepJobs / keepCompleted 决定已完成 job 在内存中的保留窗口：
+	// job 持有日志文件句柄与事件环，没有淘汰就会随构建次数累积 fd 与内存。
+	keepJobs      int
+	keepCompleted time.Duration
+	sweepInterval time.Duration
 
 	mu      sync.Mutex
 	jobs    map[string]*Job
@@ -85,11 +99,15 @@ func NewManager(a *app.App) *Manager {
 	lang := ""
 	maxConcurrency := 1
 	keepLogDays := 7
+	keepJobs := 8
+	keepCompleted := 600 * time.Second
 	if a != nil && a.Config != nil {
 		charset = a.Config.Jpom.System.ConsoleCharset
 		lang = a.Config.Jpom.System.Lang
 		maxConcurrency = a.Config.BuildMaxConcurrency()
 		keepLogDays = a.Config.BuildKeepLogDays()
+		keepJobs = a.Config.BuildKeepJobs()
+		keepCompleted = time.Duration(a.Config.BuildKeepCompletedSeconds()) * time.Second
 	}
 	if strings.TrimSpace(charset) == "" {
 		charset = proc.DefaultSystemCharset()
@@ -104,12 +122,16 @@ func NewManager(a *app.App) *Manager {
 		lang:           lang,
 		maxConcurrency: maxConcurrency,
 		keepLogDays:    keepLogDays,
+		keepJobs:       keepJobs,
+		keepCompleted:  keepCompleted,
+		sweepInterval:  30 * time.Second,
 		jobs:           map[string]*Job{},
 		records:        map[string]jobRecord{},
 	}
 	_ = os.MkdirAll(manager.jobsDir, 0o755)
 	manager.recover()
 	go manager.cleanupExpired()
+	manager.startSweeper()
 	return manager
 }
 
@@ -208,14 +230,117 @@ func (m *Manager) Cancel(jobID string) bool {
 
 // Subscribe 订阅 job 事件流；未知 job 返回 ErrJobNotFound（WS 需回 lost 帧）。
 func (m *Manager) Subscribe(jobID string, fromSeq int) ([]Event, <-chan Event, func(), error) {
+	jobID = strings.TrimSpace(jobID)
 	m.mu.Lock()
-	job := m.jobs[strings.TrimSpace(jobID)]
+	job := m.jobs[jobID]
+	record, hasRecord := m.records[jobID]
 	m.mu.Unlock()
-	if job == nil {
-		return nil, nil, nil, ErrJobNotFound
+	if job != nil {
+		backlog, channel, cancel := job.log.Subscribe(fromSeq)
+		return backlog, channel, cancel, nil
 	}
-	backlog, channel, cancel := job.log.Subscribe(fromSeq)
-	return backlog, channel, cancel, nil
+	// job 已被淘汰：从磁盘日志 + 持久化记录回放（终态立即结束）。
+	// 不这样做的话，Server 带 fromSeq 重连会收到 lost，把已完成的构建判失败。
+	candidates := make([]jobRecord, 0, 2)
+	if hasRecord {
+		candidates = append(candidates, record)
+	}
+	if loaded, err := readRecord(m.jobFile(jobID)); err == nil {
+		candidates = append(candidates, loaded)
+	}
+	for _, candidate := range candidates {
+		if events, ok := replayRecordLog(candidate, fromSeq); ok {
+			closed := make(chan Event)
+			close(closed)
+			return events, closed, func() {}, nil
+		}
+	}
+	return nil, nil, nil, ErrJobNotFound
+}
+
+// replayRecordLog 把已淘汰 job 的磁盘日志回放成事件序列。
+//
+// 约束：`replayLogByteBudget` 字节预算（只读文件尾部，不整文件扫描）+ 条数上限；
+// seq 以记录里的 LastSeq 为基准回推，保证与服务端 lastSeq 去重语义一致；
+// 终态 exit 的 seq 必须大于服务端传入的 fromSeq，否则会被 `seq <= lastSeq` 丢掉，
+// 导致"已完成的构建被判失败"。
+func replayRecordLog(record jobRecord, fromSeq int) ([]Event, bool) {
+	if strings.TrimSpace(record.LogFile) == "" {
+		return nil, false
+	}
+	file, err := os.Open(record.LogFile)
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, false
+	}
+	start := info.Size() - replayLogByteBudget
+	if start < 0 {
+		start = 0
+	}
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
+		return nil, false
+	}
+	reader := bufio.NewReaderSize(file, 64*1024)
+	lines := make([]string, 0, 256)
+	if start > 0 {
+		// 丢弃可能被截断的首行
+		if _, err := reader.ReadString('\n'); err != nil && err != io.EOF {
+			return nil, false
+		}
+	}
+	total := 0
+	for {
+		line, readErr := reader.ReadString('\n')
+		if len(line) > 0 {
+			total++
+			lines = append(lines, truncateLine(strings.TrimRight(line, "\r\n")))
+			if len(lines) > maxReplayEvents {
+				lines = lines[1:]
+			}
+		}
+		if readErr != nil {
+			if readErr != io.EOF {
+				return nil, false
+			}
+			break
+		}
+	}
+	base := record.LastSeq - total
+	if base < 0 {
+		base = 0
+	}
+	events := make([]Event, 0, len(lines)+1)
+	for index, line := range lines {
+		events = append(events, Event{Seq: base + index + 1, Type: TypeLog, Line: line})
+	}
+	lastSeq := base + total
+	if fromSeq > 0 && fromSeq < lastSeq {
+		// 只回传 seq > fromSeq 的部分
+		filtered := events[:0]
+		for _, event := range events {
+			if event.Seq > fromSeq {
+				filtered = append(filtered, event)
+			}
+		}
+		events = filtered
+	} else if fromSeq >= lastSeq {
+		events = events[:0]
+	}
+	exitSeq := lastSeq + 1
+	if exitSeq <= fromSeq {
+		exitSeq = fromSeq + 1
+	}
+	exitCode := record.ExitCode
+	state := record.State
+	if state == StateInterrupted {
+		state = StateLost
+	}
+	events = append(events, Event{Seq: exitSeq, Type: TypeExit, Code: &exitCode, State: state, Message: record.Message})
+	return events, true
 }
 
 // ZipPath 返回已就绪的产物 zip 路径（/build/download 使用）。

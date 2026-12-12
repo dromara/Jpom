@@ -105,7 +105,8 @@ type Job struct {
 	sourceDir string
 	zipPath   string
 
-	startedAt time.Time
+	startedAt  time.Time
+	finishedAt time.Time
 
 	mu          sync.Mutex
 	state       string
@@ -202,6 +203,21 @@ func (j *Job) status() *Status {
 }
 
 // terminal 报告 job 是否已进入终态。
+// finishedAtTime 返回终态时间（未结束时为零值）。
+func (j *Job) finishedAtTime() time.Time {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.finishedAt
+}
+
+// subscribers 返回日志订阅者数量。
+func (j *Job) subscribers() int {
+	if j.log == nil {
+		return 0
+	}
+	return j.log.Subscribers()
+}
+
 func (j *Job) terminal() bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -606,6 +622,7 @@ func (j *Job) finish() {
 	j.exitCode = exitCode
 	j.message = message
 	j.finished = true
+	j.finishedAt = time.Now()
 	tempFiles := j.tempFiles
 	j.mu.Unlock()
 

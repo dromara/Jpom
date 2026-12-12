@@ -53,6 +53,11 @@ type Build struct {
 	MaxConcurrency int `yaml:"max-concurrency"`
 	// KeepLogDays 是节点侧构建日志/历史产物的保留天数，默认 7 天。
 	KeepLogDays int `yaml:"keep-log-days"`
+	// KeepJobs 是已完成 job 在内存中保留的个数上限，默认 8。
+	// 构建 job 持有日志文件句柄与事件环，不释放会随构建次数累积 fd 与内存。
+	KeepJobs int `yaml:"keep-jobs"`
+	// KeepCompletedSeconds 是已完成 job 在内存中保留的秒数上限，默认 600。
+	KeepCompletedSeconds int `yaml:"keep-completed-seconds"`
 }
 
 // BuildMaxConcurrency 返回节点构建并发上限（默认 1）。
@@ -61,6 +66,22 @@ func (c *Config) BuildMaxConcurrency() int {
 		return 1
 	}
 	return c.Jpom.Build.MaxConcurrency
+}
+
+// BuildKeepJobs 返回已完成 job 的内存保留个数（默认 8）。
+func (c *Config) BuildKeepJobs() int {
+	if c == nil || c.Jpom.Build.KeepJobs <= 0 {
+		return 8
+	}
+	return c.Jpom.Build.KeepJobs
+}
+
+// BuildKeepCompletedSeconds 返回已完成 job 的内存保留秒数（默认 600）。
+func (c *Config) BuildKeepCompletedSeconds() int {
+	if c == nil || c.Jpom.Build.KeepCompletedSeconds <= 0 {
+		return 600
+	}
+	return c.Jpom.Build.KeepCompletedSeconds
 }
 
 // BuildKeepLogDays 返回节点侧日志/产物保留天数（默认 7）。
@@ -82,6 +103,17 @@ type Tunnel struct {
 	PushEnabled *bool `yaml:"push-enabled"`
 	// PushInterval 主动推送间隔（秒），缺省 30
 	PushInterval int `yaml:"push-interval"`
+	// MaxRequestBodyBytes 是经隧道转发的单请求体上限（字节），缺省 1 GiB。
+	// 请求体按分片流式转发，本项只做兜底，防止异常客户端无限投递。
+	MaxRequestBodyBytes int64 `yaml:"max-request-body-bytes"`
+}
+
+// MaxRequestBody 返回隧道单请求体上限（默认 1 GiB）。
+func (t Tunnel) MaxRequestBody() int64 {
+	if t.MaxRequestBodyBytes <= 0 {
+		return 1 << 30
+	}
+	return t.MaxRequestBodyBytes
 }
 
 // PushOn reports whether node status push is enabled (default true).
@@ -129,6 +161,9 @@ type ProjectLog struct {
 	AutoBackupToFile      bool   `yaml:"auto-backup-to-file"`
 	SaveDays              int    `yaml:"save-days"`
 	FileCharset           string `yaml:"file-charset"`
+	// MaxSearchLines 是日志搜索一次扫描的区间行数上限（默认 20000）。
+	// 日志文件大小与内存解耦：搜索改为流式匹配后，本项同时约束扫描时间与输出量。
+	MaxSearchLines int `yaml:"max-search-lines"`
 }
 
 type System struct {
@@ -297,7 +332,7 @@ func Default() *Config {
 	return &Config{
 		Jpom: Jpom{
 			Authorize: Authorize{AgentName: "jpomAgent"},
-			Tunnel:    Tunnel{TimeoutSeconds: 30, MaxConcurrency: 16},
+			Tunnel:    Tunnel{TimeoutSeconds: 30, MaxConcurrency: 16, MaxRequestBodyBytes: 1 << 30},
 			Project: Project{
 				StatusWaitTime:          10,
 				FileBackupCount:         0,
@@ -310,17 +345,20 @@ func Default() *Config {
 					AutoBackupSize:        "50MB",
 					AutoBackupToFile:      true,
 					SaveDays:              7,
+					MaxSearchLines:        20000,
 				},
-			},
-			InitReadLine: 10,
-			Build: Build{
-				MaxConcurrency: 1,
-				KeepLogDays:    7,
 			},
 			System: System{
 				OldJarsCount: 2,
 				LogCharset:   "UTF-8",
 				Lang:         "",
+			},
+			InitReadLine: 10,
+			Build: Build{
+				MaxConcurrency:       1,
+				KeepLogDays:          7,
+				KeepJobs:             8,
+				KeepCompletedSeconds: 600,
 			},
 		},
 		Server: Server{Port: 2123},

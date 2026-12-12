@@ -11,7 +11,6 @@
 package tunnel
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -35,6 +34,13 @@ const (
 	authorizeHeader = jpomheader.Authorize
 	workspaceHeader = jpomheader.WorkspaceID
 	encryptHeader   = jpomheader.TransportEncryption
+
+	// DefaultMaxRequestBodyBytes 是经隧道转发的单请求体默认上限（1 GiB）。
+	DefaultMaxRequestBodyBytes int64 = 1 << 30
+	// requestChunkBuffer 是单请求的待写分片槽位数（每片 ≤ chunkSize，默认 32 KiB）。
+	requestChunkBuffer = 4
+	// maxRequestDuration 是单次隧道转发（含上传）的绝对上限，兜住"请求体永远收不全"。
+	maxRequestDuration = 30 * time.Minute
 
 	initialRetry = 3 * time.Second
 	maxRetry     = 60 * time.Second
@@ -63,7 +69,9 @@ type Options struct {
 	AuthToken      string
 	MaxConcurrency int
 	Timeout        time.Duration
-	Logger         *slog.Logger
+	// MaxRequestBodyBytes 是经隧道转发的单请求体上限（默认 1 GiB）。
+	MaxRequestBodyBytes int64
+	Logger              *slog.Logger
 }
 
 func (o Options) validate() error {
@@ -79,9 +87,41 @@ func (o Options) validate() error {
 	return nil
 }
 
+// requestState 是「服务端正在上传的请求体」。
+//
+// 请求体按隧道分片直接流入本机 HTTP 请求（io.Pipe），不再整包缓存：历史实现把
+// 整个 body 收在 bytes.Buffer 里，大文件上传/大表单会按请求体积常驻内存，默认
+// 并发 16 时可达数 GB。chunks 只有 requestChunkBuffer 个槽位，既提供背压又把
+// 单请求内存固定住。
 type requestState struct {
 	frame *Frame
-	body  bytes.Buffer
+	pipeR *io.PipeReader
+	pipeW *io.PipeWriter
+	// chunks 永远不关闭：结束用 done 广播，避免「关闭后再发送」panic。
+	chunks chan []byte
+	// done 在请求结束（接收完成 / 超限 / 本机出错 / 隧道断开）时关闭。
+	done chan struct{}
+	// bodyComplete 只在请求体全部到达时关闭：处理超时从这一刻才开始算，
+	// 否则大文件上传会被 30s 超时误杀（旧实现是收齐 body 之后才发起本机请求）。
+	bodyComplete chan struct{}
+
+	mu       sync.Mutex
+	size     int64
+	failed   bool
+	maxBytes int64
+
+	doneOnce     sync.Once
+	completeOnce sync.Once
+}
+
+// finish 结束该请求（幂等）：唤醒阻塞中的分片发送方与写协程。
+func (s *requestState) finish() {
+	s.doneOnce.Do(func() { close(s.done) })
+}
+
+// markBodyComplete 标记请求体已收齐（幂等）。
+func (s *requestState) markBodyComplete() {
+	s.completeOnce.Do(func() { close(s.bodyComplete) })
 }
 
 type streamState struct {
@@ -104,6 +144,8 @@ type Client struct {
 	requests sync.Map // sid -> *requestState
 	streams  sync.Map // sid -> *streamState
 	sem      chan struct{}
+	// maxBody 是单请求体上限（<=0 表示不限制，仅用于兼容旧调用）。
+	maxBody int64
 
 	heartbeat int32
 	connected atomic.Bool
@@ -126,6 +168,9 @@ func New(opts Options) (*Client, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 30 * time.Second
 	}
+	if opts.MaxRequestBodyBytes <= 0 {
+		opts.MaxRequestBodyBytes = DefaultMaxRequestBodyBytes
+	}
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.Default()
@@ -134,9 +179,12 @@ func New(opts Options) (*Client, error) {
 		opts:   opts,
 		log:    logger,
 		dialer: websocket.DefaultDialer,
-		http:   netx.Client(opts.UserAgent, opts.Timeout),
-		sem:    make(chan struct{}, opts.MaxConcurrency),
-		stop:   make(chan struct{}),
+		// 整体超时由 executeRequest 的 watchdog 控制（上传阶段不计时），
+		// 这里不能用 Client.Timeout，否则大上传仍会被按整体超时中断。
+		http:    netx.Client(opts.UserAgent, 0),
+		sem:     make(chan struct{}, opts.MaxConcurrency),
+		maxBody: opts.MaxRequestBodyBytes,
+		stop:    make(chan struct{}),
 	}, nil
 }
 
@@ -322,10 +370,12 @@ func (c *Client) onText(conn *websocket.Conn, data []byte) {
 		_ = c.writeControl(conn, &Frame{Type: TypePong})
 	case TypePong:
 	case TypeReq:
-		state := &requestState{frame: frame}
+		state := c.newRequestState(frame)
 		c.requests.Store(frame.Sid, state)
+		c.wg.Add(1)
+		go c.runRequest(state)
 	case TypeReqBodyEnd:
-		c.dispatchRequest(frame.Sid)
+		c.finishRequest(frame.Sid)
 	case TypeAbort:
 		if _, ok := c.requests.LoadAndDelete(frame.Sid); ok {
 			c.log.Debug("request aborted by server", "sid", frame.Sid, "code", frame.Code)
@@ -366,33 +416,124 @@ func (c *Client) onBinary(data []byte) {
 	}
 	state := value.(*requestState)
 	if len(payload) > 0 {
-		state.body.Write(payload)
+		c.pushBody(state, payload)
 	}
 	if fin {
-		c.dispatchRequest(sid)
+		c.finishRequest(sid)
 	}
 }
 
-func (c *Client) dispatchRequest(sid string) {
+// newRequestState 建立一个流式请求体：隧道分片 → chunks → pipe → 本机 HTTP。
+func (c *Client) newRequestState(frame *Frame) *requestState {
+	pipeR, pipeW := io.Pipe()
+	return &requestState{
+		frame:        frame,
+		pipeR:        pipeR,
+		pipeW:        pipeW,
+		chunks:       make(chan []byte, requestChunkBuffer),
+		done:         make(chan struct{}),
+		bodyComplete: make(chan struct{}),
+		maxBytes:     c.maxBody,
+	}
+}
+
+// finishRequest 表示请求体已全部到达：唤醒写协程排空并关闭写端（本机请求读到 EOF）。
+func (c *Client) finishRequest(sid string) {
 	value, ok := c.requests.LoadAndDelete(sid)
 	if !ok {
 		return
 	}
 	state := value.(*requestState)
-	body := state.body.Bytes()
-	c.wg.Add(1)
-	go func() {
-		defer c.wg.Done()
-		c.sem <- struct{}{}
-		defer func() { <-c.sem }()
-		c.executeRequest(state.frame, body)
-	}()
+	state.markBodyComplete()
+	state.finish()
 }
 
-func (c *Client) executeRequest(frame *Frame, body []byte) {
+// pushBody 把一片请求体交给写入协程；超限时中断该请求并把剩余分片丢弃。
+func (c *Client) pushBody(state *requestState, payload []byte) {
+	state.mu.Lock()
+	if state.failed {
+		state.mu.Unlock()
+		return
+	}
+	state.size += int64(len(payload))
+	if state.maxBytes > 0 && state.size > state.maxBytes {
+		state.failed = true
+		state.mu.Unlock()
+		state.finish()
+		_ = state.pipeR.CloseWithError(errRequestBodyTooLarge)
+		c.requests.Delete(state.frame.Sid)
+		_ = c.writeControl(c.conn, &Frame{Type: TypeAbort, Sid: state.frame.Sid, Code: 413,
+			Msg: fmt.Sprintf("request body exceeds %d bytes", state.maxBytes)})
+		return
+	}
+	state.mu.Unlock()
+	chunk := make([]byte, len(payload))
+	copy(chunk, payload)
+	select {
+	case state.chunks <- chunk:
+	case <-state.done:
+	}
+}
+
+// runRequest 在并发名额内执行一次转发：先把分片灌入 pipe，再按流式回传响应。
+func (c *Client) runRequest(state *requestState) {
+	defer c.wg.Done()
+	select {
+	case c.sem <- struct{}{}:
+	case <-c.stop:
+		state.finish()
+		_ = state.pipeR.CloseWithError(errTunnelStopped)
+		return
+	}
+	defer func() { <-c.sem }()
+	// 写协程：分片 → pipe。结束用 done 广播（不关闭 chunks，避免发送侧 panic）；
+	// 本机请求不读 body 时（例如直接返回 4xx）写失败要标记失败并广播，避免 readLoop 卡死。
+	go func() {
+		defer func() { _ = state.pipeW.Close() }()
+		for {
+			select {
+			case chunk := <-state.chunks:
+				if _, err := state.pipeW.Write(chunk); err != nil {
+					state.mu.Lock()
+					state.failed = true
+					state.mu.Unlock()
+					state.finish()
+					return
+				}
+			case <-state.done:
+				for {
+					select {
+					case chunk := <-state.chunks:
+						if _, err := state.pipeW.Write(chunk); err != nil {
+							return
+						}
+					default:
+						return
+					}
+				}
+			}
+		}
+	}()
+	defer func() {
+		state.finish()
+		c.requests.Delete(state.frame.Sid)
+	}()
+	c.executeRequest(state)
+}
+
+var (
+	errRequestBodyTooLarge = fmt.Errorf("request body exceeds %d bytes", DefaultMaxRequestBodyBytes)
+	errTunnelStopped       = fmt.Errorf("tunnel stopped")
+)
+
+func (c *Client) executeRequest(state *requestState) {
+	frame := state.frame
 	fail := func(code int, msg string) {
+		state.finish()
+		_ = state.pipeR.CloseWithError(io.ErrClosedPipe)
 		_ = c.writeControl(c.conn, &Frame{Type: TypeAbort, Sid: frame.Sid, Code: code, Msg: msg})
 	}
+	defer func() { _ = state.pipeR.Close() }()
 	target := strings.TrimSuffix(c.opts.LocalHTTPBase, "/") + frame.Path
 	if !strings.HasPrefix(frame.Path, "/") {
 		target = strings.TrimSuffix(c.opts.LocalHTTPBase, "/") + "/" + frame.Path
@@ -401,15 +542,39 @@ func (c *Client) executeRequest(frame *Frame, body []byte) {
 	if method == "" {
 		method = http.MethodPost
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), c.opts.Timeout)
+	// 超时只约束「请求体收齐之后」的处理阶段：上传时长由隧道分片决定，不能被
+	// 30s 超时误杀（旧实现是收齐 body 才发起本机请求，因此只有处理耗时受限）。
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var reader io.Reader
-	if len(body) > 0 {
-		// GET 也要转发 body：服务端到插件端的「参数全部走表单 body」（隧道 TunnelRequestBody），
-		// 例如 /build/download 的 jobId/buildModelId 就是这种形态；丢掉 body 会让 GET 请求丢参数
-		// （2026-11-19 真机验证：产物下载一直 404）。本机 handler 通过 query+body 双读兼容。
-		reader = bytes.NewReader(body)
-	}
+	go func() {
+		select {
+		case <-state.bodyComplete:
+		case <-ctx.Done():
+			return
+		}
+		timer := time.NewTimer(c.opts.Timeout)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	go func() {
+		// 绝对上限：请求体始终不完整（服务端异常）时也不能永久占着并发名额。
+		timer := time.NewTimer(maxRequestDuration)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	// GET 也要转发 body：服务端到插件端的「参数全部走表单 body」（隧道 TunnelRequestBody），
+	// 例如 /build/download 的 jobId/buildModelId 就是这种形态；丢掉 body 会让 GET 请求丢参数
+	// （2026-11-19 真机验证：产物下载一直 404）。本机 handler 通过 query+body 双读兼容。
+	// 请求体按隧道分片流式喂入，不再整包驻留（见 requestState）。
+	var reader io.Reader = state.pipeR
 	request, err := http.NewRequestWithContext(ctx, method, target, reader)
 	if err != nil {
 		fail(400, err.Error())
@@ -547,6 +712,9 @@ func (s *streamState) closeLocal(code int) {
 
 func (c *Client) failAllPending() {
 	c.requests.Range(func(key, value any) bool {
+		state := value.(*requestState)
+		state.finish()
+		_ = state.pipeR.CloseWithError(errTunnelStopped)
 		c.requests.Delete(key)
 		return true
 	})

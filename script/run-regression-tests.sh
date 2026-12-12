@@ -94,6 +94,10 @@ DEFAULT_TESTS=(
 	ServerWebSocketInterceptorWorkspaceScopeTest
 	# 文件日志监听器会话/Tailer 生命周期（agent 控制台 OOM 回归守卫）
 	BaseFileTailWatcherTest
+	# 插件端日志搜索流式化：与旧「先取区间再匹配」逐行等价（2026-12-12 GB 级日志整段读入内存事故）
+	FileSearchUtilTest
+	# 插件端日志搜索的内存反证：200 MB 日志在 48 MB 堆下必须能完成（旧实现必 OOM）
+	FileSearchUtilMemoryTest
 	# 文件系统统计过滤：macOS APFS 同容器多卷 / Linux tmpfs+网络盘不得重复累加硬盘总量（2026-11-20 重启计划群反馈回归守卫）
 	OshiFileStoreFilterTest
 	# 远程下载白名单：主机边界匹配，禁止子域拼接与 userinfo 绕过（SSRF 回归守卫）
