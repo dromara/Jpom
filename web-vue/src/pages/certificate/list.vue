@@ -39,28 +39,25 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
-          <a-space>
-            <a-input
-              v-model:value="listQuery['%issuerDnName%']"
-              allow-clear
-              class="search-input-item"
-              :placeholder="$t('i18n_f0aba63ae7')"
-              @press-enter="loadData"
-            />
-            <a-input
-              v-model:value="listQuery['%subjectDnName%']"
-              allow-clear
-              class="search-input-item"
-              :placeholder="$t('i18n_9970ad0746')"
-              @press-enter="loadData"
-            />
-            <a-tooltip :title="$t('i18n_4838a3bd20')">
-              <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-            </a-tooltip>
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
+          <a-input
+            v-model:value="listQuery['%issuerDnName%']"
+            allow-clear
+            class="search-input-item"
+            :placeholder="$t('i18n_f0aba63ae7')"
+            @press-enter="loadData"
+          />
+          <a-input
+            v-model:value="listQuery['%subjectDnName%']"
+            allow-clear
+            class="search-input-item"
+            :placeholder="$t('i18n_9970ad0746')"
+            @press-enter="loadData"
+          />
+          <template #actions>
             <a-button type="primary" @click="handleAdd">{{ $t('i18n_c1690fcca5') }}</a-button>
-          </a-space>
-        </a-space>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.tooltip">
@@ -369,6 +366,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     CHANGE_PAGE,
 
     // 加载数据

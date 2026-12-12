@@ -31,7 +31,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-select
             v-model:value="listQuery.nodeId"
             allow-clear
@@ -59,10 +59,7 @@
             }}</a-select-option>
           </a-select>
           <a-range-picker :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss" @change="onchangeTime" />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button :loading="loading" type="primary" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-        </a-space>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'outGivingId'">
@@ -298,6 +295,11 @@ export default {
     this.handleFilter()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     readJsonStrField,
     // 搜索
     handleFilter() {

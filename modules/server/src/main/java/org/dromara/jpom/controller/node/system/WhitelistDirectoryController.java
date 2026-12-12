@@ -10,14 +10,18 @@
 package org.dromara.jpom.controller.node.system;
 
 import cn.hutool.core.util.ReflectUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.forward.NodeUrl;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
+import org.dromara.jpom.func.whitelist.service.WhitelistPushService;
 import org.dromara.jpom.model.data.AgentWhitelist;
 import org.dromara.jpom.model.data.NodeModel;
+import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
@@ -44,12 +48,16 @@ import java.util.Map;
 @RestController
 @RequestMapping(value = "/node/system")
 @Feature(cls = ClassFeature.NODE_CONFIG_WHITELIST)
+@Slf4j
 public class WhitelistDirectoryController extends BaseServerController {
 
     private final WhitelistDirectoryService whitelistDirectoryService;
+    private final WhitelistPushService whitelistPushService;
 
-    public WhitelistDirectoryController(WhitelistDirectoryService whitelistDirectoryService) {
+    public WhitelistDirectoryController(WhitelistDirectoryService whitelistDirectoryService,
+                                        WhitelistPushService whitelistPushService) {
         this.whitelistDirectoryService = whitelistDirectoryService;
+        this.whitelistPushService = whitelistPushService;
     }
 
 
@@ -68,6 +76,9 @@ public class WhitelistDirectoryController extends BaseServerController {
         if (nodeModel != null) {
             agentWhitelist = whitelistDirectoryService.getData(nodeModel);
         } else {
+            // 机器资产是系统级数据：未绑定节点的 machineId 分支与资产管理同一口径，只允许系统管理员
+            UserModel userModel = getUserModel();
+            Assert.state(userModel != null && userModel.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
             MachineNodeModel machineNodeModel = machineNodeServer.getByKey(machineId);
             agentWhitelist = whitelistDirectoryService.getData(machineNodeModel);
         }
@@ -101,8 +112,21 @@ public class WhitelistDirectoryController extends BaseServerController {
     @SystemPermission
     @Feature(method = MethodFeature.EDIT)
     public IJsonMessage<String> whitelistDirectorySubmit(HttpServletRequest request, String machineId) {
+        NodeModel nodeModel = tryGetNode();
         JsonMessage<String> objectJsonMessage = this.tryRequestNode(machineId, request, NodeUrl.WhitelistDirectory_Submit);
         Assert.notNull(objectJsonMessage, I18nMessageUtil.get("i18n.select_node.f8a6"));
+        if (objectJsonMessage.success()) {
+            // 这条链路仍允许「直写插件端」（存量流程不能断），但写完要把快照刷新成实际值，
+            // 让授权管理页能看见「与本空间条目不一致」，而不是静默被下次下发覆盖
+            String targetMachine = StrUtil.emptyToDefault(machineId, nodeModel == null ? null : nodeModel.getMachineId());
+            if (StrUtil.isNotEmpty(targetMachine)) {
+                try {
+                    whitelistPushService.refresh(targetMachine);
+                } catch (Exception e) {
+                    log.warn("refresh whitelist snapshot after direct submit failed: {}", targetMachine, e);
+                }
+            }
+        }
         return objectJsonMessage;
     }
 }

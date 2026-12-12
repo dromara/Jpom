@@ -42,6 +42,8 @@ ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 # 核心回归测试集：类名不包含包名（surefire -Dtest 语法）
 DEFAULT_TESTS=(
+	# 同步拉取为空时必须把节点「项目数/脚本数」归零（2026-12-04 群反馈：删掉最后一个项目后列表仍显示旧值）
+	NodeSyncEmptyPullStatTest
 	# 通用分页过滤：字段名白名单/值绑定/`:in` 后缀（2.11.13 工作空间隔离回归的守卫）
 	BaseDbServiceListPageFilterTest
 	BaseDbServiceBuildWhereTest
@@ -54,7 +56,13 @@ DEFAULT_TESTS=(
 	# 服务端强制过滤条件 vs 客户端同字段参数冲突（P1-1 / P1-2 / P2-1 的守卫）
 	BaseDbServiceForcedFilterTest
 	ProjectManageControlExportDataTest
+	# 授权集中管理：作用域优先级/并集、路径相等语义、跨空间冲突识别与建议文案（2026-12-09 白名单空间维度）
+	WhitelistRulesTest
+	# 索引 DDL 列名必须加反引号：usage 是 MySQL 保留字，裸奔会让数据库初始化中断、升级后服务起不来
+	SqlViewIndexReservedWordTest
 	RepositoryControllerWorkspaceTest
+	# 节点被构建配置当作构建节点时删节点必须拦住（2026-12-08 群反馈：删节点后构建配置悬空、下拉为空换不了）
+	BuildNodeReferenceGuardTest
 	# 流水线引用完整性：删除被引用实体前拦截 + 保存时校验引用存在（2026-11-27 悬空仓库导致编辑页报「无效的仓库信息」）
 	PipelineReferenceFinderTest
 	# 流水线 YAML 配置读写：键表/别名/行列定位/导出导入自洽（2026-11-27 流水线 YAML 配置面）
@@ -67,6 +75,11 @@ DEFAULT_TESTS=(
 	BuildExtraDataUtilTest
 	# 仓库编辑凭据回填必须走 scoped 查询：跨工作空间仓库 id 不得把别的仓库密码交给调用者的 gitUrl（2026-11-19 安全报告）
 	RepositoryControllerEditCredentialTest
+	# 文件中心 has-file 按工作空间收敛：跨空间 md5 只回「已存在」标记，不泄露元数据与触发器 token（2026-12-08 安全报告）
+	FileStorageControllerHasFileScopeTest
+	# 节点/机器端点权限：机器级数据仅系统管理员、节点级按节点所属工作空间收敛（2026-12-09 审计 F3/N-02）
+	NodeWelcomeControllerAuthzTest
+	PermissionInterceptorNodeScopeTest
 	RepositoryServiceFillSelectResultTest
 	# 权限拦截：handler @Feature fail-closed + 节点数据权限 fail-closed
 	HandlerFeatureAnnotationTest
@@ -130,6 +143,12 @@ DEFAULT_TESTS=(
 	BaseDbCommonServiceQueryEntityTest
 	FileUtilsResolveSubFileTest
 	UserServiceCheckUserTest
+	# 口令存储/比对的安全基线：BCrypt 形态、历史 SHA-1 兼容与升级判定、注入白名单（2026-12-09 密码学实现报告）
+	PasswordUtilTest
+	# 安全随机与秘密值常量时间比对语义（同上报告，CWE-338 / CWE-208）
+	CryptoUtilTest
+	# 两步验证密钥兼容：新密钥标准 Base32、历史 26 字母密钥仍可校验（同上报告）
+	TwoFactorAuthUtilsCompatTest
 	ToolsControllerSecurityTest
 	DockerWorkspaceScopedLookupTest
 	BuildInfoControllerBranchListTest
@@ -226,6 +245,10 @@ DEFAULT_TESTS=(
 	ProcessIsolationTest
 	# 同机多插件端落在同一 systemd 单元的连带风险：双侧告警、跨主机/跨单元/未上报不误报（2026-12-03 复查遗留）
 	AgentIsolationDiagnosticsTest
+	# 脚本模板同步的节点归属：nodeIds 批量入口必须按当前工作空间解析节点，跨空间节点在落库/转发前拒绝，删除时跳过脏数据（VC-CVD-02496）
+	ScriptControllerNodeSyncScopeTest
+	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
+	WorkspaceEnvVarControllerNodeScopeTest
 )
 
 MVN_BIN=${MVN:-mvn}

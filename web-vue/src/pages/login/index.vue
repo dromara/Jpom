@@ -297,7 +297,7 @@ const checkOauth2 = () => {
       .then((res) => {
         // 删除参数，避免刷新页面 code 已经被使用提示错误信息
         let query = Object.assign({}, route.query)
-        delete query.code, delete query.state
+        ;(delete query.code, delete query.state)
         router.replace({
           query: query
         })
@@ -526,7 +526,7 @@ onBeforeUnmount(() => {
 .rand-code img {
   width: 100%;
   height: 100%;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--jp-color-border);
   border-radius: 4px;
   display: inherit;
 }

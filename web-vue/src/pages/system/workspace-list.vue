@@ -25,7 +25,8 @@
       @change="changePage"
     >
       <template #title>
-        <a-space>
+        <!-- 筛选项走 FilterBar：查询(default)/重置(text)/主操作(primary) 三层 -->
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['id']"
             :placeholder="$t('i18n_ab7f78ba4c')"
@@ -78,20 +79,21 @@
           >
             <a-select-option v-for="item in clusterList" :key="item.id">{{ item.name }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-tooltip>
-            <template #title>
-              <ul>
-                <li>{{ $t('i18n_da509a213f') }}</li>
-                <li>{{ $t('i18n_97cb3c4b2e') }}</li>
-              </ul>
-            </template>
-            <QuestionCircleOutlined />
-          </a-tooltip>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+          </template>
+          <template #help>
+            <a-tooltip>
+              <template #title>
+                <ul>
+                  <li>{{ $t('i18n_da509a213f') }}</li>
+                  <li>{{ $t('i18n_97cb3c4b2e') }}</li>
+                </ul>
+              </template>
+              <QuestionCircleOutlined />
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #bodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'description'">
@@ -155,7 +157,8 @@
       :mask-closable="false"
       @ok="handleEditOk"
     >
-      <a-alert :message="$t('i18n_c8c6e37071')" type="info" show-icon>
+      <!-- 创建引导只在新增时出现：编辑既有空间还提示「创建后还要配…」会让用户以为自己点错了 -->
+      <a-alert v-if="!temp.id" :message="$t('i18n_c8c6e37071')" type="info" show-icon>
         <template #description>
           <ul>
             <li>{{ $t('i18n_a89646d060') }}</li>
@@ -168,8 +171,9 @@
         ref="editForm"
         :rules="rules"
         :model="temp"
-        :label-col="{ span: 6 }"
-        :wrapper-col="{ span: 14 }"
+        :label-col="{ flex: '112px' }"
+        :wrapper-col="{ flex: '1 1 0' }"
+        scroll-to-first-error
         style="padding-top: 15px"
       >
         <a-form-item :label="$t('i18n_d7ec2d3fea')" name="name">
@@ -258,7 +262,7 @@
             <a-card :title="$t('i18n_a75f781415')" :bordered="true">
               <a-tree
                 v-if="menusConfigData.serverMenus"
-                v-model:checkedKeys="menusConfigData.serverMenuKeys"
+                v-model:checked-keys="menusConfigData.serverMenuKeys"
                 show-icon
                 checkable
                 :tree-data="menusConfigData.serverMenus"
@@ -273,31 +277,19 @@
         </a-row>
       </a-form>
     </CustomModal>
-    <!-- 配置授权目录 -->
-    <CustomModal
+    <!-- 空间授权（本空间条目 / 生效机器 / 经典分发配置） -->
+    <CustomDrawer
       v-if="configDir"
-      v-model:open="configDir"
       destroy-on-close
-      :title="`${$t('i18n_eee6510292')}`"
-      :footer="null"
-      width="60vw"
-      :mask-closable="false"
-      @cancel="
-        () => {
-          configDir = false
-        }
-      "
+      placement="right"
+      width="820"
+      :title="`${$t('i18n_3d48c9da09')} · ${temp.name || ''}`"
+      :open="configDir"
+      @close="configDir = false"
     >
-      <whiteList
-        v-if="configDir"
-        :workspace-id="temp.id"
-        @cancel="
-          () => {
-            configDir = false
-          }
-        "
-      ></whiteList>
-    </CustomModal>
+      <workspaceGrant v-if="configDir" :workspace-id="temp.id" @close="configDir = false" />
+    </CustomDrawer>
+
     <!-- 删除工作空间检查 -->
     <CustomModal
       v-if="preDeleteVisible"
@@ -350,16 +342,18 @@ import {
   getWorkSpaceGroupList
 } from '@/api/workspace'
 import Icon from '@/components/Icon'
+import workspaceGrant from './workspace-grant.vue'
 import { CHANGE_PAGE, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, parseTime } from '@/utils/const'
 import { listClusterAll } from '@/api/system/cluster'
 import workspaceEnv from './workspace-env.vue'
 import CustomSelect from '@/components/customSelect'
-import whiteList from '@/pages/dispatch/white-list.vue'
+import CustomDrawer from '@/components/customDrawer'
 export default {
   components: {
+    CustomDrawer,
     workspaceEnv,
     CustomSelect,
-    whiteList,
+    workspaceGrant,
     Icon
     // VNodes: {
     //   props: {
@@ -446,10 +440,10 @@ export default {
         clusterInfoId: [{ required: true, message: this.$t('i18n_aad7450231'), trigger: 'blur' }]
       },
       configMenuVisible: false,
+      configDir: false,
       replaceFields: { children: 'childs', title: 'title', key: 'id' },
       menusConfigData: {},
       groupList: [],
-      configDir: false,
       preDeleteVisible: false,
       preDeleteReplaceFields: {
         children: 'children',
@@ -472,6 +466,11 @@ export default {
     this.loadClusterList()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 获取所有集群
     loadClusterList() {
       return new Promise((resolve) => {
@@ -649,7 +648,7 @@ export default {
           this.confirmLoading = false
         })
     },
-    // 配置节点授权
+    // 配置授权：空间内以「查看本空间授权 + 生效机器」为主，编辑统一在资产管理（系统级）
     configWhiteDir(record) {
       this.temp = Object.assign({}, record)
       this.configDir = true

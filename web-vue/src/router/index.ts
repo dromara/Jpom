@@ -203,6 +203,11 @@ const management = [
     component: () => import('../pages/system/assets/machine/machine-list.vue')
   },
   {
+    path: '/system/assets/whitelist',
+    name: 'system-whitelist-manage',
+    component: () => import('../pages/system/assets/whitelist/whitelist-manage.vue')
+  },
+  {
     path: '/system/assets/ssh-list',
     name: 'system-machine-ssh-list',
     component: () => import('../pages/system/assets/ssh/ssh-list.vue')

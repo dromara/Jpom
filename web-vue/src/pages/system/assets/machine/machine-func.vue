@@ -31,7 +31,7 @@
       <a-space>
         <div>
           <a-tabs
-            v-model:activeKey="current"
+            v-model:active-key="current"
             :tab-bar-style="{
               margin: '0'
             }"
@@ -51,7 +51,7 @@
       <!-- 机器信息组件 -->
       <machine-info v-if="current === 'info'" :machine-id="machineId" />
       <upgrade v-if="current === 'upgrade'" :machine-id="machineId" />
-      <white-list v-if="current === 'path-config'" :machine-id="machineId" />
+      <white-list v-if="current === 'path-config'" :machine-id="machineId" @close="$emit('close')" />
       <cache v-if="current === 'cache'" :machine-id="machineId" />
       <log v-if="current === 'log'" :machine-id="machineId" />
       <config-file v-if="current === 'config'" :machine-id="machineId" />
@@ -64,7 +64,7 @@ import { mapState } from 'pinia'
 import machineInfo from './machine-info'
 import freeScript from './free-script'
 import upgrade from '@/components/upgrade'
-import WhiteList from '@/pages/node/node-layout/system/white-list.vue'
+import WhiteList from './machine-whitelist.vue'
 import Cache from '@/pages/node/node-layout/system/cache'
 import Log from '@/pages/node/node-layout/system/log.vue'
 import ConfigFile from '@/pages/node/node-layout/system/config-file.vue'

@@ -33,7 +33,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%buildName%']"
             allow-clear
@@ -80,18 +80,17 @@
             <a-select-option v-for="(val, key) in triggerBuildTypeMap" :key="key">{{ val }}</a-select-option>
           </a-select>
           <a-range-picker :show-time="{ format: 'HH:mm:ss' }" format="YYYY-MM-DD HH:mm:ss" @change="onchangeTime" />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button
-            type="primary"
-            danger
-            :disabled="!tableSelections || tableSelections.length <= 0"
-            @click="handleBatchDelete"
-          >
-            {{ $t('i18n_7fb62b3011') }}
-          </a-button>
-        </a-space>
+          <template #actions>
+            <a-button
+              type="primary"
+              danger
+              :disabled="!tableSelections || tableSelections.length <= 0"
+              @click="handleBatchDelete"
+            >
+              {{ $t('i18n_7fb62b3011') }}
+            </a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -111,7 +110,7 @@
         </template>
         <template v-else-if="column.dataIndex === 'buildNumberId'">
           <a-tooltip :title="text + `( ${$t('i18n_aac62bc255')} )`">
-            <a-tag color="#108ee9" @click="handleBuildLog(record)">
+            <a-tag color="blue" @click="handleBuildLog(record)">
               #{{ text }}<template v-if="record.fromBuildNumberId">&lt;-{{ record.fromBuildNumberId }}</template>
             </a-tag>
           </a-tooltip>
@@ -206,7 +205,11 @@
                   <a-menu-item>
                     <!-- 发布方式没有版本落点（SSH / 本地命令 / Docker / FTP / 文件中心）时置灰并说明原因 -->
                     <a-tooltip
-                      :title="quickRollbackSupported(record) ? $t('i18n_1f63281a79') : $t('i18n_quick_rollback_unsupported_tip')"
+                      :title="
+                        quickRollbackSupported(record)
+                          ? $t('i18n_1f63281a79')
+                          : $t('i18n_quick_rollback_unsupported_tip')
+                      "
                     >
                       <a-button
                         size="small"
@@ -257,10 +260,7 @@
         :message="versionMessage || $t('i18n_5b8e2d7a13')"
         style="margin-bottom: 12px"
       />
-      <a-empty
-        v-if="!versionLoading && versionList.length === 0"
-        :description="versionEmptyDescription"
-      />
+      <a-empty v-if="!versionLoading && versionList.length === 0" :description="versionEmptyDescription" />
       <a-table
         v-else
         size="small"
@@ -289,8 +289,8 @@
           </template>
           <template v-else-if="column.dataIndex === 'exist'">
             <a-tooltip :title="versionBlockedReason(record)">
-              <CheckOutlined v-if="record.exist !== false" style="color: #52c41a" />
-              <CloseOutlined v-else style="color: #ff4d4f" />
+              <CheckOutlined v-if="record.exist !== false" style="color: var(--jp-color-success)" />
+              <CloseOutlined v-else style="color: var(--jp-color-error)" />
             </a-tooltip>
           </template>
           <template v-else-if="column.dataIndex === 'fileSize'">
@@ -590,6 +590,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     parseTime,
     renderSize,
     formatDuration,

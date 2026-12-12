@@ -32,7 +32,7 @@
     >
       <template #title>
         <template v-if="id">
-          <a-menu v-model:selectedKeys="menuKey" mode="horizontal" class="menu" @click="menuClick">
+          <a-menu v-model:selected-keys="menuKey" mode="horizontal" class="menu" @click="menuClick">
             <a-menu-item key="info"> <InfoOutlined /> {{ $t('i18n_224aef211c') }} </a-menu-item>
             <a-menu-item key="edit"> <EditOutlined /> {{ $t('i18n_e54c5ecb54') }} </a-menu-item>
             <a-menu-item key="trigger"> <ApiOutlined /> {{ $t('i18n_4696724ed3') }} </a-menu-item>
@@ -40,7 +40,7 @@
           </a-menu>
         </template>
         <template v-else>
-          <a-menu v-model:selectedKeys="menuKey" mode="horizontal" class="menu" @click="menuClick">
+          <a-menu v-model:selected-keys="menuKey" mode="horizontal" class="menu" @click="menuClick">
             <a-menu-item key="edit"> <EditOutlined /> {{ $t('i18n_44a6891817') }} </a-menu-item>
             <a-menu-item key="environment"><UnorderedListOutlined />{{ $t('i18n_3867e350eb') }}</a-menu-item>
           </a-menu>
@@ -53,7 +53,7 @@
           v-show="menuKey.includes('edit')"
           :id="id"
           ref="editBuild"
-          v-model:editSteps="stepsCurrent"
+          v-model:edit-steps="stepsCurrent"
           :data="data"
           @confirm="
             (build, buildId, buildEnvParameter) => {

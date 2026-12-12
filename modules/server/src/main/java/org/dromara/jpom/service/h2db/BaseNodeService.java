@@ -199,9 +199,10 @@ public abstract class BaseNodeService<T extends BaseNodeModel> extends BaseGloba
         try {
             JSONArray jsonArray = this.getLitDataArray(nodeModel);
             if (CollUtil.isEmpty(jsonArray)) {
-                Entity entity = Entity.create();
-                entity.set("nodeId", nodeModel.getId());
-                int del = super.del(entity);
+                int del = this.clearNodeCache(nodeModel);
+                // 拉取为空说明节点上确实没有数据：缓存清空后必须同时把节点统计归零，
+                // 否则节点列表的「项目数/脚本数」会一直停在上次同步的值，界面没有任何入口能清理。
+                this.refreshCacheStat(nodeModel.getId(), 0);
                 //
                 log.debug(I18nMessageUtil.get("i18n.node_no_data_pulled.0dae"), nodeModelName, dataName, del);
                 return I18nMessageUtil.get("i18n.node_did_not_pull_anything.8af5") + dataName;
@@ -297,6 +298,23 @@ public abstract class BaseNodeService<T extends BaseNodeModel> extends BaseGloba
         } finally {
             BaseServerController.removeEmpty();
         }
+    }
+
+    /**
+     * 清空某节点在本表的缓存数据（同步「拉取为空」时使用）
+     * <p>
+     * 单独收敛成一个方法：空数据分支既可能来自「用户删掉了节点上最后一个项目」，
+     * 也可能来自插件端数据被外部清掉；两条路径都必须走同一处清理，避免出现
+     * 「缓存清了、节点统计还停在旧值」的半更新状态。
+     * </p>
+     *
+     * @param nodeModel 节点
+     * @return 删除条数
+     */
+    protected int clearNodeCache(NodeModel nodeModel) {
+        Entity entity = Entity.create();
+        entity.set("nodeId", nodeModel.getId());
+        return super.del(entity);
     }
 
     /**

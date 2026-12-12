@@ -32,7 +32,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-select
             v-if="!nodeId"
             v-model:value="listQuery.nodeId"
@@ -55,28 +55,25 @@
             class="search-input-item"
             @press-enter="loadData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button :loading="loading" type="primary" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-
-          <a-button type="primary" @click="handleEdit()">{{ $t('i18n_66ab5e9f24') }}</a-button>
-
-          <template v-if="!nodeId">
-            <a-dropdown v-if="nodeMap && Object.keys(nodeMap).length">
-              <a-button type="primary" danger> {{ $t('i18n_b384470769') }}<DownOutlined /></a-button>
-              <template #overlay>
-                <a-menu>
-                  <a-menu-item v-for="(nodeName, key) in nodeMap" :key="key" @click="sync(key)">
-                    <a href="javascript:;">{{ nodeName }} <SyncOutlined /></a>
-                  </a-menu-item>
-                </a-menu>
-              </template>
-            </a-dropdown>
+          <template #actions>
+            <a-button type="primary" @click="handleEdit()">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <template v-if="!nodeId">
+              <a-dropdown v-if="nodeMap && Object.keys(nodeMap).length">
+                <a-button type="primary" danger> {{ $t('i18n_b384470769') }}<DownOutlined /></a-button>
+                <template #overlay>
+                  <a-menu>
+                    <a-menu-item v-for="(nodeName, key) in nodeMap" :key="key" @click="sync(key)">
+                      <a href="javascript:;">{{ nodeName }} <SyncOutlined /></a>
+                    </a-menu-item>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+            </template>
+            <a-button v-else type="primary" danger @click="sync(nodeId)">
+              <SyncOutlined />{{ $t('i18n_b384470769') }}
+            </a-button>
           </template>
-          <a-button v-else type="primary" danger @click="sync(nodeId)">
-            <SyncOutlined />{{ $t('i18n_b384470769') }}
-          </a-button>
-        </a-space>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -406,6 +403,11 @@ export default {
     })
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.listQuery.page = pointerEvent?.altKey || pointerEvent?.ctrlKey ? 1 : this.listQuery.page

@@ -17,6 +17,7 @@ import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.exception.AgentException;
+import org.dromara.jpom.exception.PermissionException;
 import org.dromara.jpom.model.BaseNodeModel;
 import org.dromara.jpom.model.data.NodeModel;
 import org.dromara.jpom.model.user.UserBindWorkspaceModel;
@@ -79,7 +80,9 @@ public class PermissionInterceptor implements HandlerMethodInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) throws Exception {
-        this.addNode(request);
+        if (!this.addNode(request, response)) {
+            return false;
+        }
         UserModel userModel = BaseServerController.getUserModel();
         if (userModel == null || userModel.isSuperSystemUser()) {
             // 没有登录、或者超级管理直接放过
@@ -234,16 +237,53 @@ public class PermissionInterceptor implements HandlerMethodInterceptor {
         return true;
     }
 
-    private void addNode(HttpServletRequest request) {
+    /**
+     * 解析请求携带的节点并写入 request 属性
+     * <p>
+     * 节点属于工作空间：普通用户只能携带自己绑定工作空间的节点 id，否则后续任何 node 级接口都会变成
+     * 「拿别的空间的 nodeId 转发到别人的节点」。这里是全部 node 级接口的唯一收口点；系统管理员与超级管理员
+     * 保留跨节点能力（与其系统管理/资产权限一致）。
+     * </p>
+     *
+     * @param request  请求
+     * @param response 响应
+     * @return false 表示节点归属校验失败，请求终止
+     */
+    boolean addNode(HttpServletRequest request, HttpServletResponse response) {
         String nodeId = request.getParameter("nodeId");
-        if (!StrUtil.isBlankOrUndefined(nodeId)) {
-            // 节点信息
-            NodeModel nodeModel = nodeService.getByKey(nodeId);
-            if (nodeModel != null && !nodeModel.isOpenStatus()) {
+        if (StrUtil.isBlankOrUndefined(nodeId)) {
+            return true;
+        }
+        // 节点信息
+        NodeModel nodeModel = nodeService.getByKey(nodeId);
+        if (nodeModel != null) {
+            if (needNodeWorkspaceCheck(BaseServerController.getUserModel())) {
+                try {
+                    nodeService.checkUserWorkspace(nodeModel.getWorkspaceId());
+                } catch (PermissionException e) {
+                    this.errorMsg(response, e.getMessage());
+                    return false;
+                }
+            }
+            if (!nodeModel.isOpenStatus()) {
                 throw new AgentException(nodeModel.getName() + I18nMessageUtil.get("i18n.node_not_enabled.a14d"));
             }
-            request.setAttribute("node", nodeModel);
         }
+        request.setAttribute("node", nodeModel);
+        return true;
+    }
+
+    /**
+     * 是否需要校验节点所属工作空间
+     * <p>
+     * 超级管理员与系统管理员保留跨节点能力（系统管理/资产页需要按机器维度运维）；普通用户必须绑定节点所属工作空间。
+     * </p>
+     *
+     * @param userModel 当前用户
+     * @return true 需要校验
+     */
+    static boolean needNodeWorkspaceCheck(UserModel userModel) {
+        return userModel != null && !userModel.isSuperSystemUser() && !userModel.isSystemUser();
     }
 
     private void errorMsg(HttpServletResponse response, String msg) {

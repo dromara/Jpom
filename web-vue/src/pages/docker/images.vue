@@ -24,7 +24,7 @@
       }"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <!-- <a-input v-model="listQuery['name']" @pressEnter="loadData" placeholder="名称" class="search-input-item" /> -->
           <div>
             {{ $t('i18n_843f05194a') }}
@@ -42,43 +42,41 @@
               :un-checked-children="$t('i18n_c9744f45e7')"
             />
           </div>
-          <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          <a-button
-            type="primary"
-            danger
-            :disabled="!tableSelections || !tableSelections.length"
-            @click="batchDelete"
-            >{{ $t('i18n_7fb62b3011') }}</a-button
-          >
-
-          |
-
-          <a-input-search
-            v-model:value="pullImageName"
-            style="width: 260px"
-            :placeholder="$t('i18n_8b83cd1f29')"
-            class="search-input-item"
-            @search="pullImage"
-          >
-            <template #enterButton>
-              <a-button><CloudDownloadOutlined /> </a-button>
-            </template>
-          </a-input-search>
-          <!-- <a-button type="primary" @click="pullImage">拉取</a-button> -->
-
-          <a-upload
-            name="file"
-            accept=".tar"
-            action=""
-            :disabled="!!percentage"
-            :show-upload-list="false"
-            :multiple="false"
-            :before-upload="beforeUpload"
-          >
-            <LoadingOutlined v-if="percentage" />
-            <a-button v-else type="primary"> <UploadOutlined />{{ $t('i18n_8d9a071ee2') }} </a-button>
-          </a-upload>
-        </a-space>
+          <template #actions>
+            <a-button
+              type="primary"
+              danger
+              :disabled="!tableSelections || !tableSelections.length"
+              @click="batchDelete"
+              >{{ $t('i18n_7fb62b3011') }}</a-button
+            >
+            |
+            <a-input-search
+              v-model:value="pullImageName"
+              style="width: 260px"
+              :placeholder="$t('i18n_8b83cd1f29')"
+              class="search-input-item"
+              @search="pullImage"
+            >
+              <template #enterButton>
+                <a-button><CloudDownloadOutlined /> </a-button>
+              </template>
+            </a-input-search>
+            <!-- <a-button type="primary" @click="pullImage">拉取</a-button> -->
+            <a-upload
+              name="file"
+              accept=".tar"
+              action=""
+              :disabled="!!percentage"
+              :show-upload-list="false"
+              :multiple="false"
+              :before-upload="beforeUpload"
+            >
+              <LoadingOutlined v-if="percentage" />
+              <a-button v-else type="primary"> <UploadOutlined />{{ $t('i18n_8d9a071ee2') }} </a-button>
+            </a-upload>
+          </template>
+        </FilterBar>
       </template>
 
       <template #bodyCell="{ column, text, record }">
@@ -162,7 +160,7 @@
   </div>
 </template>
 <script>
-import { parseTime, renderSize } from '@/utils/const'
+import { parseTime, renderSize, PAGE_DEFAULT_LIST_QUERY } from '@/utils/const'
 import {
   dockerImageCreateContainer,
   dockerImagePullImage,
@@ -299,6 +297,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData() {
       this.loading = true

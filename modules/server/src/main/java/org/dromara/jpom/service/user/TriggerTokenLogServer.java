@@ -13,7 +13,6 @@ import cn.hutool.core.collection.CollStreamUtil;
 import cn.hutool.core.date.BetweenFormatter;
 import cn.hutool.core.date.SystemClock;
 import cn.hutool.core.map.MapUtil;
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
 import cn.hutool.db.Page;
@@ -36,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -48,8 +48,8 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
     /**
      * 触发器 token 格式白名单。
      * <p>
-     * 新版本 token 为 32 位十六进制（{@code IdUtil.fastSimpleUUID()}），
-     * 兼容历史版本的 10 位字母数字（{@code RandomUtil.randomString(10)}）。
+     * 新版本 token 为 32 位十六进制（SecureRandom 派生的随机 UUID），
+     * 兼容历史版本的 10 位字母数字 token。
      * 只允许字母和数字，避免 {@code is not null} 一类的字符串被 Hutool 解析为 SQL 条件表达式。
      */
     private static final Pattern TRIGGER_TOKEN_PATTERN = Pattern.compile("[A-Za-z0-9]{6,128}");
@@ -185,7 +185,8 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
      */
     private String createToken(String type, String dataId, String userId) {
         TriggerTokenLogBean trigger = new TriggerTokenLogBean();
-        String uuid = IdUtil.fastSimpleUUID();
+        // 触发器 token 是未登录入口的凭据：随机源必须为 SecureRandom（UUID.randomUUID 底层即 SecureRandom）
+        String uuid = CryptoUtil.randomUuid();
         trigger.setId(uuid);
         trigger.setTriggerToken(uuid);
         trigger.setType(type);

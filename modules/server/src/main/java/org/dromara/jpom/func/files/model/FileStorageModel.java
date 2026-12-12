@@ -88,6 +88,15 @@ public class FileStorageModel extends BaseWorkspaceModel implements IFileStorage
     @PropIgnore
     private Boolean exists;
     /**
+     * 内容重复标记（仅响应使用，不入库）
+     * <p>
+     * 文件中心按 md5 内容寻址，同一内容在全系统只有一条记录。当前工作空间查不到、
+     * 但其他工作空间已有相同内容时，只返回该标记，不返回对方的名称/路径/创建人/描述等信息。
+     * </p>
+     */
+    @PropIgnore
+    private Boolean duplicated;
+    /**
      * 触发器 token
      */
     private String triggerToken;

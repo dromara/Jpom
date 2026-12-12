@@ -32,7 +32,7 @@
       @refresh="getCommandData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="getCommandData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_9c2a917905')"
@@ -51,26 +51,25 @@
             class="search-input-item"
             @press-enter="getCommandData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="getCommandData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="createCommand">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-dropdown>
-            <a @click="(e) => e.preventDefault()"> {{ $t('i18n_0ec9eaf9c3') }} <DownOutlined /> </a>
-            <template #overlay>
-              <a-menu>
-                <a-menu-item>
-                  <a-button
-                    type="primary"
-                    :disabled="!tableSelections || !tableSelections.length"
-                    @click="syncToWorkspaceShow"
-                    >{{ $t('i18n_398ce396cd') }}</a-button
-                  >
-                </a-menu-item>
-              </a-menu>
-            </template>
-          </a-dropdown>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="createCommand">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-dropdown>
+              <a @click="(e) => e.preventDefault()"> {{ $t('i18n_0ec9eaf9c3') }} <DownOutlined /> </a>
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item>
+                    <a-button
+                      type="primary"
+                      :disabled="!tableSelections || !tableSelections.length"
+                      @click="syncToWorkspaceShow"
+                      >{{ $t('i18n_398ce396cd') }}</a-button
+                    >
+                  </a-menu-item>
+                </a-menu>
+              </template>
+            </a-dropdown>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -204,7 +203,12 @@
                 <a-col :span="2">
                   <a-row type="flex" justify="center" align="middle">
                     <a-col>
-                      <MinusCircleOutlined style="color: #ff0000" @click="() => commandParams.splice(index, 1)" />
+                      <MinusCircleOutlined
+                        style="color: var(--jp-color-error)"
+                        role="button"
+                        :aria-label="$t('i18n_2f4aaddde3')"
+                        @click="() => commandParams.splice(index, 1)"
+                      />
                     </a-col>
                   </a-row>
                 </a-col>
@@ -292,7 +296,12 @@
               <a-col v-if="!item.desc" :span="2">
                 <a-row type="flex" justify="center" align="middle">
                   <a-col>
-                    <MinusCircleOutlined style="color: #ff0000" @click="() => commandParams.splice(index, 1)" />
+                    <MinusCircleOutlined
+                      style="color: var(--jp-color-error)"
+                      role="button"
+                      :aria-label="$t('i18n_2f4aaddde3')"
+                      @click="() => commandParams.splice(index, 1)"
+                    />
                   </a-col>
                 </a-row>
               </a-col>
@@ -589,6 +598,11 @@ export default {
     //this.getAllSSHList();
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getCommandData()
+    },
     // 编辑命令信息
     handleEditCommandOk() {
       this.$refs['editCommandForm'].validate().then(() => {

@@ -79,10 +79,7 @@ const temp = ref({
 })
 
 const socketUrl = computed(() => {
-  return getWebSocketUrl(
-    '/socket/free_script',
-    `machineId=${props.machineId}&nodeId=system&type=freeScript`
-  )
+  return getWebSocketUrl('/socket/free_script', `machineId=${props.machineId}&nodeId=system&type=freeScript`)
 })
 
 const conentScript = () => {

@@ -25,8 +25,8 @@
           </a-space>
         </a-row>
         <a-directory-tree
-          v-model:expandedKeys="expandedKeys"
-          v-model:selectedKeys="selectedKeys"
+          v-model:expanded-keys="expandedKeys"
+          v-model:selected-keys="selectedKeys"
           :tree-data="treeData"
           :field-names="replaceFields"
           @select="select"

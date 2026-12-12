@@ -32,7 +32,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery.id"
             :placeholder="$t('i18n_1c9d3cb687')"
@@ -45,12 +45,11 @@
             class="search-input-item"
             @press-enter="loadData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-button type="primary" @click="systemNotificationOpen = true">{{ $t('i18n_7c223eb6e9') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-button type="primary" @click="systemNotificationOpen = true">{{ $t('i18n_7c223eb6e9') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'operation'">
@@ -413,6 +412,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.loading = true

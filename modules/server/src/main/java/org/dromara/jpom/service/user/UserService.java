@@ -12,13 +12,13 @@ package org.dromara.jpom.service.user;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.comparator.CompareUtil;
 import cn.hutool.core.date.SystemClock;
-import cn.hutool.core.lang.Validator;
 import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.db.Entity;
 import com.alibaba.fastjson2.JSONObject;
+import lombok.extern.slf4j.Slf4j;
+import org.dromara.jpom.common.CryptoUtil;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.controller.user.UserWorkspaceModel;
@@ -28,6 +28,7 @@ import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.service.h2db.BaseDbService;
 import org.dromara.jpom.service.system.SystemParametersServer;
 import org.dromara.jpom.util.JwtUtil;
+import org.dromara.jpom.util.PasswordUtil;
 import org.dromara.jpom.util.TwoFactorAuthUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
@@ -40,12 +41,8 @@ import java.util.stream.Collectors;
  * @since 2021/12/3
  */
 @Service
+@Slf4j
 public class UserService extends BaseDbService<UserModel> {
-    /**
-     * 用户密码摘要长度，密码使用 sha1 存储（40 位十六进制字符串）
-     */
-    private static final int PASSWORD_DIGEST_LENGTH = 40;
-
     private final SystemParametersServer systemParametersServer;
     private final UserBindWorkspaceService userBindWorkspaceService;
 
@@ -83,7 +80,7 @@ public class UserService extends BaseDbService<UserModel> {
      */
     public synchronized String generateSalt() {
         while (true) {
-            String salt = RandomUtil.randomString(UserModel.SALT_LEN);
+            String salt = CryptoUtil.randomString(UserModel.SALT_LEN);
             UserModel userModel = new UserModel();
             userModel.setSalt(salt);
             boolean exists = super.exists(userModel);
@@ -113,13 +110,13 @@ public class UserService extends BaseDbService<UserModel> {
     }
 
     /**
-     * 判断是否为合法的密码摘要（sha1 十六进制字符串）
+     * 判断是否为合法的密码摘要（历史 sha1 十六进制字符串或 BCrypt 存储值）
      *
      * @param value 待校验的值
      * @return true 是密码摘要
      */
     static boolean isPasswordDigest(String value) {
-        return StrUtil.length(value) == PASSWORD_DIGEST_LENGTH && Validator.isHex(value);
+        return PasswordUtil.isStoredForm(value);
     }
 
     /**
@@ -166,7 +163,8 @@ public class UserService extends BaseDbService<UserModel> {
         UserModel userModel = UserModel.unLock(id);
         //		userModel.setId(id);
         userModel.setSalt(salt);
-        userModel.setPassword(SecureUtil.sha1(newPwd + salt));
+        // 口令统一以带前缀的慢哈希落库（BCrypt），salt 列保留写入以兼容历史数据形态识别
+        userModel.setPassword(PasswordUtil.encode(newPwd));
         super.updateById(userModel);
     }
 
@@ -182,12 +180,40 @@ public class UserService extends BaseDbService<UserModel> {
         if (userModel == null) {
             return null;
         }
-        String obj = SecureUtil.sha1(pwd + userModel.getSalt());
-        if (StrUtil.equals(obj, userModel.getPassword())) {
-            super.fillSelectResult(userModel);
-            return userModel;
+        String stored = userModel.getPassword();
+        boolean matched;
+        if (PasswordUtil.needsUpgrade(stored)) {
+            // 存量形态 sha1(口令 + 盐)：校验通过后立刻透明升级，旧格式不再写库
+            matched = PasswordUtil.matchesLegacy(pwd, stored, userModel.getSalt());
+            if (matched) {
+                this.upgradePassword(userModel.getId(), pwd);
+            }
+        } else {
+            matched = PasswordUtil.matches(pwd, stored);
         }
-        return null;
+        if (!matched) {
+            return null;
+        }
+        super.fillSelectResult(userModel);
+        return userModel;
+    }
+
+    /**
+     * 存量口令透明升级为 BCrypt
+     * <p>
+     * 升级失败只记日志，不影响本次登录（下次登录会再次尝试），避免因写库异常把用户挡在门外。
+     *
+     * @param id     账号ID
+     * @param secret 已通过校验的口令摘要
+     */
+    private void upgradePassword(String id, String secret) {
+        try {
+            UserModel update = new UserModel(id);
+            update.setPassword(PasswordUtil.encode(secret));
+            super.updateById(update);
+        } catch (Exception e) {
+            log.warn("Failed to upgrade legacy digest algorithm, userId: {}", id, e);
+        }
     }
 
     /**
@@ -209,7 +235,7 @@ public class UserService extends BaseDbService<UserModel> {
         if (queryByBean == null) {
             return null;
         }
-        String newPwd = RandomUtil.randomString(UserModel.SALT_LEN);
+        String newPwd = CryptoUtil.randomString(UserModel.AUTO_PASSWORD_LEN);
         this.updatePwd(queryByBean.getId(), SecureUtil.sha1(newPwd));
         return StrUtil.format(I18nMessageUtil.get("i18n.reset_super_admin_password_success.50c6"), queryByBean.getId(), newPwd);
     }

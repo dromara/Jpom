@@ -10,14 +10,17 @@
 package org.dromara.jpom.controller.ftp;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import java.util.List;
 import java.util.function.BiFunction;
+import javax.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.controller.BaseFtpFileController;
 import org.dromara.jpom.func.assets.model.MachineFtpModel;
+import org.dromara.jpom.func.whitelist.WhitelistChannelMigration;
+import org.dromara.jpom.func.whitelist.WhitelistConst;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.model.data.FtpModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
@@ -38,13 +41,15 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 public class FtpFileController extends BaseFtpFileController {
 
+    @Resource
+    private WhitelistChannelService whitelistChannelService;
 
     @Override
     protected <T> T checkConfigPath(String id, BiFunction<MachineFtpModel, ItemConfig, T> function) {
         FtpModel ftpModel = ftpService.getByKey(id, getRequest());
         Assert.notNull(ftpModel, I18nMessageUtil.get("i18n.no_corresponding_ssh.aa68"));
         MachineFtpModel machineFtpModel = machineFtpServer.getByKey(ftpModel.getMachineFtpId(), false);
-        return function.apply(machineFtpModel, ftpModel);
+        return function.apply(machineFtpModel, this.itemConfig(ftpModel));
     }
 
     @Override
@@ -54,11 +59,33 @@ public class FtpFileController extends BaseFtpFileController {
 
         FtpModel ftpModel = ftpService.getByKey(id, getRequest());
         Assert.notNull(ftpModel, I18nMessageUtil.get("i18n.no_corresponding_ssh.aa68"));
-        List<String> fileDirs = ftpModel.fileDirs();
-        String normalize = FileUtil.normalize(StrUtil.SLASH + path + StrUtil.SLASH);
+        ItemConfig itemConfig = this.itemConfig(ftpModel);
+        String normalize = WhitelistChannelMigration.normalize(WhitelistConst.ITEM_PATH, StrUtil.SLASH + path);
+        boolean find = CollUtil.emptyIfNull(itemConfig.fileDirs()).stream()
+            .anyMatch(dir -> StrUtil.equals(WhitelistChannelMigration.normalize(WhitelistConst.ITEM_PATH, dir), normalize));
         //
-        Assert.state(CollUtil.contains(fileDirs, normalize), I18nMessageUtil.get("i18n.cannot_operate_current_directory.aa3d"));
+        Assert.state(find, I18nMessageUtil.get("i18n.cannot_operate_current_directory.aa3d"));
         MachineFtpModel machineFtpModel = machineFtpServer.getByKey(ftpModel.getMachineFtpId(), false);
-        return function.apply(machineFtpModel, ftpModel);
+        return function.apply(machineFtpModel, itemConfig);
+    }
+
+    /**
+     * 通道授权取自授权条目（历史字段只在迁移未完成时兜底）
+     *
+     * @param ftpModel 空间通道记录
+     * @return 授权配置
+     */
+    private ItemConfig itemConfig(FtpModel ftpModel) {
+        return new ItemConfig() {
+            @Override
+            public List<String> allowEditSuffix() {
+                return whitelistChannelService.ftpSuffix(ftpModel.getWorkspaceId(), ftpModel.getMachineFtpId(), ftpModel::allowEditSuffix);
+            }
+
+            @Override
+            public List<String> fileDirs() {
+                return whitelistChannelService.ftpDirs(ftpModel.getWorkspaceId(), ftpModel.getMachineFtpId(), ftpModel::fileDirs);
+            }
+        };
     }
 }

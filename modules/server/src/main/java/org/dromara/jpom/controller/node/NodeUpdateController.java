@@ -186,7 +186,9 @@ public class NodeUpdateController extends BaseServerController {
     @Feature(method = MethodFeature.UPLOAD)
     public IJsonMessage<String> uploadAgent(String sliceId,
                                             Integer totalSlice,
-                                            String fileSumMd5) throws IOException {
+                                            String fileSumMd5,
+                                            String engine,
+                                            String platform) throws IOException {
         File agentPath = serverConfig.getAgentPath();
 
         File userTempPath = serverConfig.getUserTempPath();
@@ -209,6 +211,12 @@ public class NodeUpdateController extends BaseServerController {
             }
             // 升级容器必须声明平台且存在对应平台的可执行文件；旧容器（未声明 platform）保持旧结构校验
             String expectedPlatform = AgentPackageResolver.normalizePlatform(packageInfo.getPlatform());
+            // 用户显式选择了目标类型/平台时先校验：避免「选 Go 容器却上传了 Java 包」被静默存到别的槽位
+            IJsonMessage<String> declareError = this.checkDeclaredPackage(engine, platform, AgentEngine.GO, expectedPlatform);
+            if (declareError != null) {
+                FileUtil.del(path);
+                return declareError;
+            }
             String containerError = AgentPackageResolver.validateGoContainer(file, expectedPlatform);
             if (containerError != null) {
                 FileUtil.del(path);
@@ -218,6 +226,11 @@ public class NodeUpdateController extends BaseServerController {
             return JsonMessage.success(I18nMessageUtil.get("i18n.upload_success.a769"));
         }
         // Java 插件端升级包：保持原有 checkJpomJar 校验与保存行为
+        IJsonMessage<String> declaredError = this.checkDeclaredPackage(engine, platform, AgentEngine.JAVA, null);
+        if (declaredError != null) {
+            FileUtil.del(path);
+            return declaredError;
+        }
         JsonMessage<Tuple> error = JpomManifest.checkJpomJar(path, Type.Agent, false);
         if (!error.success()) {
             FileUtil.del(path);
@@ -226,6 +239,41 @@ public class NodeUpdateController extends BaseServerController {
         // 保存文件（按包内容自动区分 Java / Go 升级包）
         this.saveAgentFile(error.getData());
         return JsonMessage.success(I18nMessageUtil.get("i18n.upload_success.a769"));
+    }
+
+    /**
+     * 校验用户声明的升级包类型/平台与实际识别结果是否一致
+     *
+     * <p>用户在前端选定「Java 升级包 / Go 升级容器（平台）」再上传时，服务端按包内容识别类型；
+     * 两者不一致说明选错了入口，此时拒绝保存，避免把包静默写入另一个槽位（Go 每平台只保留一份，
+     * 写错平台会顶掉原平台的包）。未声明（自动识别）时保持原有行为。</p>
+     *
+     * @param declaredEngine 用户声明的引擎（java/go，可空）
+     * @param declaredPlatform 用户声明的平台（可空）
+     * @param actualEngine 实际识别出的引擎
+     * @param actualPlatform 实际识别出的平台（Java 为 null）
+     * @return 不一致时返回错误响应，一致/未声明返回 null
+     */
+    private IJsonMessage<String> checkDeclaredPackage(String declaredEngine, String declaredPlatform,
+                                                      AgentEngine actualEngine, String actualPlatform) {
+        if (StrUtil.isBlank(declaredEngine)) {
+            return null;
+        }
+        AgentEngine declare = StrUtil.equalsIgnoreCase(declaredEngine, AgentEngine.GO.name()) ? AgentEngine.GO : AgentEngine.JAVA;
+        if (declare != actualEngine) {
+            return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.upload_agent_engine_mismatch.e7e8"),
+                declare.getDisplay(), actualEngine.getDisplay()));
+        }
+        if (declare != AgentEngine.GO || StrUtil.isBlank(declaredPlatform)) {
+            return null;
+        }
+        String expected = AgentPackageResolver.normalizePlatform(declaredPlatform);
+        String actual = AgentPackageResolver.normalizePlatform(actualPlatform);
+        if (!StrUtil.equals(expected, actual)) {
+            return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.upload_agent_platform_mismatch.dbb8"),
+                expected, StrUtil.blankToDefault(actual, "-")));
+        }
+        return null;
     }
 
     private void saveAgentFile(Tuple data) {

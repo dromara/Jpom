@@ -11,10 +11,10 @@ package org.dromara.jpom.util;
 
 import cn.hutool.core.codec.Base32;
 import cn.hutool.core.convert.Convert;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.crypto.digest.HMac;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -72,7 +72,8 @@ public class TwoFactorAuthUtils {
 		private static final int NUM_DIGITS_OUTPUT = 6;
 
 		public static String generateBase32Secret(int length) {
-			return RandomUtil.randomString(RandomUtil.BASE_CHAR, length).toUpperCase();
+			// 标准 Base32 字符表 + SecureRandom：既保证熵，也保证第三方认证器能直接导入
+			return CryptoUtil.randomBase32(length);
 		}
 
 		public static boolean validateCurrentNumber(String base32Secret, int authNumber,

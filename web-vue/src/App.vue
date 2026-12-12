@@ -181,8 +181,25 @@ provide('reload', reload)
 provide('globalLoading', globalLoading)
 </script>
 <style lang="less">
+/*
+ * 字体栈：此前只有 Avenir/Helvetica/Arial 三个西文字体，中文会落到系统默认（Windows 常见宋体回退），
+ * 同一套界面在不同机器上字重/字宽不一致。这里补齐主流中文无衬线字体，顺序按 Windows → macOS/iOS → Android/Linux。
+ */
 #app {
-  font-family: Avenir, Helvetica, Arial, sans-serif;
+  /* 兜底正文色：暗色主题下未被 antd 覆盖到的文本也不会是纯黑 */
+  color: var(--jp-color-text);
+  font-family:
+    Avenir,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    Helvetica,
+    Arial,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   // color: #2c3e50;

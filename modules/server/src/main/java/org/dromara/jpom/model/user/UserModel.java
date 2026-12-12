@@ -59,6 +59,12 @@ public class UserModel extends BaseUserModifyDbModel {
      */
     public static int SALT_LEN = 8;
     /**
+     * 自动生成/重置口令的长度。
+     * <p>8 位小写字母数字仅约 41 bit 熵，数据库泄露后可离线爆破；提高到 16 位约 82 bit。
+     * 与 {@link #SALT_LEN} 分开：盐值只需唯一，口令需要足够熵。</p>
+     */
+    public static final int AUTO_PASSWORD_LEN = 16;
+    /**
      * 昵称
      */
     private String name;

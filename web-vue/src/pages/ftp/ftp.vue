@@ -43,7 +43,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -69,17 +69,15 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-
-          <a-button
-            type="primary"
-            :disabled="!tableSelections || !tableSelections.length"
-            @click="syncToWorkspaceShow"
-            >{{ $t('i18n_398ce396cd') }}</a-button
-          >
-        </a-space>
+          <template #actions>
+            <a-button
+              type="primary"
+              :disabled="!tableSelections || !tableSelections.length"
+              @click="syncToWorkspaceShow"
+              >{{ $t('i18n_398ce396cd') }}</a-button
+            >
+          </template>
+        </FilterBar>
       </template>
 
       <!--      <template #tableHelp>
@@ -154,7 +152,7 @@
                 </a-menu>
               </template>
             </a-dropdown>-->
-            <template v-if="record.fileDirs">
+            <template v-if="hasChannelFileDirs(record)">
               <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
             </template>
             <template v-else>
@@ -318,7 +316,6 @@
 import { deleteFtp, editFtp, getFtpList, syncToWorkspace, getFtpGroupAll } from '@/api/ftp'
 import { statusMap } from '@/api/system/assets-ssh'
 import FtpFile from '@/pages/ftp/ftp-file'
-import Terminal1 from '@/pages/ssh/terminal'
 import {
   CHANGE_PAGE,
   COMPUTED_PAGINATION,
@@ -332,14 +329,11 @@ import { getWorkSpaceListAll } from '@/api/workspace'
 import { mapState } from 'pinia'
 import { useUserStore } from '@/stores/user'
 import { useAppStore } from '@/stores/app'
-import OperationLog from '@/pages/system/assets/ssh/operation-log'
 import CustomSelect from '@/components/customSelect'
 
 export default {
   components: {
     FtpFile,
-    Terminal1,
-    OperationLog,
     CustomSelect
   },
   data() {
@@ -476,6 +470,17 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    // 通道授权目录（响应字段，来源为授权条目；旧字段仅兼容历史响应）
+    hasChannelFileDirs(record) {
+      const dirs = (record && (record.channelFileDirs || record.fileDirs)) || []
+      return Array.isArray(dirs) ? dirs.length > 0 : String(dirs).length > 2
+    },
+
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     renderSize,
     formatDuration,
     // 加载数据

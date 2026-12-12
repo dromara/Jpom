@@ -22,7 +22,7 @@
       }"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-if="!serviceId"
             v-model:value="listQuery['serviceId']"
@@ -48,7 +48,6 @@
             class="search-input-item"
             @press-enter="loadData"
           />
-
           <a-tooltip :title="TASK_STATE[listQuery['taskState']]">
             <a-select
               v-model:value="listQuery['taskState']"
@@ -71,13 +70,12 @@
               <a-select-option value="">{{ $t('i18n_3fea7ca76c') }}</a-select-option>
             </a-select>
           </a-tooltip>
-          <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
           <a-statistic-countdown format="s" :title="$t('i18n_0f8403d07e')" :value="countdownTime" @finish="loadData">
             <template #suffix>
               <div style="font-size: 12px">{{ $t('i18n_ee6ce96abb') }}</div>
             </template>
           </a-statistic-countdown>
-        </a-space>
+        </FilterBar>
       </template>
 
       <template #bodyCell="{ column, text, record }">
@@ -168,7 +166,7 @@
 </template>
 <script>
 import { dockerSwarmServicesTaskList, TASK_STATE } from '@/api/docker-swarm'
-import { parseTime } from '@/utils/const'
+import { parseTime, PAGE_DEFAULT_LIST_QUERY } from '@/utils/const'
 import PullLog from './pull-log'
 
 export default {
@@ -302,6 +300,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     parseTime,
     // 加载数据
     loadData() {

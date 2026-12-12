@@ -11,7 +11,7 @@
 -->
 <template>
   <div>
-    <a-tabs tab-position="left" @change="changeTabs">
+    <a-tabs v-model:active-key="activeTabKey" tab-position="left" @change="changeTabs">
       <template #leftExtra>
         <a-space>
           <a-statistic-countdown format="s" title="" :value="countdownTime" @finish="pullNodeData">
@@ -145,28 +145,19 @@
 
               <a-descriptions-item :label="$t('i18n_ed145eba38')" :span="4">
                 <a-progress
-                  :stroke-color="{
-                    '0%': '#87d068',
-                    '100%': 'red'
-                  }"
+                  :stroke-color="diskStrokeColor()"
                   :percent="formatPercent2Number((machineInfo && machineInfo.osOccupyDisk) || 0)"
                 />
               </a-descriptions-item>
               <a-descriptions-item :label="$t('i18n_883848dd37')" :span="4">
                 <a-progress
-                  :stroke-color="{
-                    '0%': '#87d068',
-                    '100%': 'red'
-                  }"
+                  :stroke-color="diskStrokeColor()"
                   :percent="formatPercent2Number((machineInfo && machineInfo.osOccupyMemory) || 0)"
                 />
               </a-descriptions-item>
               <a-descriptions-item :label="$t('i18n_80669da961')" :span="4">
                 <a-progress
-                  :stroke-color="{
-                    '0%': '#87d068',
-                    '100%': 'red'
-                  }"
+                  :stroke-color="diskStrokeColor()"
                   :percent="formatPercent2Number((machineInfo && machineInfo.osOccupyCpu) || 0)"
                 />
               </a-descriptions-item>
@@ -543,6 +534,7 @@ import {
 } from '@/utils/const'
 import CustomSelect from '@/components/customSelect'
 import NodeTop from '@/pages/node/node-layout/node-top'
+import { themeColors } from '@/utils/theme-color'
 import {
   generateNodeTopChart,
   drawChart,
@@ -575,6 +567,10 @@ export default {
   data() {
     return {
       Empty,
+      // 当前页签：主题切换时只有「监控统计」需要重拉图表
+      activeTabKey: 'info',
+      // 最近一次绘图用的生效主题（用于主题切换判断，不需要响应式渲染）
+      lastChartTheme: '',
       loading: false,
       diskLoading: false,
       statusMap,
@@ -855,11 +851,29 @@ export default {
     this.processNames = Object.assign([], this.defaultProcessNames)
     this.initData()
     window.addEventListener('resize', this.resize)
+    // 主题（亮/暗）切换后重拉监控数据：drawChart 比对实例主题后 dispose 重建。
+    // 回调里比对生效主题，避免语言/紧凑等无关变更触发请求；仅「监控统计」页签需要。
+    this.lastChartTheme = this.getThemeView()
+    this.unwatchTheme = useGuideStore().$subscribe(() => {
+      const nextTheme = this.getThemeView()
+      if (nextTheme === this.lastChartTheme) {
+        return
+      }
+      this.lastChartTheme = nextTheme
+      if (this.activeTabKey === 'stat') {
+        this.loadNodeTop()
+      }
+    })
   },
   unmounted() {
     window.removeEventListener('resize', this.resize)
+    this.unwatchTheme && this.unwatchTheme()
   },
   methods: {
+    /** 磁盘/内存/CPU 进度渐变：低占用成功色、满占用错误色（原来写死 #87d068 + red） */
+    diskStrokeColor() {
+      return { '0%': themeColors.success(), '100%': themeColors.error() }
+    },
     formatPercent,
     parseTime,
     // 状态标签颜色：正常绿色、检测超时橙色、其它异常粉色

@@ -87,6 +87,8 @@ export default {
       timeRange: null,
       historyData: [],
       historyChart: null,
+      // 最近一次绘图用的生效主题（用于主题切换判断，不需要响应式渲染）
+      lastChartTheme: '',
       nodeMonitorLoadStatus: 0
     }
   },
@@ -95,11 +97,23 @@ export default {
   },
   watch: {},
   mounted() {
+    this.lastChartTheme = this.getThemeView()
     this.handleFilter()
     window.addEventListener('resize', this.resize)
+    // 主题（亮/暗）切换后按新主题重建图表：echarts 的 theme 只在 init 时生效。
+    // 订阅 store 后在回调里比对「生效主题」，语言/紧凑等无关状态变化不会触发重拉。
+    this.unwatchTheme = useGuideStore().$subscribe(() => {
+      const nextTheme = this.getThemeView()
+      if (nextTheme === this.lastChartTheme) {
+        return
+      }
+      this.lastChartTheme = nextTheme
+      this.handleFilter()
+    })
   },
   unmounted() {
     window.removeEventListener('resize', this.resize)
+    this.unwatchTheme && this.unwatchTheme()
   },
   methods: {
     dayjs,

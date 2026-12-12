@@ -11,29 +11,37 @@
 -->
 <template>
   <div>
-    <a-alert style="margin-bottom: 20px" :message="$t('i18n_020f31f535')" type="info" />
+    <a-alert type="info" show-icon :message="$t('i18n_wl_single_entry_hint')">
+      <template #action>
+        <a-button v-if="systemUser" size="small" type="primary" @click="openManage">
+          {{ $t('i18n_wl_go_manage') }}
+        </a-button>
+      </template>
+    </a-alert>
 
-    <a-form ref="editForm" :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-      <a-form-item :label="$t('i18n_aabdc3b7c0')" name="project">
-        <a-textarea v-model:value="temp.project" :rows="5" style="resize: none" :placeholder="$t('i18n_631d5b88ab')" />
-      </a-form-item>
-
-      <a-form-item :label="$t('i18n_649231bdee')" name="allowEditSuffix">
-        <a-textarea
-          v-model:value="temp.allowEditSuffix"
-          :rows="5"
-          style="resize: none"
-          :placeholder="$t('i18n_afa8980495')"
-        />
-      </a-form-item>
-      <a-form-item :wrapper-col="{ span: 14, offset: 4 }">
-        <a-button type="primary" :disabled="submitAble" @click="onSubmit">{{ $t('i18n_939d5345ad') }}</a-button>
-      </a-form-item>
-    </a-form>
+    <a-descriptions bordered size="small" :column="1" style="margin-top: 12px">
+      <a-descriptions-item :label="$t('i18n_aabdc3b7c0')">
+        <div class="wl-values">
+          <a-tag v-for="item in projects" :key="item">{{ item }}</a-tag>
+          <span v-if="!projects.length">-</span>
+        </div>
+      </a-descriptions-item>
+      <a-descriptions-item :label="$t('i18n_649231bdee')">
+        <div class="wl-values">
+          <a-tag v-for="item in suffixes" :key="item">{{ item }}</a-tag>
+          <span v-if="!suffixes.length">-</span>
+        </div>
+      </a-descriptions-item>
+    </a-descriptions>
+    <div class="wl-hint">{{ $t('i18n_wl_readonly_agent_hint') }}</div>
   </div>
 </template>
+
 <script>
-import { editWhiteList, getWhiteList } from '@/api/node-system'
+import { mapState } from 'pinia'
+import { getWhiteList } from '@/api/node-system'
+import { openGrantManage } from '@/utils/grant-link'
+import { useUserStore } from '@/stores/user'
 
 export default {
   props: {
@@ -46,52 +54,48 @@ export default {
       default: ''
     }
   },
-  emits: ['cancel'],
   data() {
     return {
-      temp: {},
-      submitAble: false
+      projects: [],
+      suffixes: []
+    }
+  },
+  computed: {
+    ...mapState(useUserStore, ['getUserInfo']),
+    systemUser() {
+      return !!(this.getUserInfo && this.getUserInfo.systemUser)
     }
   },
   mounted() {
-    this.loadData()
+    getWhiteList({ machineId: this.machineId, nodeId: this.nodeId }).then((res) => {
+      if (res.code !== 200) {
+        return
+      }
+      const data = res.data || {}
+      const split = (value) => (value || '').split('\n').map((item) => item.trim()).filter((item) => item.length > 0)
+      this.projects = split(data.project)
+      this.suffixes = split(data.allowEditSuffix)
+    })
   },
   methods: {
-    // load data
-    loadData() {
-      getWhiteList({
-        machineId: this.machineId,
-        nodeId: this.nodeId
-      }).then((res) => {
-        if (res.code === 200) {
-          this.temp = res.data
-        }
-      })
-    },
-    // submit
-    onSubmit() {
-      // disabled submit button
-      this.submitAble = true
-
-      editWhiteList({
-        ...this.temp,
-        machineId: this.machineId,
-        nodeId: this.nodeId
-      })
-        .then((res) => {
-          if (res.code === 200) {
-            // 成功
-            $notification.success({
-              message: res.msg
-            })
-            this.$emit('cancel')
-          }
-        })
-        .finally(() => {
-          // button recover
-          this.submitAble = false
-        })
+    openManage() {
+      // 先在弹窗内触发取消（父级据此关闭弹窗），再跳授权管理
+      this.$emit('cancel')
+      openGrantManage(this.$router, { tab: 'entries', usage: 'PROJECT_PATH' })
     }
   }
 }
 </script>
+
+<style scoped>
+.wl-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wl-hint {
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  margin-top: 8px;
+}
+</style>

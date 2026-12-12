@@ -63,7 +63,7 @@ export const customTableProps = initDefaultProps(
     // 空数据时现在内容
     emptyDescription: {
       type: String,
-      deafult: t('i18n_807ed6f5a6')
+      default: () => t('i18n_807ed6f5a6')
     }
   },
   {

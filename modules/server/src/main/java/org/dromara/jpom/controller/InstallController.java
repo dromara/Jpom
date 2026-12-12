@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import org.dromara.jpom.util.PasswordUtil;
 
 /**
  * 初始化程序
@@ -98,7 +99,7 @@ public class InstallController extends BaseServerController {
         userModel.setName(UserModel.SYSTEM_OCCUPY_NAME.get());
         userModel.setId(userName);
         userModel.setSalt(userService.generateSalt());
-        userModel.setPassword(SecureUtil.sha1(userPwd + userModel.getSalt()));
+        userModel.setPassword(PasswordUtil.encode(userPwd));
         userModel.setSystemUser(1);
         userModel.setParent(UserModel.SYSTEM_ADMIN);
         try {

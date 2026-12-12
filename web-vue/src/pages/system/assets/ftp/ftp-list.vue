@@ -32,7 +32,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -64,44 +64,40 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
-            {{ $t('i18n_82d2c66f47') }}
-          </a-button>
-          <a-button type="primary" @click="handlerExportData()">
-            <DownloadOutlined />
-            {{ $t('i18n_55405ea6ff') }}
-          </a-button>
-          <a-dropdown>
-            <template #overlay>
-              <a-menu>
-                <a-menu-item key="1">
-                  <a-button type="primary" @click="handlerImportTemplate()">{{ $t('i18n_2e505d23f7') }}</a-button>
-                </a-menu-item>
-              </a-menu>
-            </template>
-
-            <a-upload
-              name="file"
-              accept=".csv"
-              action=""
-              :show-upload-list="false"
-              :multiple="false"
-              :before-upload="beforeUpload"
-            >
-              <a-button type="primary">
-                <UploadOutlined />
-                {{ $t('i18n_8d9a071ee2') }}
-                <DownOutlined />
-              </a-button>
-            </a-upload>
-          </a-dropdown>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
+              {{ $t('i18n_82d2c66f47') }}
+            </a-button>
+            <a-button type="primary" @click="handlerExportData()">
+              <DownloadOutlined />
+              {{ $t('i18n_55405ea6ff') }}
+            </a-button>
+            <a-dropdown>
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item key="1">
+                    <a-button type="primary" @click="handlerImportTemplate()">{{ $t('i18n_2e505d23f7') }}</a-button>
+                  </a-menu-item>
+                </a-menu>
+              </template>
+              <a-upload
+                name="file"
+                accept=".csv"
+                action=""
+                :show-upload-list="false"
+                :multiple="false"
+                :before-upload="beforeUpload"
+              >
+                <a-button type="primary">
+                  <UploadOutlined />
+                  {{ $t('i18n_8d9a071ee2') }}
+                  <DownOutlined />
+                </a-button>
+              </a-upload>
+            </a-dropdown>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -118,6 +114,20 @@
         </a-tooltip>
       </template>
       <template #tableBodyCell="{ column, text, record }">
+        <template v-if="column.dataIndex === 'workspaces'">
+          <a-tooltip v-if="assignMap[record.id] && assignMap[record.id].length">
+            <template #title>
+              <div v-for="item in assignMap[record.id]" :key="item.workspaceId + item.objectId">
+                {{ item.workspaceName }} / {{ item.objectName }}
+              </div>
+            </template>
+            <a-space :size="2" wrap>
+              <a-tag v-for="item in assignMap[record.id].slice(0, 2)" :key="item.workspaceId">{{ item.workspaceName }}</a-tag>
+              <a-tag v-if="assignMap[record.id].length > 2">+{{ assignMap[record.id].length - 2 }}</a-tag>
+            </a-space>
+          </a-tooltip>
+          <span v-else>-</span>
+        </template>
         <template v-if="column.dataIndex === 'name'">
           <a-tooltip :title="text">
             <a-button style="padding: 0" type="link" size="small" @click="handleEdit(record)"> {{ text }}</a-button>
@@ -144,13 +154,10 @@
         </template>
         <template v-else-if="column.dataIndex === 'operation'">
           <a-space>
-            <a-button size="small" type="primary" @click="syncToWorkspaceShow(record)"
-              >{{ $t('i18n_e39de3376e') }}
+            <a-button size="small" type="primary" @click="openAssetWs(record)"
+              >{{ $t('i18n_asset_assign_entry') }}
             </a-button>
             <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
-            <a-button size="small" type="primary" @click="handleViewWorkspaceFtp(record)"
-              >{{ $t('i18n_1c3cf7f5f0') }}
-            </a-button>
 
             <a-dropdown>
               <a @click="(e) => e.preventDefault()">
@@ -183,6 +190,25 @@
       </template>
     </CustomTable>
     <!-- 编辑区 -->
+    <!-- 工作空间分配与授权（统一入口：分配 / 关联 / 授权 合并） -->
+    <CustomDrawer
+      v-if="assetWsVisible"
+      destroy-on-close
+      placement="right"
+      width="760"
+      :title="`${$t('i18n_asset_assign_entry')} · ${assetWsRow.name || ''}`"
+      :open="assetWsVisible"
+      @close="assetWsVisible = false"
+    >
+      <assetWorkspaceDrawer
+        v-if="assetWsVisible"
+        type="ftp"
+        :asset-id="assetWsRow.id"
+        :asset-name="assetWsRow.name"
+        @close="assetWsVisible = false"
+      />
+    </CustomDrawer>
+
     <CustomModal
       v-if="editFtpVisible"
       v-model:open="editFtpVisible"
@@ -301,16 +327,10 @@
             style="width: 100%"
           />
         </a-form-item>
-        <a-form-item :label="$t('i18n_649231bdee')" name="suffix">
-          <template #help
-            >{{ $t('i18n_fb5037a644') }}<span style="color: red">{{ $t('i18n_64c8791ba1') }}</span>
-          </template>
-          <a-textarea
-            v-model:value="temp.allowEditSuffix"
-            :rows="5"
-            style="resize: none"
-            :placeholder="$t('i18n_01081f7817')"
-          />
+        <a-form-item :label="$t('i18n_649231bdee')">
+          <template #help>{{ $t('i18n_wl_suffix_readonly_help') }}</template>
+          <a-textarea :value="temp.allowEditSuffix" :rows="3" style="resize: none" readonly />
+          <a-button size="small" type="link" @click="goGrantManage">{{ $t('i18n_wl_go_manage') }}</a-button>
         </a-form-item>
       </a-form>
     </CustomModal>
@@ -333,156 +353,31 @@
     </CustomDrawer>
 
     <!-- 查看 ftp 关联工作空间的信息 -->
-    <CustomModal
-      v-if="viewWorkspaceFtp"
-      v-model:open="viewWorkspaceFtp"
-      destroy-on-close
-      width="50%"
-      :title="$t('i18n_d769de863b')"
-      :footer="null"
-      :mask-closable="false"
-    >
-      <a-space direction="vertical" style="width: 100%">
-        <a-alert
-          v-if="workspaceFtpList && workspaceFtpList.length"
-          :message="$t('i18n_f06a391743')"
-          type="info"
-          show-icon
-        />
-        <a-list bordered :data-source="workspaceFtpList">
-          <template #renderItem="{ item }">
-            <a-list-item style="display: block">
-              <a-row>
-                <a-col :span="10">FTP{{ $t('i18n_5b47861521') }}{{ item.name }}</a-col>
-                <a-col :span="10">{{ $t('i18n_2358e1ef49') }}{{ item.workspace && item.workspace.name }}</a-col>
-                <a-col :span="4">
-                  <a-button v-if="item.workspace" size="small" type="primary" @click="configWorkspaceFtp(item)"
-                    >{{ $t('i18n_224e2ccda8') }}
-                  </a-button>
-                  <a-button v-else size="small" type="primary" danger @click="handleDeleteWorkspaceItem(item)"
-                    >{{ $t('i18n_2f4aaddde3') }}
-                  </a-button>
-                </a-col>
-              </a-row>
-            </a-list-item>
-          </template>
-        </a-list>
-      </a-space>
-    </CustomModal>
-    <CustomModal
-      v-if="configWorkspaceFtpVisible"
-      v-model:open="configWorkspaceFtpVisible"
-      destroy-on-close
-      :confirm-loading="confirmLoading"
-      width="50%"
-      :title="$t('i18n_66e623e6f8')"
-      :mask-closable="false"
-      @ok="handleConfigWorkspaceFtpOk"
-    >
-      <a-form
-        ref="editConfigWorkspaceFtpForm"
-        :rules="rules"
-        :model="temp"
-        :label-col="{ span: 4 }"
-        :wrapper-col="{ span: 18 }"
-      >
-        <a-form-item label="" :label-col="{ span: 0 }" :wrapper-col="{ span: 24 }">
-          <a-alert :message="$t('i18n_ce7e6e0ea9')" banner />
-        </a-form-item>
-        <a-form-item :label="$t('i18n_148d37218a')">
-          <a-input v-model:value="temp.name" :disabled="true" :max-length="50" :placeholder="$t('i18n_148d37218a')" />
-        </a-form-item>
-        <a-form-item :label="$t('i18n_6a588459d0')">
-          <a-input
-            v-model:value="temp.workspaceName"
-            :disabled="true"
-            :max-length="50"
-            :placeholder="$t('i18n_6a588459d0')"
-          />
-        </a-form-item>
-
-        <a-form-item name="fileDirs">
-          <template #label>
-            <a-tooltip>
-              {{ $t('i18n_7a3c815b1e') }}
-              <template #title> {{ $t('i18n_d0874922f0') }}</template>
-              <QuestionCircleOutlined />
-            </a-tooltip>
-          </template>
-          <a-textarea
-            v-model:value="temp.fileDirs"
-            :auto-size="{ minRows: 3, maxRows: 5 }"
-            :placeholder="$t('i18n_baefd3db91')"
-          />
-        </a-form-item>
-
-        <a-form-item :label="$t('i18n_649231bdee')" name="suffix">
-          <a-textarea
-            v-model:value="temp.allowEditSuffix"
-            :rows="5"
-            style="resize: none"
-            :placeholder="$t('i18n_01081f7817')"
-          />
-        </a-form-item>
-        <!--            <a-form-item name="notAllowedCommand">
-                      <template #label>
-                        <a-tooltip>
-                          {{ $t('i18n_a39340ec59') }}
-                          <template #title>
-                            {{ $t('i18n_6bb5ba7438') }}
-                            <ul>
-                              <li>{{ $t('i18n_7114d41b1d') }}</li>
-                              <li>{{ $t('i18n_d8bf90b42b') }}</li>
-                            </ul>
-                          </template>
-                          <QuestionCircleOutlined/>
-                        </a-tooltip>
-                      </template>
-                      <a-textarea
-                        v-model:value="temp.notAllowedCommand"
-                        :auto-size="{ minRows: 3, maxRows: 5 }"
-                        :placeholder="$t('i18n_b6afcf9851')"
-                      />
-                    </a-form-item>-->
-      </a-form>
-    </CustomModal>
     <!-- 分配到其他工作空间 -->
-    <CustomModal
+    <CustomDrawer
       v-if="syncToWorkspaceVisible"
       v-model:open="syncToWorkspaceVisible"
       destroy-on-close
-      :confirm-loading="confirmLoading"
-      :title="$t('i18n_ef8525efce')"
-      :mask-closable="false"
-      @ok="handleSyncToWorkspace"
+      placement="right"
+      width="600"
+      :title="$t('i18n_asset_assign_batch')"
+      :open="syncToWorkspaceVisible"
+      @close="syncToWorkspaceVisible = false"
     >
-      <a-space direction="vertical" style="width: 100%">
-        <a-alert :message="$t('i18n_138a676635')" type="warning" show-icon>
-          <template #description>{{ $t('i18n_a63fe7b615') }}</template>
-        </a-alert>
-        <a-form :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-          <a-form-item :label="$t('i18n_b4a8c78284')" name="workspaceId">
-            <a-select
-              v-model:value="temp.workspaceId"
-              show-search
-              :filter-option="
-                (input, option) => {
-                  const children = option.children && option.children()
-                  return (
-                    children &&
-                    children[0].children &&
-                    children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                  )
-                }
-              "
-              :placeholder="$t('i18n_b3bda9bf9e')"
-            >
-              <a-select-option v-for="item in workspaceList" :key="item.id">{{ item.name }}</a-select-option>
-            </a-select>
-          </a-form-item>
-        </a-form>
-      </a-space>
-    </CustomModal>
+      <assetAssignBatch
+        v-if="syncToWorkspaceVisible"
+        type="ftp"
+        :ids="batchIds"
+        :items="batchItems"
+        :swarm-id="batchSwarmId"
+        @done="
+          () => {
+            syncToWorkspaceVisible = false
+            loadData()
+          }
+        "
+      />
+    </CustomDrawer>
   </div>
 </template>
 <script>
@@ -510,16 +405,20 @@ import {
   formatDuration,
   formatPercent2Number
 } from '@/utils/const'
-import fastInstall from '@/pages/node/fast-install.vue'
 import CustomSelect from '@/components/customSelect'
+import assetWorkspaceDrawer from '@/pages/system/assets/asset-workspace-drawer.vue'
+import assetAssignBatch from '@/pages/system/assets/asset-assign-batch.vue'
 import CustomInput from '@/components/customInput'
 import FtpFile from '@/pages/ftp/ftp-file'
 import { deleteForeFtp } from '@/api/ftp'
+import { loadAssignMap } from '@/utils/workspace-assign'
+import { openGrantManage } from '@/utils/grant-link'
 import { getWorkspaceEnvAll, getWorkSpaceListAll } from '@/api/workspace'
 
 export default {
   components: {
-    fastInstall,
+    assetAssignBatch,
+    assetWorkspaceDrawer,
     CustomSelect,
     FtpFile,
     CustomInput
@@ -527,6 +426,11 @@ export default {
   data() {
     return {
       loading: true,
+      assetWsVisible: false,
+      assetWsRow: {},
+      batchIds: '',
+      batchSwarmId: '',
+      assignMap: {},
       groupList: [],
       list: [],
       listQuery: Object.assign({}, PAGE_DEFAULT_LIST_QUERY),
@@ -546,6 +450,11 @@ export default {
           width: 120,
           sorter: true,
           ellipsis: true
+        },
+        {
+          title: this.$t('i18n_wl_bound_workspaces'),
+          dataIndex: 'workspaces',
+          width: 200
         },
 
         {
@@ -641,9 +550,6 @@ export default {
       terminalFullscreen: false,
       viewOperationLog: false,
       drawerVisible: false,
-      workspaceFtpList: [],
-      viewWorkspaceFtp: false,
-      configWorkspaceFtpVisible: false,
       syncToWorkspaceVisible: false,
       workspaceList: [],
       tableSelections: [],
@@ -652,6 +558,12 @@ export default {
     }
   },
   computed: {
+    batchItems() {
+      const ids = (this.batchIds || '').split(',').filter(Boolean)
+      return (this.list || [])
+        .filter((row) => ids.includes(row.id))
+        .map((row) => ({ id: row.id, name: row.name, kind: 'ftp' }))
+    },
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
     },
@@ -673,6 +585,16 @@ export default {
     this.getWorkEnvList()
   },
   methods: {
+    goGrantManage() {
+      // 编辑弹窗先关掉再跳，否则弹窗盖住目标页面
+      this.editFtpVisible = false
+      openGrantManage(this.$router, { usage: 'FTP_EDIT_SUFFIX' })
+    },
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     formatDuration,
     renderSize,
     formatPercent,
@@ -686,6 +608,12 @@ export default {
         }
       })
     },
+    // 已分配到哪些工作空间（列表列）
+    refreshAssignMap() {
+      loadAssignMap('ftp', this.list || []).then((map) => {
+        this.assignMap = map
+      })
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.loading = true
@@ -694,6 +622,7 @@ export default {
         if (res.code === 200) {
           this.list = res.data.result
           this.listQuery.total = res.data.total
+          this.refreshAssignMap()
           //
         }
         this.loading = false
@@ -741,7 +670,10 @@ export default {
       this.$refs['editFtpForm'].validate().then(() => {
         // 提交数据
         this.confirmLoading = true
-        machineFtpEdit(this.temp)
+        const payload = { ...this.temp }
+        // 可编辑后缀已统一到授权管理，旧接口参数不再提交（服务端也已停止写入）
+        delete payload.allowEditSuffix
+        machineFtpEdit(payload)
           .then((res) => {
             if (res.code === 200) {
               $notification.success({
@@ -756,6 +688,10 @@ export default {
             this.confirmLoading = false
           })
       })
+    },
+    openAssetWs(record) {
+      this.assetWsRow = { ...record }
+      this.assetWsVisible = true
     },
     // 分页、排序、筛选变化时触发
     changePage(pagination, filters, sorter) {
@@ -791,83 +727,9 @@ export default {
     },
 
     // 查看工作空间的 ftp
-    handleViewWorkspaceFtp(item) {
-      machineListGroupWorkspaceFtp({
-        id: item.id
-      }).then((res) => {
-        if (res.code === 200) {
-          this.temp = {
-            machineFtpId: item.id
-          }
-          this.viewWorkspaceFtp = true
-          this.workspaceFtpList = res.data
-        }
-      })
-    },
     // 配置 ftp
-    configWorkspaceFtp(item) {
-      this.temp = {
-        ...this.temp,
-        id: item.id,
-        name: item.name,
-        fileDirs: item.fileDirs ? JSON.parse(item.fileDirs).join('\r\n') : '',
-        allowEditSuffix: item.allowEditSuffix ? JSON.parse(item.allowEditSuffix).join('\r\n') : '',
-        workspaceName: item.workspace?.name,
-        notAllowedCommand: item.notAllowedCommand
-      }
-      this.configWorkspaceFtpVisible = true
-    },
     // 提交 FTP 配置 数据
-    handleConfigWorkspaceFtpOk() {
-      // 检验表单
-      this.$refs['editConfigWorkspaceFtpForm'].validate().then(() => {
-        this.confirmLoading = true
-        // 提交数据
-        machineFtpSaveWorkspaceConfig(this.temp)
-          .then((res) => {
-            if (res.code === 200) {
-              $notification.success({
-                message: res.msg
-              })
-              this.configWorkspaceFtpVisible = false
-              machineListGroupWorkspaceFtp({
-                id: this.temp.machineFtpId
-              }).then((res) => {
-                if (res.code === 200) {
-                  this.workspaceFtpList = res.data
-                }
-              })
-            }
-          })
-          .finally(() => {
-            this.confirmLoading = false
-          })
-      })
-    },
     // 删除工作空间的数据
-    handleDeleteWorkspaceItem(record) {
-      $confirm({
-        title: this.$t('i18n_c4535759ee'),
-        zIndex: 1009,
-        content: this.$t('i18n_2ff65378a4'),
-        okText: this.$t('i18n_e83a256e4f'),
-        cancelText: this.$t('i18n_625fb26b4b'),
-        onOk: async () => {
-          const { code, msg } = await deleteForeFtp(record.id)
-          if (code === 200) {
-            $notification.success({
-              message: msg
-            })
-            const res = await machineListGroupWorkspaceFtp({
-              id: this.temp.machineFtpId
-            })
-            if (res.code === 200) {
-              this.workspaceFtpList = res.data
-            }
-          }
-        }
-      })
-    },
     // 文件管理
     handleFile(record) {
       this.temp = Object.assign({}, record)
@@ -884,41 +746,9 @@ export default {
     },
     // 同步到其他工作情况
     syncToWorkspaceShow(item) {
+      this.batchIds = item ? item.id : (this.tableSelections || []).join(',')
+      this.batchSwarmId = item && item.swarmId ? item.swarmId : ''
       this.syncToWorkspaceVisible = true
-      this.loadWorkSpaceListAll()
-      if (item) {
-        this.temp = {
-          ids: item.id
-        }
-      }
-    },
-    handleSyncToWorkspace() {
-      if (!this.temp.workspaceId) {
-        $notification.warn({
-          message: this.$t('i18n_b3bda9bf9e')
-        })
-        return false
-      }
-      if (!this.temp.ids) {
-        this.temp = { ...this.temp, ids: this.tableSelections.join(',') }
-        this.tableSelections = []
-      }
-      this.confirmLoading = true
-      // 同步
-      machineFtpDistribute(this.temp)
-        .then((res) => {
-          if (res.code == 200) {
-            $notification.success({
-              message: res.msg
-            })
-
-            this.syncToWorkspaceVisible = false
-            return false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
     },
     // 清除隐藏字段
     handerRestHideField(record) {

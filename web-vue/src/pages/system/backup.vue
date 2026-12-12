@@ -87,7 +87,7 @@
 
         <template v-else-if="column.dataIndex === 'fileSize'">
           <a-tooltip placement="topLeft" :title="renderSizeFormat(text) + ' ' + record.sha1Sum">
-            <a-tag color="#108ee9">{{ renderSizeFormat(text) }}</a-tag>
+            <a-tag color="blue">{{ renderSizeFormat(text) }}</a-tag>
           </a-tooltip>
         </template>
 

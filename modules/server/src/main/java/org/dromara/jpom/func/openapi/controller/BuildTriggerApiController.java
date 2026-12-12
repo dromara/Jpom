@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -121,7 +122,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
 
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         // 构建外部参数
         Object[] parametersEnv = this.buildParametersEnv(request, null);
         Integer delay1 = Convert.toInt(delay, 0);
@@ -196,7 +197,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
                     return;
                 }
                 //
-                if (!StrUtil.equals(token, item.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
                     return;
@@ -308,7 +309,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
             return;
         }
         //
-        if (!StrUtil.equals(token, item.getTriggerToken())) {
+        if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
             ServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), ContentType.TEXT_PLAIN.getValue());
             return;
         }
@@ -360,7 +361,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
             return jsonObject;
         }
         //
-        if (!StrUtil.equals(token, item.getTriggerToken())) {
+        if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
             String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
             jsonObject.put("msg", value);
             return jsonObject;

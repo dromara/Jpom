@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * SSH 项目触发器
@@ -118,7 +119,7 @@ public class SshProjectTriggerApiController extends BaseJpomController {
                     jsonObject.put("msg", I18nMessageUtil.get("i18n.user_not_exist_trigger_invalid.f375"));
                     return jsonObject;
                 }
-                if (!StrUtil.equals(token, project.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, project.getTriggerToken())) {
                     jsonObject.put("msg", I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
                     return jsonObject;
                 }
@@ -152,7 +153,7 @@ public class SshProjectTriggerApiController extends BaseJpomController {
     private SshProjectModel checkTrigger(String id, String token) {
         SshProjectModel project = sshProjectService.getByKey(id);
         Assert.notNull(project, I18nMessageUtil.get("i18n.ssh_project_not_exist.5d18"));
-        Assert.state(StrUtil.equals(token, project.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, project.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         return project;
     }
 

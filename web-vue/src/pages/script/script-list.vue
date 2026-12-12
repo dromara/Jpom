@@ -33,7 +33,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['id']"
             :placeholder="$t('i18n_d18d658415')"
@@ -60,18 +60,17 @@
             class="search-input-item"
             @press-enter="loadData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button :loading="loading" type="primary" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="createScript">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-button
-            v-if="mode === 'manage'"
-            type="primary"
-            :disabled="!tableSelections || !tableSelections.length"
-            @click="syncToWorkspaceShow"
-            >{{ $t('i18n_398ce396cd') }}</a-button
-          >
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="createScript">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-button
+              v-if="mode === 'manage'"
+              type="primary"
+              :disabled="!tableSelections || !tableSelections.length"
+              @click="syncToWorkspaceShow"
+              >{{ $t('i18n_398ce396cd') }}</a-button
+            >
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -205,7 +204,12 @@
               <a-col :span="2">
                 <a-row type="flex" justify="center" align="middle">
                   <a-col>
-                    <MinusCircleOutlined style="color: #ff0000" @click="() => commandParams.splice(index, 1)" />
+                    <MinusCircleOutlined
+                      style="color: var(--jp-color-error)"
+                      role="button"
+                      :aria-label="$t('i18n_2f4aaddde3')"
+                      @click="() => commandParams.splice(index, 1)"
+                    />
                   </a-col>
                 </a-row>
               </a-col>
@@ -700,6 +704,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.listQuery.page = pointerEvent?.altKey || pointerEvent?.ctrlKey ? 1 : this.listQuery.page

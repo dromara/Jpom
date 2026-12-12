@@ -10,7 +10,8 @@
 
 -->
 <template>
-  <div class="custom-table">
+  <!-- inheritAttrs:false + 这里显式透传：调用方写在 <CustomTable class/style/data-*> 上的属性要真正落到根节点 -->
+  <div class="custom-table" v-bind="attrs">
     <!-- class="custom-table__box" -->
     <div v-if="props.isShowTools">
       <!-- 增加工具栏部分 -->
@@ -54,7 +55,12 @@
                 </a-form-item>
                 <a-form-item>
                   <a-tooltip v-if="!props.isHideRefresh" :title="$t('i18n_694fc5efa9')">
-                    <ReloadOutlined class="table-action__icon" @click="refreshClick" />
+                    <ReloadOutlined
+                      class="table-action__icon"
+                      role="button"
+                      :aria-label="$t('i18n_694fc5efa9')"
+                      @click="refreshClick"
+                    />
                   </a-tooltip>
                 </a-form-item>
 
@@ -68,7 +74,11 @@
                       </a-radio-group>
                     </template>
                     <a-tooltip :title="$t('i18n_bdd9d38d7e')">
-                      <ColumnHeightOutlined class="table-action__icon" />
+                      <ColumnHeightOutlined
+                        class="table-action__icon"
+                        role="button"
+                        :aria-label="$t('i18n_bdd9d38d7e')"
+                      />
                     </a-tooltip>
                   </a-popover>
                 </a-form-item>
@@ -111,7 +121,7 @@
                       </a-checkbox-group>
                     </template>
                     <a-tooltip :title="$t('i18n_949a8b7bd2')">
-                      <SettingOutlined />
+                      <SettingOutlined role="button" :aria-label="$t('i18n_949a8b7bd2')" />
                     </a-tooltip>
                   </a-popover>
                 </a-form-item>
@@ -119,8 +129,20 @@
                 <a-form-item v-if="canChangeLayout">
                   <a-tooltip :title="$t('i18n_03816381ec')">
                     <!-- <ReloadOutlined   /> -->
-                    <TableOutlined v-if="tableLayout === 'card'" class="table-action__icon" @click="tableLayoutClick" />
-                    <LayoutOutlined v-else class="table-action__icon" @click="tableLayoutClick" />
+                    <TableOutlined
+                      v-if="tableLayout === 'card'"
+                      class="table-action__icon"
+                      role="button"
+                      :aria-label="$t('i18n_03816381ec')"
+                      @click="tableLayoutClick"
+                    />
+                    <LayoutOutlined
+                      v-else
+                      class="table-action__icon"
+                      role="button"
+                      :aria-label="$t('i18n_03816381ec')"
+                      @click="tableLayoutClick"
+                    />
                   </a-tooltip>
                 </a-form-item>
 
@@ -141,9 +163,21 @@
             </template>
           </template>
           <template v-if="tableLayout === 'table'">
-            <a-table v-bind="props" :pagination="paginationByLayout" :columns="customColumn" :size="tableSize">
+            <a-table
+              v-bind="props"
+              :pagination="paginationByLayout"
+              :columns="customColumn"
+              :size="tableSize"
+              :row-selection="rowSelectionMerged"
+            >
               <template v-if="slots.tableBodyCell" #bodyCell="slotProps">
                 <slot name="tableBodyCell" v-bind="slotProps"></slot>
+              </template>
+              <!-- 空数据：允许页面通过 `#empty` 给出「新建 / 清空筛选」等出路，未提供时退化到原提示文案 -->
+              <template #emptyText>
+                <slot name="empty">
+                  <a-empty :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="props.emptyDescription" />
+                </slot>
               </template>
             </a-table>
           </template>
@@ -151,7 +185,16 @@
             <a-space direction="vertical" style="width: 100%">
               <a-row :gutter="[16, 16]">
                 <template v-if="props.dataSource && props.dataSource.length">
-                  <a-col v-for="(item, index) in props.dataSource" :key="item.id" :span="6">
+                  <!-- 响应式栅格：宽屏一行 4 个，窄屏自动降到 3/2/1 个，不再固定 span=6 把卡片压扁 -->
+                  <a-col
+                    v-for="(item, index) in props.dataSource"
+                    :key="item.id"
+                    :xs="24"
+                    :sm="12"
+                    :md="8"
+                    :lg="6"
+                    :xl="6"
+                  >
                     <slot name="cardBodyCell" :item="item" :index="index"></slot>
                   </a-col>
                 </template>
@@ -285,7 +328,7 @@ export default defineComponent({
       }
       return Object.keys(slots).filter((key) => key === 'cardBodyCell').length > 0
     })
-    const sizeOptions = computed(() => {
+    const layoutSizeOptions = computed(() => {
       if (tableLayout.value === 'card') {
         return ['8', '12', '16', '20', '24']
       }
@@ -295,7 +338,18 @@ export default defineComponent({
       if (props.pagination === false) {
         return false
       }
-      return { ...props.pagination, pageSizeOptions: sizeOptions.value }
+      const pagePagination: any = props.pagination || {}
+      // 页面自己声明了 pageSizeOptions（如文件管理 20/50/100/200）时必须尊重页面，
+      // 只在页面没给的时候按当前视图模式兜底；同时保证当前 pageSize 一定在选项里，避免下拉显示空值
+      const options: string[] = pagePagination.pageSizeOptions?.length
+        ? pagePagination.pageSizeOptions.map((item: any) => String(item))
+        : layoutSizeOptions.value
+      const pageSize = String(pagePagination.pageSize || '')
+      return {
+        ...pagePagination,
+        pageSizeOptions:
+          pageSize && options.indexOf(pageSize) < 0 ? [...options, pageSize].sort((a, b) => +a - +b) : options
+      }
     })
 
     onMounted(() => {
@@ -329,8 +383,13 @@ export default defineComponent({
       if (!storageService.exitOpenStorage()) return props.columns
       return customColumnList.value.filter((item: CustomColumnType) => item.checked)
     })
+    /** 列的默认勾选状态：defaultHidden 的列首次不显示（仍可手动打开） */
+    const isCheckedByDefault = (item: CustomColumnType) => !item.defaultHidden
     const resetCustomColumn = () => {
-      customColumnList.value = props.columns.map((item: CustomColumnType) => ({ ...item, checked: true }))
+      customColumnList.value = props.columns.map((item: CustomColumnType) => ({
+        ...item,
+        checked: isCheckedByDefault(item)
+      }))
     }
     const onCheckChange = (checkedValues: CheckboxValueType[]) => {
       customColumnList.value = customColumnList.value.map((item: CustomColumnType) => ({
@@ -343,7 +402,10 @@ export default defineComponent({
     }
     /** 设置默认列 */
     const setDefaultCustomColumnList = () => {
-      customColumnList.value = props.columns.map((item: CustomColumnType) => ({ ...item, checked: true }))
+      customColumnList.value = props.columns.map((item: CustomColumnType) => ({
+        ...item,
+        checked: isCheckedByDefault(item)
+      }))
     }
     // 监听列变化,同步至缓存customColumnList中
     watch(
@@ -402,6 +464,17 @@ export default defineComponent({
       }
     )
 
+    /**
+     * 行选择跨页保留：翻页后已勾选的行不会丢（批量操作常跨页），
+     * 页面原有 rowSelection 配置原样透传，只补 preserveSelectedRowKeys。
+     */
+    const rowSelectionMerged = computed(() => {
+      if (!props.rowSelection) {
+        return undefined
+      }
+      return { preserveSelectedRowKeys: true, ...(props.rowSelection as any) }
+    })
+
     const paginationChange = (page: number, size: number) => {
       emit(
         'change',
@@ -437,7 +510,8 @@ export default defineComponent({
       resetCustomColumn,
       onCheckChange,
       paginationChange,
-      paginationByLayout
+      paginationByLayout,
+      rowSelectionMerged
     }
   }
 })

@@ -16,7 +16,12 @@
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item :label="$t('i18n_pipeline_name')">
-              <a-input v-model:value="form.name" data-testid="pipeline-name" :max-length="80" :placeholder="$t('i18n_pipeline_name_placeholder')" />
+              <a-input
+                v-model:value="form.name"
+                data-testid="pipeline-name"
+                :max-length="80"
+                :placeholder="$t('i18n_pipeline_name_placeholder')"
+              />
             </a-form-item>
           </a-col>
           <a-col :span="12">
@@ -74,133 +79,139 @@
 
       <!-- 步骤 1：仓库源 -->
       <div v-show="!yamlMode && stepsCurrent === 0" data-testid="pipeline-step-source">
-      <a-card :title="$t('i18n_pipeline_source_title')" size="small" class="block">
-        <template #extra>
-          <a-button type="primary" data-testid="pipeline-add-source" @click="addSource">
-            <PlusOutlined />
-            {{ $t('i18n_pipeline_source_add') }}
-          </a-button>
-        </template>
-        <div class="card-hint">{{ $t('i18n_pipeline_source_tip') }}</div>
-        <div v-if="!sources.length" class="empty-hint">{{ $t('i18n_pipeline_source_empty') }}</div>
-        <div v-for="(source, index) in sources" :key="source.key" class="source-card">
-          <div class="source-head">
-            <b>{{ $t('i18n_pipeline_source_index', { index: index + 1 }) }}</b>
-            <a-button size="small" type="primary" danger @click="removeSource(index)">
-              <DeleteOutlined />
-              {{ $t('i18n_2f4aaddde3') }}
+        <a-card :title="$t('i18n_pipeline_source_title')" size="small" class="block">
+          <template #extra>
+            <a-button type="primary" data-testid="pipeline-add-source" @click="addSource">
+              <PlusOutlined />
+              {{ $t('i18n_pipeline_source_add') }}
             </a-button>
-          </div>
-          <div
-            v-if="sourceIssues(source.id).length"
-            class="ref-invalid-tip"
-            :data-testid="'pipeline-source-ref-invalid-' + index"
-          >
-            {{ $t('i18n_pipeline_ref_source_missing') }}：{{ refIssueText(sourceIssues(source.id)) }}
-          </div>
-          <a-form layout="vertical" class="source-form">
-            <a-row :gutter="12">
-              <a-col :xs="24" :sm="24" :md="6">
-                <a-form-item :label="$t('i18n_pipeline_source_id')">
-                  <a-input v-model:value="source.id" :placeholder="$t('i18n_pipeline_source_id_placeholder')" />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="24" :md="12">
-                <a-form-item :label="$t('i18n_pipeline_build_repo')">
-                  <a-select
-                    v-model:value="source.repoId"
-                    style="width: 100%"
-                    show-search
-                    option-filter-prop="label"
-                    :options="repoOptions"
-                    :loading="repoLoading"
-                    :placeholder="$t('i18n_pipeline_repo_placeholder')"
-                    :data-testid="'pipeline-source-repo-' + index"
-                    @change="() => onRepoChange(source)"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="24" :md="6">
-                <a-form-item :label="$t('i18n_pipeline_source_mount')">
-                  <a-input :value="sourceMount(source)" readonly />
-                  <div class="field-tip">{{ $t('i18n_pipeline_source_mount_locked') }}</div>
-                </a-form-item>
-              </a-col>
-            </a-row>
-            <a-row :gutter="12">
-              <a-col :xs="24" :sm="24" :md="4">
-                <a-form-item :label="$t('i18n_pipeline_ref_type')">
-                  <a-select v-model:value="source.refType" :options="refTypeOptions" />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="24" :md="14">
-                <a-form-item :label="source.refType === 'tag' ? $t('i18n_pipeline_ref_tag') : $t('i18n_pipeline_ref_branch')">
-                  <a-select
-                    v-model:value="source.refName"
-                    style="width: 100%"
-                    show-search
-                    allow-clear
-                    :disabled="!source.repoId"
-                    :options="refOptions(source)"
-                    :loading="!!branchLoading[source.repoId]"
-                    :placeholder="source.repoId ? $t('i18n_pipeline_ref_placeholder') : $t('i18n_pipeline_ref_need_repo')"
-                    :not-found-content="branchLoading[source.repoId] ? $t('i18n_pipeline_branch_loading') : undefined"
+          </template>
+          <div class="card-hint">{{ $t('i18n_pipeline_source_tip') }}</div>
+          <div v-if="!sources.length" class="empty-hint">{{ $t('i18n_pipeline_source_empty') }}</div>
+          <div v-for="(source, index) in sources" :key="source.key" class="source-card">
+            <div class="source-head">
+              <b>{{ $t('i18n_pipeline_source_index', { index: index + 1 }) }}</b>
+              <a-button size="small" type="primary" danger @click="removeSource(index)">
+                <DeleteOutlined />
+                {{ $t('i18n_2f4aaddde3') }}
+              </a-button>
+            </div>
+            <div
+              v-if="sourceIssues(source.id).length"
+              class="ref-invalid-tip"
+              :data-testid="'pipeline-source-ref-invalid-' + index"
+            >
+              {{ $t('i18n_pipeline_ref_source_missing') }}：{{ refIssueText(sourceIssues(source.id)) }}
+            </div>
+            <a-form layout="vertical" class="source-form">
+              <a-row :gutter="12">
+                <a-col :xs="24" :sm="24" :md="6">
+                  <a-form-item :label="$t('i18n_pipeline_source_id')">
+                    <a-input v-model:value="source.id" :placeholder="$t('i18n_pipeline_source_id_placeholder')" />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="24" :md="12">
+                  <a-form-item :label="$t('i18n_pipeline_build_repo')">
+                    <a-select
+                      v-model:value="source.repoId"
+                      style="width: 100%"
+                      show-search
+                      option-filter-prop="label"
+                      :options="repoOptions"
+                      :loading="repoLoading"
+                      :placeholder="$t('i18n_pipeline_repo_placeholder')"
+                      :data-testid="'pipeline-source-repo-' + index"
+                      @change="() => onRepoChange(source)"
+                    />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="24" :md="6">
+                  <a-form-item :label="$t('i18n_pipeline_source_mount')" :help="$t('i18n_pipeline_source_mount_locked')">
+                    <a-input :value="sourceMount(source)" readonly />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+              <a-row :gutter="12">
+                <a-col :xs="24" :sm="24" :md="4">
+                  <a-form-item :label="$t('i18n_pipeline_ref_type')">
+                    <a-select v-model:value="source.refType" :options="refTypeOptions" />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="24" :md="14">
+                  <a-form-item
+                    :label="source.refType === 'tag' ? $t('i18n_pipeline_ref_tag') : $t('i18n_pipeline_ref_branch')"
                   >
-                    <template #suffixIcon>
-                      <ReloadOutlined @click="source.repoId && loadBranches(source.repoId, true)" />
-                    </template>
-                  </a-select>
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="24" :md="6">
-                <a-form-item :label="$t('i18n_0253279fb8')">
-                  <a-input-number
-                    v-model:value="source.cloneDepth"
-                    style="width: 100%"
-                    :min="0"
-                    :placeholder="$t('i18n_pipeline_clone_depth_placeholder')"
-                  />
-                </a-form-item>
-              </a-col>
-            </a-row>
-          </a-form>
-        </div>
-      </a-card>
-
+                    <a-select
+                      v-model:value="source.refName"
+                      style="width: 100%"
+                      show-search
+                      allow-clear
+                      :disabled="!source.repoId"
+                      :options="refOptions(source)"
+                      :loading="!!branchLoading[source.repoId]"
+                      :placeholder="
+                        source.repoId ? $t('i18n_pipeline_ref_placeholder') : $t('i18n_pipeline_ref_need_repo')
+                      "
+                      :not-found-content="branchLoading[source.repoId] ? $t('i18n_pipeline_branch_loading') : undefined"
+                    >
+                      <template #suffixIcon>
+                        <ReloadOutlined @click="source.repoId && loadBranches(source.repoId, true)" />
+                      </template>
+                    </a-select>
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="24" :md="6">
+                  <a-form-item :label="$t('i18n_0253279fb8')">
+                    <a-input-number
+                      v-model:value="source.cloneDepth"
+                      style="width: 100%"
+                      :min="0"
+                      :placeholder="$t('i18n_pipeline_clone_depth_placeholder')"
+                    />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+            </a-form>
+          </div>
+        </a-card>
       </div>
 
       <!-- 步骤 2：阶段编排 + 配置 -->
-      <div v-show="!yamlMode && stepsCurrent === 1" class="step-pane step-pane-stages" data-testid="pipeline-step-stages">
-      <!-- 阶段不完整时进页面就提示，而不是等到点保存才被拒：历史数据（早期由接口写入）也能一眼看到问题 -->
-      <a-alert
-        v-if="invalidStageList.length"
-        type="warning"
-        show-icon
-        class="stage-warning"
-        data-testid="pipeline-stage-invalid-alert"
-        :message="$t('i18n_pipeline_stage_invalid_open', { count: invalidStageList.length })"
+      <div
+        v-show="!yamlMode && stepsCurrent === 1"
+        class="step-pane step-pane-stages"
+        data-testid="pipeline-step-stages"
       >
-        <template #description>
-          <a-space wrap>
-            <a-tag
-              v-for="item in invalidStageList"
-              :key="item.key"
-              color="red"
-              class="invalid-stage-tag"
-              @click="locateStage(item)"
-            >
-              {{ (item.name || item.id) + ' - ' + stageInvalidReason(item) }}
-            </a-tag>
-          </a-space>
-        </template>
-      </a-alert>
-      <div ref="stageLayout" class="stage-layout block">
-        <a-card
-          v-show="!canvasCollapsed"
-          :title="$t('i18n_pipeline_stage_title')"
-          size="small"
-          class="stage-canvas-card"
+        <!-- 阶段不完整时进页面就提示，而不是等到点保存才被拒：历史数据（早期由接口写入）也能一眼看到问题 -->
+        <a-alert
+          v-if="invalidStageList.length"
+          type="warning"
+          show-icon
+          class="stage-warning"
+          data-testid="pipeline-stage-invalid-alert"
+          :message="$t('i18n_pipeline_stage_invalid_open', { count: invalidStageList.length })"
         >
+          <template #description>
+            <a-space wrap>
+              <a-tag
+                v-for="item in invalidStageList"
+                :key="item.key"
+                color="red"
+                class="invalid-stage-tag"
+                @click="locateStage(item)"
+              >
+                {{ (item.name || item.id) + ' - ' + stageInvalidReason(item) }}
+              </a-tag>
+            </a-space>
+          </template>
+        </a-alert>
+        <div ref="stageLayout" class="stage-layout block">
+          <a-card
+            v-show="!canvasCollapsed"
+            :title="$t('i18n_pipeline_stage_title')"
+            size="small"
+            class="stage-canvas-card"
+          >
             <template #extra>
               <a-space>
                 <a-dropdown trigger="click">
@@ -240,49 +251,51 @@
             </div>
             <div class="canvas-tip">{{ $t('i18n_pipeline_canvas_tip') }}</div>
           </a-card>
-        <!-- 可拖拽分割线：拖拽改宽、双击复位；两侧按钮分别折叠/展开「阶段编排」「阶段配置」 -->
-        <div
-          class="stage-splitter"
-          :title="$t('i18n_pipeline_config_splitter_tip')"
-          data-testid="pipeline-config-splitter"
-          @mousedown.prevent="startResizeConfig"
-          @dblclick="resetConfigWidth"
-        >
-          <button
-            type="button"
-            class="stage-splitter-btn"
-            :title="canvasCollapsed ? $t('i18n_pipeline_canvas_expand') : $t('i18n_pipeline_canvas_collapse')"
-            data-testid="pipeline-toggle-canvas"
-            @mousedown.stop.prevent
-            @click.stop.prevent="toggleCanvas"
+          <!-- 可拖拽分割线：拖拽改宽、双击复位；两侧按钮分别折叠/展开「阶段编排」「阶段配置」 -->
+          <div
+            class="stage-splitter"
+            :title="$t('i18n_pipeline_config_splitter_tip')"
+            data-testid="pipeline-config-splitter"
+            @mousedown.prevent="startResizeConfig"
+            @dblclick="resetConfigWidth"
           >
-            <MenuUnfoldOutlined v-if="canvasCollapsed" />
-            <MenuFoldOutlined v-else />
-          </button>
-          <span class="stage-splitter-bar"></span>
-          <button
-            type="button"
-            class="stage-splitter-btn"
-            :title="configCollapsed ? $t('i18n_pipeline_stage_expand') : $t('i18n_pipeline_stage_collapse')"
-            data-testid="pipeline-toggle-config"
-            @mousedown.stop.prevent
-            @click.stop.prevent="toggleConfig"
+            <button
+              type="button"
+              class="stage-splitter-btn"
+              :title="canvasCollapsed ? $t('i18n_pipeline_canvas_expand') : $t('i18n_pipeline_canvas_collapse')"
+              data-testid="pipeline-toggle-canvas"
+              @mousedown.stop.prevent
+              @click.stop.prevent="toggleCanvas"
+            >
+              <MenuUnfoldOutlined v-if="canvasCollapsed" />
+              <MenuFoldOutlined v-else />
+            </button>
+            <span class="stage-splitter-bar"></span>
+            <button
+              type="button"
+              class="stage-splitter-btn"
+              :title="configCollapsed ? $t('i18n_pipeline_stage_expand') : $t('i18n_pipeline_stage_collapse')"
+              data-testid="pipeline-toggle-config"
+              @mousedown.stop.prevent
+              @click.stop.prevent="toggleConfig"
+            >
+              <MenuUnfoldOutlined v-if="configCollapsed" />
+              <MenuFoldOutlined v-else />
+            </button>
+          </div>
+          <a-card
+            v-show="!configCollapsed"
+            :title="$t('i18n_pipeline_stage_config')"
+            size="small"
+            class="stage-config-card"
+            :style="configCardStyle"
           >
-            <MenuUnfoldOutlined v-if="configCollapsed" />
-            <MenuFoldOutlined v-else />
-          </button>
-        </div>
-        <a-card
-          v-show="!configCollapsed"
-          :title="$t('i18n_pipeline_stage_config')"
-          size="small"
-          class="stage-config-card"
-          :style="configCardStyle"
-        >
             <template #extra>
               <a-space v-if="current && current.id">
                 <a-button :disabled="selectedIndex <= 0" @click="moveStage(-1)">{{ $t('i18n_315eacd193') }}</a-button>
-                <a-button :disabled="selectedIndex >= stages.length - 1" @click="moveStage(1)">{{ $t('i18n_17acd250da') }}</a-button>
+                <a-button :disabled="selectedIndex >= stages.length - 1" @click="moveStage(1)">{{
+                  $t('i18n_17acd250da')
+                }}</a-button>
                 <a-popconfirm :title="$t('i18n_pipeline_stage_remove_confirm')" @confirm="removeStage(selectedIndex)">
                   <a-button danger data-testid="pipeline-stage-remove">{{ $t('i18n_2f4aaddde3') }}</a-button>
                 </a-popconfirm>
@@ -297,7 +310,11 @@
               :message="$t('i18n_pipeline_ref_stage_missing')"
               :description="refIssueText(stageIssues(current.id))"
             />
-            <a-empty v-if="!current || !current.id" :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="$t('i18n_pipeline_stage_select_tip')" />
+            <a-empty
+              v-if="!current || !current.id"
+              :image="Empty.PRESENTED_IMAGE_SIMPLE"
+              :description="$t('i18n_pipeline_stage_select_tip')"
+            />
             <adaptive-form
               v-else
               class="stage-form"
@@ -319,7 +336,11 @@
                 </a-col>
                 <a-col :span="24">
                   <a-form-item :label="$t('i18n_pipeline_stage_key')">
-                    <a-input v-model:value="current.id" :max-length="40" :placeholder="$t('i18n_pipeline_stage_key_placeholder')" />
+                    <a-input
+                      v-model:value="current.id"
+                      :max-length="40"
+                      :placeholder="$t('i18n_pipeline_stage_key_placeholder')"
+                    />
                   </a-form-item>
                 </a-col>
                 <a-col :span="24">
@@ -337,7 +358,7 @@
                 </a-col>
               </a-row>
 
-              <a-form-item :label="$t('i18n_pipeline_env_vars')">
+              <a-form-item :label="$t('i18n_pipeline_env_vars')" :help="$t('i18n_pipeline_env_vars_tip')">
                 <a-space wrap>
                   <a-popover trigger="click" placement="rightTop" :title="$t('i18n_pipeline_env_vars')">
                     <template #content>
@@ -357,7 +378,6 @@
                       {{ $t('i18n_pipeline_env_vars_view') }}
                     </a-button>
                   </a-popover>
-                  <span class="field-tip">{{ $t('i18n_pipeline_env_vars_tip') }}</span>
                 </a-space>
               </a-form-item>
 
@@ -426,17 +446,23 @@
                           :disabled="!current.repoId"
                           :options="refOptions(current)"
                           :loading="!!branchLoading[current.repoId]"
-                          :placeholder="current.repoId ? $t('i18n_pipeline_ref_placeholder') : $t('i18n_pipeline_ref_need_repo')"
+                          :placeholder="
+                            current.repoId ? $t('i18n_pipeline_ref_placeholder') : $t('i18n_pipeline_ref_need_repo')
+                          "
                           data-testid="pipeline-stage-ref"
                         />
                       </a-col>
                     </a-row>
                   </a-form-item>
                   <a-form-item :label="$t('i18n_c972010694')">
-                    <a-input v-model:value="current.resultDirFile" :placeholder="$t('i18n_pipeline_result_dir_placeholder')" data-testid="pipeline-stage-result-dir" />
+                    <a-input
+                      v-model:value="current.resultDirFile"
+                      :placeholder="$t('i18n_pipeline_result_dir_placeholder')"
+                      data-testid="pipeline-stage-result-dir"
+                    />
                   </a-form-item>
                 </template>
-                <a-form-item v-else :label="$t('i18n_pipeline_work_dir')">
+                <a-form-item v-else :label="$t('i18n_pipeline_work_dir')" :help="$t('i18n_pipeline_work_dir_tip')">
                   <a-select
                     v-model:value="current.cwd"
                     style="width: 100%"
@@ -445,7 +471,6 @@
                     :options="workDirOptions"
                     :placeholder="$t('i18n_pipeline_work_dir_placeholder')"
                   />
-                  <div class="field-tip">{{ $t('i18n_pipeline_work_dir_tip') }}</div>
                 </a-form-item>
                 <a-form-item :label="$t('i18n_c2ee58c247')">
                   <code-editor
@@ -473,14 +498,22 @@
                   />
                 </a-form-item>
                 <a-form-item :label="$t('i18n_pipeline_attach_env')" :help="$t('i18n_pipeline_attach_env_help')">
-                  <a-input v-model:value="current.attachEnv" placeholder=".env,conf/build.env" data-testid="pipeline-stage-attach-env" />
+                  <a-input
+                    v-model:value="current.attachEnv"
+                    placeholder=".env,conf/build.env"
+                    data-testid="pipeline-stage-attach-env"
+                  />
                 </a-form-item>
                 <a-form-item
                   v-if="current.executor !== 'node'"
                   :label="$t('i18n_pipeline_exec_mode')"
                   :help="$t('i18n_pipeline_exec_mode_help')"
                 >
-                  <a-select v-model:value="current.commandExecMode" style="width: 100%" data-testid="pipeline-stage-exec-mode">
+                  <a-select
+                    v-model:value="current.commandExecMode"
+                    style="width: 100%"
+                    data-testid="pipeline-stage-exec-mode"
+                  >
                     <a-select-option value="default">{{ $t('i18n_18c63459a2') }}</a-select-option>
                     <a-select-option value="apache_exec">{{ $t('i18n_c9daf4ad6b') }}</a-select-option>
                   </a-select>
@@ -513,7 +546,7 @@
                     :placeholder="$t('i18n_pipeline_release_exclude_tip')"
                   />
                 </a-form-item>
-                <a-form-item :label="$t('i18n_pipeline_release_targets')">
+                <a-form-item :label="$t('i18n_pipeline_release_targets')" :help="$t('i18n_pipeline_target_file_storage_tip')">
                   <div class="target-list">
                     <div v-for="(target, ti) in current.targets" :key="ti" class="target-card">
                       <div class="target-head">
@@ -532,7 +565,11 @@
                         <!-- 版本快照：只对「节点分发 / 项目 / SSH 项目」可用（ADR-0027），其余方式置灰并说明原因 -->
                         <a-form-item
                           :label="$t('i18n_pipeline_target_version_snapshot')"
-                          :help="[1, 2, 7].includes(target.method) ? $t('i18n_pipeline_target_version_snapshot_help') : $t('i18n_pipeline_target_version_snapshot_unsupported')"
+                          :help="
+                            [1, 2, 7].includes(target.method)
+                              ? $t('i18n_pipeline_target_version_snapshot_help')
+                              : $t('i18n_pipeline_target_version_snapshot_unsupported')
+                          "
                         >
                           <a-space>
                             <a-switch
@@ -561,7 +598,10 @@
                             />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_target_secondary_dir')">
-                            <a-input v-model:value="target.secondaryDirectory" :placeholder="$t('i18n_pipeline_secondary_dir_placeholder')" />
+                            <a-input
+                              v-model:value="target.secondaryDirectory"
+                              :placeholder="$t('i18n_pipeline_secondary_dir_placeholder')"
+                            />
                           </a-form-item>
                         </template>
                         <!-- 项目 -->
@@ -594,7 +634,10 @@
                             />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_target_secondary_dir')">
-                            <a-input v-model:value="target.secondaryDirectory" :placeholder="$t('i18n_pipeline_secondary_dir_placeholder')" />
+                            <a-input
+                              v-model:value="target.secondaryDirectory"
+                              :placeholder="$t('i18n_pipeline_secondary_dir_placeholder')"
+                            />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_target_clear_old')">
                             <a-switch v-model:checked="target.clearOld" />
@@ -673,7 +716,10 @@
                             <a-input v-model:value="target.docker.dockerBuildArgs" placeholder="KEY=VALUE" />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_docker_labels')">
-                            <a-input v-model:value="target.docker.dockerImagesLabels" :placeholder="$t('i18n_pipeline_docker_labels_placeholder')" />
+                            <a-input
+                              v-model:value="target.docker.dockerImagesLabels"
+                              :placeholder="$t('i18n_pipeline_docker_labels_placeholder')"
+                            />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_docker_network')">
                             <a-auto-complete
@@ -693,7 +739,10 @@
                             />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_docker_service')">
-                            <a-input v-model:value="target.docker.dockerSwarmServiceName" :placeholder="$t('i18n_pipeline_docker_service_placeholder')" />
+                            <a-input
+                              v-model:value="target.docker.dockerSwarmServiceName"
+                              :placeholder="$t('i18n_pipeline_docker_service_placeholder')"
+                            />
                           </a-form-item>
                           <a-form-item :label="$t('i18n_pipeline_docker_push')">
                             <a-switch v-model:checked="target.docker.pushToRepository" />
@@ -781,7 +830,6 @@
                               :data-testid="'pipeline-target-alias-code-' + ti"
                             />
                           </a-form-item>
-                          <div class="field-tip">{{ $t('i18n_pipeline_target_file_storage_tip') }}</div>
                         </template>
                       </div>
                     </div>
@@ -824,8 +872,8 @@
                 :message="stageInvalidReason(current)"
               />
             </adaptive-form>
-        </a-card>
-      </div>
+          </a-card>
+        </div>
       </div>
       <!-- 步骤 3：运行选项（定时 / 缓存 / 差异构建 / 产物与记录保留；默认全关，与升级前行为一致） -->
       <div v-show="!yamlMode && stepsCurrent === 2" data-testid="pipeline-step-options">
@@ -834,12 +882,7 @@
           <!-- 标签布局与「阶段配置」同一套：容器可拖拽，标签列按像素走 adaptive-form；
                分组用分割线，一行一组字段，禁用项在 help 里写清原因与出路。
                本步骤字段名最长 6 字（产物保留天数），窄档仍给 112px，避免窄容器下标签折成两行 -->
-          <adaptive-form
-            class="options-form"
-            :inline-min-width="420"
-            :label-width="112"
-            :label-width-tight="112"
-          >
+          <adaptive-form class="options-form" :inline-min-width="420" :label-width="112" :label-width-tight="112">
             <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_trigger') }}</a-divider>
             <a-row :gutter="16">
               <a-col :xs="24" :md="12">
@@ -937,164 +980,163 @@
           :message="$t('i18n_pipeline_ref_hook_missing')"
           :description="refIssueText(hookIssues())"
         />
-      <a-card :title="$t('i18n_pipeline_hooks_title')" size="small" class="block hooks-card">
-        <div class="card-hint">{{ $t('i18n_pipeline_hooks_tip') }}</div>
+        <a-card :title="$t('i18n_pipeline_hooks_title')" size="small" class="block hooks-card">
+          <div class="card-hint">{{ $t('i18n_pipeline_hooks_tip') }}</div>
 
-        <a-divider orientation="left">{{ $t('i18n_pipeline_hook_scripts') }}</a-divider>
-        <a-alert
-          v-if="!serverScriptLoading && !serverScripts.length"
-          type="info"
-          show-icon
-          class="hook-alert"
-          :message="$t('i18n_pipeline_hook_script_empty')"
-        />
-        <div v-if="!hooks.scripts.length" class="empty-hint">{{ $t('i18n_pipeline_hooks_empty') }}</div>
-        <div
-          v-for="(hook, hi) in hooks.scripts"
-          :key="hook.key"
-          class="hook-card"
-          :class="{ 'hook-card-invalid': !scriptHookValid(hook) }"
-        >
-          <div class="hook-head">
-            <b>{{ $t('i18n_pipeline_hook_script_index', { index: hi + 1 }) }}</b>
-            <a-space>
-              <span class="hook-switch-label">{{ $t('i18n_pipeline_hook_enabled') }}</span>
-              <a-switch
-                v-model:checked="hook.enabled"
-                size="small"
-                :data-testid="'pipeline-hook-script-enabled-' + hi"
-              />
-              <a-button size="small" type="text" danger @click="removeHookScript(hi)">
-                <DeleteOutlined />
-                {{ $t('i18n_2f4aaddde3') }}
-              </a-button>
-            </a-space>
+          <a-divider orientation="left">{{ $t('i18n_pipeline_hook_scripts') }}</a-divider>
+          <a-alert
+            v-if="!serverScriptLoading && !serverScripts.length"
+            type="info"
+            show-icon
+            class="hook-alert"
+            :message="$t('i18n_pipeline_hook_script_empty')"
+          />
+          <div v-if="!hooks.scripts.length" class="empty-hint">{{ $t('i18n_pipeline_hooks_empty') }}</div>
+          <div
+            v-for="(hook, hi) in hooks.scripts"
+            :key="hook.key"
+            class="hook-card"
+            :class="{ 'hook-card-invalid': !scriptHookValid(hook) }"
+          >
+            <div class="hook-head">
+              <b>{{ $t('i18n_pipeline_hook_script_index', { index: hi + 1 }) }}</b>
+              <a-space>
+                <span class="hook-switch-label">{{ $t('i18n_pipeline_hook_enabled') }}</span>
+                <a-switch
+                  v-model:checked="hook.enabled"
+                  size="small"
+                  :data-testid="'pipeline-hook-script-enabled-' + hi"
+                />
+                <a-button size="small" type="text" danger @click="removeHookScript(hi)">
+                  <DeleteOutlined />
+                  {{ $t('i18n_2f4aaddde3') }}
+                </a-button>
+              </a-space>
+            </div>
+            <a-form layout="vertical" class="hook-form">
+              <a-row :gutter="12">
+                <a-col :xs="24" :sm="12">
+                  <a-form-item :label="$t('i18n_pipeline_hook_events')">
+                    <a-select
+                      v-model:value="hook.events"
+                      mode="multiple"
+                      allow-clear
+                      :max-tag-count="2"
+                      :options="hookEventOptions"
+                      :placeholder="$t('i18n_pipeline_hook_events_placeholder')"
+                      :data-testid="'pipeline-hook-script-events-' + hi"
+                      @change="(value) => onHookEventsChange(hook, value)"
+                    />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="12">
+                  <a-form-item :label="$t('i18n_pipeline_hook_script')">
+                    <a-select
+                      v-model:value="hook.scriptId"
+                      show-search
+                      allow-clear
+                      option-filter-prop="label"
+                      :options="serverScriptOptions"
+                      :placeholder="$t('i18n_pipeline_hook_script_placeholder')"
+                      :not-found-content="$t('i18n_pipeline_hook_script_empty')"
+                      :data-testid="'pipeline-hook-script-id-' + hi"
+                    />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+              <div v-if="!scriptHookValid(hook)" class="hook-error">{{ scriptHookReason(hook) }}</div>
+            </a-form>
           </div>
-          <a-form layout="vertical" class="hook-form">
-            <a-row :gutter="12">
-              <a-col :xs="24" :sm="12">
-                <a-form-item :label="$t('i18n_pipeline_hook_events')">
-                  <a-select
-                    v-model:value="hook.events"
-                    mode="multiple"
-                    allow-clear
-                    :max-tag-count="2"
-                    :options="hookEventOptions"
-                    :placeholder="$t('i18n_pipeline_hook_events_placeholder')"
-                    :data-testid="'pipeline-hook-script-events-' + hi"
-                    @change="(value) => onHookEventsChange(hook, value)"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12">
-                <a-form-item :label="$t('i18n_pipeline_hook_script')">
-                  <a-select
-                    v-model:value="hook.scriptId"
-                    show-search
-                    allow-clear
-                    option-filter-prop="label"
-                    :options="serverScriptOptions"
-                    :placeholder="$t('i18n_pipeline_hook_script_placeholder')"
-                    :not-found-content="$t('i18n_pipeline_hook_script_empty')"
-                    :data-testid="'pipeline-hook-script-id-' + hi"
-                  />
-                </a-form-item>
-              </a-col>
-            </a-row>
-            <div v-if="!scriptHookValid(hook)" class="hook-error">{{ scriptHookReason(hook) }}</div>
-          </a-form>
-        </div>
-        <a-button
-          type="dashed"
-          block
-          data-testid="pipeline-add-hook-script"
-          :disabled="!serverScripts.length"
-          @click="addHookScript"
-        >
-          <PlusOutlined />
-          {{ $t('i18n_pipeline_hook_script_add') }}
-        </a-button>
-        <div v-if="!serverScripts.length" class="field-tip">{{ $t('i18n_pipeline_hook_script_disabled_tip') }}</div>
+          <a-button
+            type="dashed"
+            block
+            data-testid="pipeline-add-hook-script"
+            :disabled="!serverScripts.length"
+            @click="addHookScript"
+          >
+            <PlusOutlined />
+            {{ $t('i18n_pipeline_hook_script_add') }}
+          </a-button>
+          <div v-if="!serverScripts.length" class="field-tip">{{ $t('i18n_pipeline_hook_script_disabled_tip') }}</div>
 
-        <a-divider orientation="left">{{ $t('i18n_pipeline_hook_webhook') }}</a-divider>
-        <div
-          v-for="(hook, hi) in hooks.webhooks"
-          :key="hook.key"
-          class="hook-card"
-          :class="{ 'hook-card-invalid': !webhookHookValid(hook) }"
-        >
-          <div class="hook-head">
-            <b>{{ $t('i18n_pipeline_hook_webhook_index', { index: hi + 1 }) }}</b>
-            <a-space>
-              <span class="hook-switch-label">{{ $t('i18n_pipeline_hook_enabled') }}</span>
-              <a-switch
-                v-model:checked="hook.enabled"
-                size="small"
-                :data-testid="'pipeline-hook-webhook-enabled-' + hi"
-              />
-              <a-button size="small" type="text" danger @click="removeHookWebhook(hi)">
-                <DeleteOutlined />
-                {{ $t('i18n_2f4aaddde3') }}
-              </a-button>
-            </a-space>
+          <a-divider orientation="left">{{ $t('i18n_pipeline_hook_webhook') }}</a-divider>
+          <div
+            v-for="(hook, hi) in hooks.webhooks"
+            :key="hook.key"
+            class="hook-card"
+            :class="{ 'hook-card-invalid': !webhookHookValid(hook) }"
+          >
+            <div class="hook-head">
+              <b>{{ $t('i18n_pipeline_hook_webhook_index', { index: hi + 1 }) }}</b>
+              <a-space>
+                <span class="hook-switch-label">{{ $t('i18n_pipeline_hook_enabled') }}</span>
+                <a-switch
+                  v-model:checked="hook.enabled"
+                  size="small"
+                  :data-testid="'pipeline-hook-webhook-enabled-' + hi"
+                />
+                <a-button size="small" type="text" danger @click="removeHookWebhook(hi)">
+                  <DeleteOutlined />
+                  {{ $t('i18n_2f4aaddde3') }}
+                </a-button>
+              </a-space>
+            </div>
+            <a-form layout="vertical" class="hook-form">
+              <a-row :gutter="12">
+                <a-col :xs="24" :sm="10">
+                  <a-form-item :label="$t('i18n_pipeline_hook_url')">
+                    <a-input
+                      v-model:value="hook.url"
+                      :max-length="500"
+                      :placeholder="$t('i18n_pipeline_hook_url_placeholder')"
+                      :data-testid="'pipeline-hook-webhook-url-' + hi"
+                    />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="8">
+                  <a-form-item :label="$t('i18n_pipeline_hook_events')">
+                    <a-select
+                      v-model:value="hook.events"
+                      mode="multiple"
+                      allow-clear
+                      :max-tag-count="2"
+                      :options="hookEventOptions"
+                      :placeholder="$t('i18n_pipeline_hook_events_placeholder')"
+                      :data-testid="'pipeline-hook-webhook-events-' + hi"
+                      @change="(value) => onHookEventsChange(hook, value)"
+                    />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="12" :sm="3">
+                  <a-form-item :label="$t('i18n_pipeline_hook_method')">
+                    <a-select v-model:value="hook.method" :options="hookMethodOptions" />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="12" :sm="3">
+                  <a-form-item :label="$t('i18n_pipeline_hook_body_type')">
+                    <a-select
+                      v-model:value="hook.bodyType"
+                      :options="hookBodyTypeOptions"
+                      :disabled="hook.method === 'GET'"
+                    />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+              <a-form-item :label="$t('i18n_pipeline_hook_headers')">
+                <a-textarea
+                  v-model:value="hook.headers"
+                  :auto-size="{ minRows: 2, maxRows: 6 }"
+                  :placeholder="$t('i18n_pipeline_hook_headers_placeholder')"
+                />
+              </a-form-item>
+              <div v-if="!webhookHookValid(hook)" class="hook-error">{{ webhookHookReason(hook) }}</div>
+            </a-form>
           </div>
-          <a-form layout="vertical" class="hook-form">
-            <a-row :gutter="12">
-              <a-col :xs="24" :sm="10">
-                <a-form-item :label="$t('i18n_pipeline_hook_url')">
-                  <a-input
-                    v-model:value="hook.url"
-                    :max-length="500"
-                    :placeholder="$t('i18n_pipeline_hook_url_placeholder')"
-                    :data-testid="'pipeline-hook-webhook-url-' + hi"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="8">
-                <a-form-item :label="$t('i18n_pipeline_hook_events')">
-                  <a-select
-                    v-model:value="hook.events"
-                    mode="multiple"
-                    allow-clear
-                    :max-tag-count="2"
-                    :options="hookEventOptions"
-                    :placeholder="$t('i18n_pipeline_hook_events_placeholder')"
-                    :data-testid="'pipeline-hook-webhook-events-' + hi"
-                    @change="(value) => onHookEventsChange(hook, value)"
-                  />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="12" :sm="3">
-                <a-form-item :label="$t('i18n_pipeline_hook_method')">
-                  <a-select v-model:value="hook.method" :options="hookMethodOptions" />
-                </a-form-item>
-              </a-col>
-              <a-col :xs="12" :sm="3">
-                <a-form-item :label="$t('i18n_pipeline_hook_body_type')">
-                  <a-select
-                    v-model:value="hook.bodyType"
-                    :options="hookBodyTypeOptions"
-                    :disabled="hook.method === 'GET'"
-                  />
-                </a-form-item>
-              </a-col>
-            </a-row>
-            <a-form-item :label="$t('i18n_pipeline_hook_headers')">
-              <a-textarea
-                v-model:value="hook.headers"
-                :auto-size="{ minRows: 2, maxRows: 6 }"
-                :placeholder="$t('i18n_pipeline_hook_headers_placeholder')"
-              />
-            </a-form-item>
-            <div v-if="!webhookHookValid(hook)" class="hook-error">{{ webhookHookReason(hook) }}</div>
-          </a-form>
-        </div>
-        <a-button type="dashed" block data-testid="pipeline-add-hook-webhook" @click="addHookWebhook">
-          <PlusOutlined />
-          {{ $t('i18n_pipeline_hook_webhook_add') }}
-        </a-button>
-      </a-card>
-
+          <a-button type="dashed" block data-testid="pipeline-add-hook-webhook" @click="addHookWebhook">
+            <PlusOutlined />
+            {{ $t('i18n_pipeline_hook_webhook_add') }}
+          </a-button>
+        </a-card>
       </div>
 
       <!-- YAML 配置：与编排视图同源，改 YAML 等于改画布与表单，保存时由服务端按 YAML 编译定义 -->
@@ -1108,9 +1150,7 @@
           @input="onYamlInput"
         />
       </div>
-
     </a-spin>
-
   </div>
 </template>
 
@@ -1384,12 +1424,7 @@ export default {
       return this.dockerTags.map((tag) => ({ value: tag }))
     },
     networkOptions() {
-      return [
-        { value: 'bridge' },
-        { value: 'host' },
-        { value: 'none' },
-        { value: 'container:<name|id>' }
-      ]
+      return [{ value: 'bridge' }, { value: 'host' }, { value: 'none' }, { value: 'container:<name|id>' }]
     },
     swarmOptions() {
       return this.swarmList.map((item) => ({ value: item.id, label: item.name }))
@@ -1446,14 +1481,6 @@ export default {
         .map((stage) => ({ value: stage.id, label: stage.name + '（' + stage.id + '）' }))
     }
   },
-  mounted() {
-    this.loadRefs()
-    this.loadGroupList()
-    if (this.id) {
-      this.loadDetail()
-      this.loadRefIssues()
-    }
-  },
   watch: {
     // 父级（抽屉 footer 的「上一步 / 下一步」）改动时必须同步到子组件，
     // 否则按钮只改父级计数、内容仍停在原步骤（独立验收 D-1）
@@ -1466,6 +1493,14 @@ export default {
         }
       },
       immediate: true
+    }
+  },
+  mounted() {
+    this.loadRefs()
+    this.loadGroupList()
+    if (this.id) {
+      this.loadDetail()
+      this.loadRefIssues()
     }
   },
   methods: {
@@ -2182,7 +2217,8 @@ export default {
     },
     stageInvalidReason(stage) {
       if (!stage.id || !stage.name) return this.$t('i18n_pipeline_stage_invalid_basic')
-      if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && !stage.run) return this.$t('i18n_pipeline_stage_invalid_command')
+      if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && !stage.run)
+        return this.$t('i18n_pipeline_stage_invalid_command')
       // 与服务端 PipelineStageValidator 同规则：两种执行类型都要校验节点/镜像
       if (
         (stage.type === 'BUILD' || stage.type === 'COMMAND') &&
@@ -2194,11 +2230,13 @@ export default {
       if ((stage.type === 'BUILD' || stage.type === 'COMMAND') && stage.executor === 'container' && !stage.image) {
         return this.$t('i18n_pipeline_stage_invalid_image')
       }
-      if (stage.type === 'RELEASE' && (!stage.targets || !stage.targets.length)) return this.$t('i18n_pipeline_stage_invalid_target')
+      if (stage.type === 'RELEASE' && (!stage.targets || !stage.targets.length))
+        return this.$t('i18n_pipeline_stage_invalid_target')
       if (stage.type === 'RELEASE' && stage.targets && !stage.targets.every((target) => this.targetValid(target))) {
         return this.$t('i18n_pipeline_stage_invalid_target_detail')
       }
-      if (stage.type === 'NOTIFY' && (!stage.scripts || !stage.scripts.length)) return this.$t('i18n_pipeline_stage_invalid_notify')
+      if (stage.type === 'NOTIFY' && (!stage.scripts || !stage.scripts.length))
+        return this.$t('i18n_pipeline_stage_invalid_notify')
       return ''
     },
     serializeTarget(target, stage) {
@@ -2252,7 +2290,11 @@ export default {
       // 版本快照只对「节点分发 / 项目 / SSH 项目」产生版本落点，其余方式不下发（服务端也会再校验）
       if ([1, 2, 7].includes(target.method) && target.versionSnapshot) {
         extra.versionSnapshot = true
-        if (target.versionKeepCount !== undefined && target.versionKeepCount !== null && target.versionKeepCount !== '') {
+        if (
+          target.versionKeepCount !== undefined &&
+          target.versionKeepCount !== null &&
+          target.versionKeepCount !== ''
+        ) {
           extra.versionKeepCount = Math.floor(Number(target.versionKeepCount))
         }
       }
@@ -2534,7 +2576,13 @@ export default {
       const invalid = this.stages.find((stage) => !this.stageValid(stage))
       if (invalid) {
         this.setStep(1)
-        message.error(this.$t('i18n_pipeline_stage_invalid') + '：' + (invalid.name || invalid.id) + ' - ' + this.stageInvalidReason(invalid))
+        message.error(
+          this.$t('i18n_pipeline_stage_invalid') +
+            '：' +
+            (invalid.name || invalid.id) +
+            ' - ' +
+            this.stageInvalidReason(invalid)
+        )
         this.selectedIndex = this.stages.indexOf(invalid)
         this.configCollapsed = false
         return

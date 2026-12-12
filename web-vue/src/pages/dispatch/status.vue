@@ -23,7 +23,7 @@
         }
       "
     >
-      <a-tabs v-model:activeKey="tabKey" tab-position="left">
+      <a-tabs v-model:active-key="tabKey" tab-position="left">
         <a-tab-pane key="1" :tab="$t('i18n_3fea7ca76c')">
           <!-- 嵌套表格 -->
           <a-table
@@ -713,7 +713,7 @@ export default {
 .item-row {
   padding: 10px;
   margin: 5px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--jp-color-border-secondary);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.8);
 }

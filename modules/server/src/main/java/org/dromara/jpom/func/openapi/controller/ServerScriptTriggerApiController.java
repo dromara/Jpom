@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 服务端脚本触发器
@@ -75,7 +76,7 @@ public class ServerScriptTriggerApiController extends BaseJpomController {
     public IJsonMessage<JSONObject> trigger2(@PathVariable String id, @PathVariable String token, HttpServletRequest request) {
         ScriptModel item = scriptServer.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         //
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, scriptServer.typeName());
         //
@@ -149,7 +150,7 @@ public class ServerScriptTriggerApiController extends BaseJpomController {
                     return;
                 }
                 //
-                if (!StrUtil.equals(token, item.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
                     return;
