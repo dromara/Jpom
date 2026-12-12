@@ -44,9 +44,9 @@
   👉 Mainland site: <a target="_blank" href="https://jpom.top">https://jpom.top</a> 👈
 </p>
 
-> ⚠️ **Maintenance status**: Jpom has paused regular feature development, while security maintenance continues. Users on `2.11.12` and earlier versions should upgrade to `2.11.13`, the security-fixed release, as soon as possible.
+> ⚠️ **Maintenance status**: what Jpom paused on 2026-02-05 was **regular feature development**; since **2026-11-02** the project **continues with AI-assisted development and keeps publishing updates** (security issues first, then bugs, then other features by feedback and author assessment), and **security maintenance continues**. The current stable release is **2.11.16**; users on `2.11.12` and earlier should upgrade soon (`2.11.13` fixed several security issues).
 >
-> For details, see: [Project maintenance suspension notice](https://jpom.top/pages/project-suspended/) · [2.11.13 security advisory](https://jpom.top/pages/security/2.11.13/) · [All security advisories](https://jpom.top/pages/security/) · [Download center](https://jpom.top/pages/all-downloads/)
+> For details, see: [Project maintenance status notice](https://jpom.top/pages/project-suspended/) · [2.11.13 security advisory](https://jpom.top/pages/security/2.11.13/) · [All security advisories](https://jpom.top/pages/security/) · [Download center](https://jpom.top/pages/all-downloads/)
 
 ## 📖 Table of Contents
 
@@ -137,7 +137,7 @@
 > 6. Downgrading after an upgrade is not recommended, as the data may be incompatible.
 > 7. The 2.x.x agent and server mainly communicate over HTTP, so make sure the network between them is reachable.
 > 8. Before upgrading, read the `⚠️ 升级说明` (upgrade notes) in [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md); after downloading the installation package, verify its integrity with the accompanying `.sha1` file first.
-> 9. Jpom has paused regular feature development (security maintenance continues). See the [project maintenance suspension notice](https://jpom.top/pages/project-suspended/) for details.
+> 9. What Jpom paused on 2026-02-05 was regular feature development; since 2026-11-02 the project continues with AI-assisted development and keeps publishing updates (security issues first, then bugs, then other features by feedback and author assessment). Security maintenance continues — see the [project maintenance status notice](https://jpom.top/pages/project-suspended/) for details.
 
 <a name="changelog"></a>
 ### 🗒️ [Changelog](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md)

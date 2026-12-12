@@ -44,9 +44,9 @@
   👉 大陆站：<a target="_blank" href="https://jpom.top">https://jpom.top</a> 👈
 </p>
 
-> ⚠️ **维护状态**：Jpom 已暂停常规功能迭代，安全维护仍在继续。使用 `2.11.12` 及更早版本的用户请尽快升级到 `2.11.13` 安全修复版。
+> ⚠️ **维护状态**：Jpom 自 2026-02-05 起暂停的是**常规功能迭代**；自 **2026-11-02** 起项目**暂时继续使用 AI 开发、继续维持更新**（安全漏洞问题优先 → BUG 其次 → 其他功能根据反馈和作者评估），**安全维护继续**。当前稳定版为 **2.11.16**，使用 `2.11.12` 及更早版本的用户请尽快升级（`2.11.13` 起已修复多项安全漏洞）。
 >
-> 详情见：[项目暂停维护公告](https://jpom.top/pages/project-suspended/) · [2.11.13 安全公告](https://jpom.top/pages/security/2.11.13/) · [全部安全公告](https://jpom.top/pages/security/) · [下载中心](https://jpom.top/pages/all-downloads/)
+> 详情见：[项目维护状态公告](https://jpom.top/pages/project-suspended/) · [2.11.13 安全公告](https://jpom.top/pages/security/2.11.13/) · [全部安全公告](https://jpom.top/pages/security/) · [下载中心](https://jpom.top/pages/all-downloads/)
 
 ## 📖 目录
 
@@ -137,7 +137,7 @@
 > 6. 不建议升级后再降级，可能存在数据不兼容的情况。
 > 7. 2.x.x 版本的插件端和服务端主要采用 HTTP 协议通讯，请确保两者网络互通。
 > 8. 升级前请阅读 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md) 中的 `⚠️ 升级说明`；下载安装包后建议先用附带的 `.sha1` 文件校验完整性。
-> 9. Jpom 已暂停常规功能迭代（安全维护继续），详见[项目暂停维护公告](https://jpom.top/pages/project-suspended/)。
+> 9. Jpom 自 2026-02-05 起暂停的是常规功能迭代；自 2026-11-02 起暂时继续使用 AI 开发、继续维持更新（安全漏洞问题优先、BUG 其次、其他功能按反馈与评估），安全维护继续，详见[项目维护状态公告](https://jpom.top/pages/project-suspended/)。
 
 <a name="changelog"></a>
 ### 🗒️ [版本更新日志](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md)
