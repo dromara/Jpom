@@ -597,7 +597,7 @@ export default {
         content: this.$t('i18n_7824ed010c'),
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
-        oonOk: () => {
+        onOk: () => {
           return cancelReleaseTask({ id: record.id }).then((res) => {
             if (res.code === 200) {
               $notification.success({
