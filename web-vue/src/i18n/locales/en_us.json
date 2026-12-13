@@ -255,7 +255,7 @@
   "i18n_13627c5c46": "Configure ssh",
   "i18n_138776a1dc": "The default is in the plugin-side data directory/{'${project Id }'}/{'${ project Id}'} .log",
   "i18n_138a676635": "Attention",
-  "i18n_13c76c38b7": "#scriptId can refer to the script in the script library (G {'@'} xxx) where xxx is the script tag in the script library, provided that the corresponding script needs to be extracted and synchronized to the corresponding machine node",
+  "i18n_13c76c38b7": "# scriptId: G{'@'}tag references a script in the script library; the tag is the library tag itself (no brackets or quotes), and the script must be distributed to the node first",
   "i18n_13d10a9b78": "No asset SSH",
   "i18n_13d947ea19": "You need to add the asset machine first and then assign the machine node (logical node) to the current workspace.",
   "i18n_13f7bb78ef": "Default statistics in the machine except the local interface (loopback or no hardware address) network interface card traffic sum",

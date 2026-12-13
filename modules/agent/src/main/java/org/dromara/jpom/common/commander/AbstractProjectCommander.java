@@ -377,12 +377,11 @@ public abstract class AbstractProjectCommander implements ProjectCommander {
                 if (run) {
                     result = this.status(nodeProjectInfoModel, originalModel);
                 } else {
-                    result = CommandOpResult.of(false, "restart done,but unsuccessful");
+                    // 状态巡检没通过：说明 status 流程没按协议输出 running:<PID>，错误文案要指向这一点
+                    result = CommandOpResult.of(false, I18nMessageUtil.get("i18n.restart_status_check_failed.b82d"));
                 }
                 this.asyncWebHooks(nodeProjectInfoModel, originalModel, "restart", "result", result);
                 return result;
-
-                //return new Tuple(run ? "restart done,but unsuccessful" : "restart done", resultMsg);
             }
         }
         boolean run = this.isRun(nodeProjectInfoModel, originalModel);

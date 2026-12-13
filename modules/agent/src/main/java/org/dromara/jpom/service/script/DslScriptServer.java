@@ -104,7 +104,7 @@ public class DslScriptServer {
      */
     public Tuple resolveProcessScript(NodeProjectInfoModel nodeProjectInfoModel, DslYmlDto dslYml, ConsoleCommandOp op) {
         DslYmlDto.BaseProcess baseProcess = dslYml.tryDslProcess(op.name());
-        return this.resolveProcessScript(nodeProjectInfoModel, baseProcess);
+        return this.resolveProcessScript(nodeProjectInfoModel, baseProcess, op.name());
     }
 
     /**
@@ -114,7 +114,7 @@ public class DslScriptServer {
      * @param scriptProcess        流程
      * @return data
      */
-    private Tuple resolveProcessScript(NodeProjectInfoModel nodeProjectInfoModel, DslYmlDto.BaseProcess scriptProcess) {
+    private Tuple resolveProcessScript(NodeProjectInfoModel nodeProjectInfoModel, DslYmlDto.BaseProcess scriptProcess, String op) {
         JSONObject jsonObject = new JSONObject();
         jsonObject.put("status", false);
         if (scriptProcess == null) {
@@ -122,23 +122,25 @@ public class DslScriptServer {
             jsonObject.put("msg", value);
             return new Tuple(jsonObject, null);
         }
-        String scriptId = scriptProcess.getScriptId();
+        // 与 Go 插件端一致：先去掉两侧空白，再判断前缀与标记
+        String scriptId = StrUtil.trim(scriptProcess.getScriptId());
         if (StrUtil.isEmpty(scriptId)) {
-            String value = I18nMessageUtil.get("i18n.script_template_id_required.f339");
+            // 点名是哪个流程没填，用户才知道该改 start/status/stop/restart 里的哪一个
+            String value = StrUtil.format(I18nMessageUtil.get("i18n.dsl_process_script_id_required.a71c"), op);
             jsonObject.put("msg", value);
             return new Tuple(jsonObject, null);
         }
         if (StrUtil.startWithIgnoreCase(scriptId, "G@")) {
-            // 判断是否引用脚本库
-            scriptId = scriptId.substring(2);
-            ScriptLibraryModel libraryModel = scriptLibraryService.get(scriptId);
+            // 判断是否引用脚本库：标记两侧的括号/引号来自「插入引用标记」或手写习惯，统一剥离
+            String tag = normalizeScriptTag(scriptId);
+            ScriptLibraryModel libraryModel = StrUtil.isEmpty(tag) ? null : scriptLibraryService.get(tag);
             if (libraryModel != null) {
                 jsonObject.put("status", true);
                 jsonObject.put("type", "library");
-                jsonObject.put("scriptId", scriptId);
+                jsonObject.put("scriptId", tag);
                 return new Tuple(jsonObject, libraryModel);
             } else {
-                String string = I18nMessageUtil.get("i18n.missing_script_library_message.be9a") + scriptId;
+                String string = StrUtil.format(I18nMessageUtil.get("i18n.missing_script_library_message.be9a"), tag);
                 jsonObject.put("msg", string);
                 return new Tuple(jsonObject, null);
             }
@@ -167,6 +169,39 @@ public class DslScriptServer {
     }
 
     /**
+     * 归一化脚本库标记：去掉 G@ 前缀与两侧的括号/引号
+     * <p>
+     * 脚本库页面的「插入引用标记」给的是 {@code G@("tag")}，手写时也常带全角括号；
+     * DSL 的 scriptId 只认标记本身，这里统一剥离。Java 与 Go 插件端必须使用同一组字符。
+     *
+     * @param scriptId 原始 scriptId
+     * @return 标记；空表示没有有效标记
+     */
+    public static String normalizeScriptTag(String scriptId) {
+        if (StrUtil.isEmpty(scriptId)) {
+            return StrUtil.EMPTY;
+        }
+        // 先去掉两侧空白再判断前缀：Go 插件端同样先 TrimSpace，两端结果必须一致
+        String value = StrUtil.trim(scriptId);
+        String tag = StrUtil.startWithIgnoreCase(value, "G@") ? value.substring(2) : value;
+        tag = StrUtil.trim(tag);
+        String delimiters = "()[]{}<>\"'‘’“”（）［］【】";
+        while (true) {
+            String before = tag;
+            if (StrUtil.isNotEmpty(tag) && delimiters.indexOf(tag.charAt(0)) >= 0) {
+                tag = tag.substring(1);
+            }
+            if (StrUtil.isNotEmpty(tag) && delimiters.indexOf(tag.charAt(tag.length() - 1)) >= 0) {
+                tag = tag.substring(0, tag.length() - 1);
+            }
+            tag = StrUtil.trim(tag);
+            if (StrUtil.equals(tag, before)) {
+                break;
+            }
+        }
+        return tag;
+    }
+    /**
      * 构建 DSL 执行器
      *
      * @param dslYmlDto            脚本流程
@@ -176,7 +211,7 @@ public class DslScriptServer {
      */
     private DslScriptBuilder create(DslYmlDto dslYmlDto, ConsoleCommandOp consoleCommandOp, NodeProjectInfoModel nodeProjectInfoModel, NodeProjectInfoModel originalModel, String log) {
         DslYmlDto.BaseProcess scriptProcess = dslYmlDto.getDslProcess(consoleCommandOp.name());
-        Tuple tuple = this.resolveProcessScript(originalModel, scriptProcess);
+        Tuple tuple = this.resolveProcessScript(originalModel, scriptProcess, consoleCommandOp.name());
         JSONObject jsonObject = tuple.get(0);
         // 判断状态
         boolean status = jsonObject.getBooleanValue("status");

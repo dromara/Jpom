@@ -128,7 +128,7 @@ func TestResolveScriptSources(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(libDir, "run.sh"), []byte("echo file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := engine.Resolve(original, &Process{ScriptID: "run.sh"})
+	resolved, err := engine.Resolve(original, &Process{ScriptID: "run.sh"}, "start")
 	if err != nil || resolved.Type != "file" || resolved.Temp {
 		t.Fatalf("resolve project file: %+v %v", resolved, err)
 	}
@@ -136,29 +136,35 @@ func TestResolveScriptSources(t *testing.T) {
 	if err := scriptManager.Add(map[string]any{"id": "node-1", "name": "n", "context": "echo node", "workspaceId": "DEFAULT"}); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err = engine.Resolve(original, &Process{ScriptID: "node-1"})
+	resolved, err = engine.Resolve(original, &Process{ScriptID: "node-1"}, "start")
 	if err != nil || resolved.Type != "script" || !resolved.Temp {
 		t.Fatalf("resolve node script: %+v %v", resolved, err)
 	}
 	_ = os.Remove(resolved.Path)
-	// script library
+	// script library: 裸标记与带括号/引号的写法都要归一化到同一个标记（与 Java 插件端一致）
 	if err := scriptManager.LibrarySave("lib-tag", "echo library", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err = engine.Resolve(original, &Process{ScriptID: "G@lib-tag"})
-	if err != nil || resolved.Type != "library" || !resolved.Temp {
-		t.Fatalf("resolve library: %+v %v", resolved, err)
+	for _, scriptID := range []string{"G@lib-tag", "G@(\"lib-tag\")", "G@(lib-tag)", "G@（lib-tag）"} {
+		resolved, err = engine.Resolve(original, &Process{ScriptID: scriptID}, "restart")
+		if err != nil || resolved.Type != "library" || !resolved.Temp {
+			t.Fatalf("resolve library %q: %+v %v", scriptID, resolved, err)
+		}
+		_ = os.Remove(resolved.Path)
 	}
-	_ = os.Remove(resolved.Path)
 	// missing
-	if _, err := engine.Resolve(original, &Process{ScriptID: "missing.sh"}); err == nil {
+	if _, err := engine.Resolve(original, &Process{ScriptID: "missing.sh"}, "start"); err == nil {
 		t.Fatal("missing project file must fail")
 	}
-	if _, err := engine.Resolve(original, &Process{ScriptID: "G@missing"}); err == nil {
+	if _, err := engine.Resolve(original, &Process{ScriptID: "G@missing"}, "restart"); err == nil {
 		t.Fatal("missing library must fail")
+	} else if !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("missing library message must name the tag: %v", err)
 	}
-	if _, err := engine.Resolve(original, &Process{ScriptID: ""}); err == nil {
+	if _, err := engine.Resolve(original, &Process{ScriptID: ""}, "status"); err == nil {
 		t.Fatal("empty scriptId must fail")
+	} else if !strings.Contains(err.Error(), "status") {
+		t.Fatalf("empty scriptId message must name the process: %v", err)
 	}
 }
 

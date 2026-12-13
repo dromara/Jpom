@@ -78,6 +78,10 @@ func checkDslYml(info map[string]any) error {
 	if !dslHasProcess(config, OpStatus) {
 		return ValidationKey(keyRunStatusNotConfigured)
 	}
+	// status 是必填流程：只写了块却没填 scriptId 的项目一定会在运行期报错，保存时就点明是哪个流程
+	if strings.TrimSpace(dslScriptID(config, OpStatus)) == "" {
+		return ValidationKey(keyDslProcessScriptIDMissing, OpStatus)
+	}
 	return nil
 }
 
