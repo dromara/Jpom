@@ -499,7 +499,7 @@ func (r *Runtime) restart(info, original map[string]any) (*OpResult, error) {
 				r.AsyncWebHooks(info, "restart", map[string]any{"result": result.JSON()})
 				return result, nil
 			}
-			result := OpResultSimple(false, "restart done,but unsuccessful")
+			result := OpResultSimple(false, tr(r.Lang(), "i18n.restart_status_check_failed.b82d"))
 			r.AsyncWebHooks(info, "restart", map[string]any{"result": result.JSON()})
 			return result, nil
 		}

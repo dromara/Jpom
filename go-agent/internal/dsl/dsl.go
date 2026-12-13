@@ -201,28 +201,29 @@ func Register(scripts *script.Manager, lang ...string) {
 }
 
 // Resolve resolves the process scriptId into an executable file:
-//   - G@("tag") style library reference (G@tag accepted) -> global-script/<tag>.json
+//   - G@tag / G@("tag") / G@（tag） library reference -> global-script/<tag>.json
+//     (the brackets and quotes are stripped, same rule as the Java agent)
 //   - node script id -> data/script.json entry
 //   - otherwise a project file relative to the project lib directory
-func (e *Engine) Resolve(original map[string]any, process *Process) (*Resolved, error) {
+func (e *Engine) Resolve(original map[string]any, process *Process, op string) (*Resolved, error) {
 	if process == nil {
 		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.process_does_not_exist.4e39"))
 	}
 	scriptID := strings.TrimSpace(process.ScriptID)
 	if scriptID == "" {
-		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.script_template_id_required.f339"))
+		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.dsl_process_script_id_required.a71c", op))
 	}
 	resolved := &Resolved{ScriptID: scriptID, Args: process.ScriptArgs}
 	resolved.Env = process.ScriptEnv
 	upper := strings.ToUpper(scriptID)
 	if strings.HasPrefix(upper, "G@") {
-		tag := strings.TrimPrefix(scriptID, scriptID[:2])
+		tag := project.NormalizeScriptTag(scriptID)
 		library, exists, err := e.scripts.LibraryGet(tag)
 		if err != nil {
 			return nil, err
 		}
 		if !exists {
-			return nil, fmt.Errorf("%s%s", i18n.T(e.lang, "i18n.missing_script_library_message.be9a"), tag)
+			return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.missing_script_library_message.be9a", tag))
 		}
 		path, err := e.scripts.WriteRawScriptFile(stringField(library, "script"))
 		if err != nil {
@@ -279,7 +280,7 @@ func (e *Engine) Run(runtime *project.Runtime, info, original map[string]any, op
 	if process == nil {
 		return fmt.Errorf("%s", i18n.T(e.lang, "i18n.dsl_not_configured.8a57", op))
 	}
-	resolved, err := e.Resolve(original, process)
+	resolved, err := e.Resolve(original, process, op)
 	if err != nil {
 		return err
 	}
@@ -315,7 +316,7 @@ func (e *Engine) SyncRun(runtime *project.Runtime, info, original map[string]any
 	if process == nil {
 		return 0, nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.dsl_not_configured.8a57", op))
 	}
-	resolved, err := e.Resolve(original, process)
+	resolved, err := e.Resolve(original, process, op)
 	if err != nil {
 		return 0, nil, err
 	}

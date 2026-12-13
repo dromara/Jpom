@@ -35,14 +35,14 @@ on:
         type: boolean
         default: false
       online_ext:
-        description: '在线升级 URL 后缀：过渡期用 zip（兼容旧客户端），过渡窗口结束后用 tar.gz'
+        description: '在线升级 URL 后缀：zip 已下线（2.11.16.5-beta 起），默认 tar.gz'
         type: choice
         options: [zip, tar.gz]
-        default: zip
+        default: tar.gz
       legacy_zip:
-        description: '若 R2 上有过渡期 zip（过渡窗口内）则一并作为 GitHub Release 附件'
+        description: '若 R2 上仍有 zip（仅兜底发版时存在）则一并作为 GitHub Release 附件'
         type: boolean
-        default: true
+        default: false
       dry_run:
         description: '只解析并打印计划，不创建 Release/不触发 Docker/不改 docs'
         type: boolean

@@ -94,7 +94,6 @@ const (
 	keyDslNotConfigured         = "i18n.dsl_not_configured.8a57"
 	keyDslInfoNotConfigured     = "i18n.dsl_info_not_configured.3487"
 	keyProcessNotExist          = "i18n.process_does_not_exist.4e39"
-	keyScriptTemplateIDNeeded   = "i18n.script_template_id_required.f339"
 	keyScriptLibraryNotExist    = "i18n.missing_script_library_message.be9a"
 	keyScriptTemplateNotExist   = "i18n.script_template_not_exist.e05f"
 	keyMainClassNotExist        = "i18n.main_class_attribute_not_found.93e8"
@@ -133,3 +132,6 @@ const (
 	keyAutoMigrateExistLogs         = "i18n.auto_migrate_exist_logs.c169"
 	keyOldVersionProjectLogsRunning = "i18n.old_version_project_logs_exist_while_running.75ab"
 )
+
+// keyDslProcessScriptIDMissing：DSL 流程声明了却没有填 scriptId（保存校验与解析都用到）
+const keyDslProcessScriptIDMissing = "i18n.dsl_process_script_id_required.a71c"

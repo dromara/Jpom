@@ -11,9 +11,12 @@
 
 
 #-----------------------------------------------------------
-# 过渡期兼容：从已解压的运行目录重新生成旧版在线升级需要的 zip 发布包
+# 兜底工具（已非默认）：从已解压的运行目录重新生成旧版在线升级需要的 zip 发布包
 #
-# 背景（过渡窗口（桥接稳定版及之前））：
+# zip 兼容包已于 2026-12-13（2.11.16.5-beta 起）下线，默认流程不再调用本脚本；
+# 仅在需要一次性兜底时用 `release.sh --legacy-zip` / workflow 输入 legacy_zip=true 触发。
+#
+# 背景（过渡窗口 2.11.14 – 2.11.16.4-beta）：
 #   Java 发布包默认只产出 server/agent 的 tar.gz（Maven Assembly 的 dir,tar.gz），
 #   但旧版 Server/Agent 的在线升级只认 <kind>-<version>-release.zip。本脚本从 Assembly
 #   解压出的运行目录 modules/<kind>/target/<kind>-<version>-release/ 重新打包出与旧版

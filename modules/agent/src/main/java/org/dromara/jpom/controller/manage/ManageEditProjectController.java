@@ -153,6 +153,10 @@ public class ManageEditProjectController extends BaseAgentController {
             Assert.hasText(dslContent, I18nMessageUtil.get("i18n.configure_dsl_content.42e3"));
             DslYmlDto build = DslYmlDto.build(dslContent);
             Assert.state(build.hasRunProcess(ConsoleCommandOp.status.name()), I18nMessageUtil.get("i18n.run_status_not_configured.e959"));
+            // status 是必填流程：只写了块却没填 scriptId 的项目一定会在运行期报错，保存时就点明是哪个流程
+            DslYmlDto.BaseProcess statusProcess = build.tryDslProcess(ConsoleCommandOp.status.name());
+            Assert.state(statusProcess != null && StrUtil.isNotBlank(statusProcess.getScriptId()),
+                StrUtil.format(I18nMessageUtil.get("i18n.dsl_process_script_id_required.a71c"), ConsoleCommandOp.status.name()));
         }
     }
 

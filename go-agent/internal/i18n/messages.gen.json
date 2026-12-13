@@ -2915,6 +2915,12 @@
 "zh-HK": "DSL 未配置運行管理或者未配置 {} 流程",
 "zh-TW": "DSL 未配置執行管理或者未配置 {} 流程"
 },
+"i18n.dsl_process_script_id_required.a71c": {
+"en-US": "DSL process \"{}\" has no scriptId: use a script file in the project directory, a node script, or a G@ script-library tag",
+"zh-CN": "DSL 流程「{}」没有填 scriptId：可选项目目录内的脚本文件、节点脚本、或 G@脚本库标记",
+"zh-HK": "DSL 流程「{}」沒有填 scriptId：可選項目目錄內的腳本檔案、節點腳本、或 G@腳本庫標記",
+"zh-TW": "DSL 流程「{}」沒有填 scriptId：可選專案目錄內的指令碼檔案、節點指令碼、或 G@指令碼庫標記"
+},
 "i18n.duration_unit.0c1f": {
 "en-US": "second",
 "zh-CN": "秒",
@@ -5226,10 +5232,10 @@
 "zh-TW": "父任務id缺失"
 },
 "i18n.missing_script_library_message.be9a": {
-"en-US": "The corresponding script library does not exist:",
-"zh-CN": "对应的脚本库不存在：",
-"zh-HK": "對應的腳本庫不存在：",
-"zh-TW": "對應的指令碼庫不存在："
+"en-US": "Script library \"{}\" does not exist on this node: check the tag (no brackets or quotes) and make sure the library is distributed to this machine (Machines -> that machine -> Cache -> Script library)",
+"zh-CN": "脚本库「{}」在该节点不存在：请确认标记正确（不要带括号或引号），并确认该脚本库已分发到这台机器（机器管理 → 该机器 → 缓存监控 → 脚本库）",
+"zh-HK": "腳本庫「{}」在該節點不存在：請確認標記正確（不要帶括號或引號），並確認該腳本庫已分發到這台機器（機器管理 → 該機器 → 緩存監控 → 腳本庫）",
+"zh-TW": "指令碼庫「{}」在該節點不存在：請確認標記正確（不要帶括號或引號），並確認該指令碼庫已分發到這台機器（機器管理 → 該機器 → 快取監控 → 指令碼庫）"
 },
 "i18n.missing_script_message.af89": {
 "en-US": "No corresponding script found",
@@ -8327,6 +8333,12 @@
 "zh-HK": "重啟自身異常",
 "zh-TW": "重啟自身異常"
 },
+"i18n.restart_status_check_failed.b82d": {
+"en-US": "The restart script finished, but the status check did not pass: the last line of the status process must be running:<PID>",
+"zh-CN": "重启脚本已执行，但状态检测未通过：status 流程的脚本最后一行必须输出 running:<PID>",
+"zh-HK": "重啟腳本已執行，但狀態檢測未通過：status 流程的腳本最後一行必須輸出 running:<PID>",
+"zh-TW": "重啟指令碼已執行，但狀態檢測未通過：status 流程的指令碼最後一行必須輸出 running:<PID>"
+},
 "i18n.restore_authorization_data_exception.015a": {
 "en-US": "The recovery authorization data is abnormal or the authorization directory is not selected.",
 "zh-CN": "恢复授权数据异常或者没有选择授权目录",
@@ -10342,6 +10354,12 @@
 "zh-CN": "上传成功并重启",
 "zh-HK": "上傳成功並重啟",
 "zh-TW": "上傳成功並重啟"
+},
+"i18n.upload_success_restart_failed.c93e": {
+"en-US": "Upload succeeded but the restart failed",
+"zh-CN": "上传成功但重启失败",
+"zh-HK": "上傳成功但重啟失敗",
+"zh-TW": "上傳成功但重啟失敗"
 },
 "i18n.url_length_exceeded.ca1c": {
 "en-US": "The URL length cannot exceed 200.",
