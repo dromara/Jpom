@@ -32,7 +32,7 @@
     <a target="_blank" href="https://hub.docker.com/repository/docker/jpomdocker/jpom">
 		<img src="https://img.shields.io/docker/pulls/jpomdocker/jpom.svg" alt="Docker pulls">
     </a>
-    <a target="_blank" href="https://www.codacy.com/gh/dromara/Jpom/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=dromara/Jpom&amp;utm_campaign=Badge_Grade">
+    <a target="_blank" href="https://app.codacy.com/gh/dromara/Jpom/dashboard">
       <img src="https://app.codacy.com/project/badge/Grade/843b953f1446449c9a075e44ea778336" alt="Codacy grade">
     </a>
     <a target="_blank" href="https://jpom.top/">
@@ -44,9 +44,9 @@
   👉 Mainland site: <a target="_blank" href="https://jpom.top">https://jpom.top</a> 👈
 </p>
 
-> ⚠️ **Maintenance status**: Jpom has paused regular feature development, while security maintenance continues. Users on `2.11.12` and earlier versions should upgrade to `2.11.13`, the security-fixed release, as soon as possible.
+> ⚠️ **Maintenance status**: what Jpom paused on 2026-02-05 was **regular feature development**; since **2026-11-02** the project **continues with AI-assisted development and keeps publishing updates** (security issues first, then bugs, then other features by feedback and author assessment), and **security maintenance continues**. The current stable release is **2.11.16**; users on `2.11.12` and earlier should upgrade soon (`2.11.13` fixed several security issues).
 >
-> For details, see: [Project maintenance suspension notice](https://jpom.top/pages/project-suspended/) · [2.11.13 security advisory](https://jpom.top/pages/security/2.11.13/) · [All security advisories](https://jpom.top/pages/security/) · [Download center](https://jpom.top/pages/all-downloads/)
+> For details, see: [Project maintenance status notice](https://jpom.top/pages/project-suspended/) · [2.11.13 security advisory](https://jpom.top/pages/security/2.11.13/) · [All security advisories](https://jpom.top/pages/security/) · [Download center](https://jpom.top/pages/all-downloads/)
 
 ## 📖 Table of Contents
 
@@ -111,6 +111,8 @@
   3. After setting the file directory, view and edit project files and configuration files online
   4. SSH command templates can run scripts online and support scheduled execution
   5. **A simple, lightweight "bastion host" implementation**
+  6. **SSH tunnels**: `-L` / `-R` / SOCKS5 port forwarding that can be started, stopped, and brought back automatically
+  7. **Session recording and replay**: terminal sessions are recorded and can be replayed command by command
 - One-click multi-machine deployment of cluster projects with project distribution
 - Online builds: no more manual project updates and upgrades
   1. Supports pulling from Git and SVN repositories
@@ -119,12 +121,13 @@
   4. Supports scheduled builds
   5. Supports WebHook-triggered builds
   6. Supports builds triggered by path changes (build only when changed files match the rules)
-- Supports online editing of nginx configuration files with automatic reload
-  1. Manage nginx status and SSL certificates
+- **Pipelines**: orchestrate multiple repository sources with build, command, release, and notification stages into one pipeline, running from pulling code to multi-target release in a single run
+- **SSH projects**: manage remote processes on an SSH machine with lifecycle scripts, no agent required — console, version snapshots, and file management included
+- Custom management for any language via DSL lifecycle scripts — unified start/stop, console logs, and file management (the former node nginx management was removed; use DSL instead)
 - Project status monitoring with automatic alerts and restart attempts on exceptions
-  1. Supports email, DingTalk group, and WeChat group notifications to proactively learn about project health
+  1. Supports email, DingTalk, WeCom, and Webhook notifications to proactively learn about project health
 - Node script templates plus scheduled execution or triggers to extend functionality
-- Authorization configuration for important paths to prevent users from accidentally modifying system files
+- Authorization management: per-workspace allowed directories and suffixes, so users can only touch authorized paths and cannot modify system files by accident
 
 <a name="notes"></a>
 ### 🔔️ Special notes
@@ -135,9 +138,9 @@
 > 4. Local builds depend on the system environment: if build commands require Maven or Node.js, install the corresponding environment on the server where the project is built first; if the environment is installed after the server has started, restart the server from the command line for it to take effect.
 > 5. On Ubuntu/Debian servers, adding the agent may fail; in that case, create a `.bash_profile` file in the current user's home directory.
 > 6. Downgrading after an upgrade is not recommended, as the data may be incompatible.
-> 7. The 2.x.x agent and server mainly communicate over HTTP, so make sure the network between them is reachable.
+> 7. In 2.x.x the server reaches the agent over HTTP by default (forward pull), and the agent can also dial in through a reverse tunnel: the machine asset's communication mode offers automatic, reverse tunnel only, and forward pull only. With forward pull, make sure the server can reach the agent port; to enable the reverse tunnel, set `jpom.tunnel.server-url`, `key`, and `machine-id` in the agent's `conf/application.yml` (all three are required, and `key` must match `jpom.agent.tunnel.key` on the server).
 > 8. Before upgrading, read the `⚠️ 升级说明` (upgrade notes) in [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md); after downloading the installation package, verify its integrity with the accompanying `.sha1` file first.
-> 9. Jpom has paused regular feature development (security maintenance continues). See the [project maintenance suspension notice](https://jpom.top/pages/project-suspended/) for details.
+> 9. What Jpom paused on 2026-02-05 was regular feature development; since 2026-11-02 the project continues with AI-assisted development and keeps publishing updates (security issues first, then bugs, then other features by feedback and author assessment). Security maintenance continues — see the [project maintenance status notice](https://jpom.top/pages/project-suspended/) for details.
 
 <a name="changelog"></a>
 ### 🗒️ [Changelog](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md)
@@ -147,7 +150,7 @@ Must-read before upgrading: [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/m
 <a name="install"></a>
 ## 📥 Install Jpom
 
-Jpom consists of a **Server** and an **Agent**: the Server provides the web management UI and APIs, while the Agent executes projects, scripts, files, monitoring, and other tasks on the managed servers. Their default ports are `2122` and `2123` respectively.
+Jpom consists of a **Server** and an **Agent**: the Server provides the web management UI and APIs, while the Agent executes projects, scripts, files, monitoring, and other tasks on the managed servers. Their default ports are `2122` and `2123` respectively. The Agent has two implementations, Java and Go (the Java package uses `bin/Agent.sh`, the Go package uses `bin/AgentGo.sh`), sharing one `conf/application.yml` and `data/`; switching implementations means stopping one and starting the other, so the agent is briefly unavailable during the switch.
 
 Jpom supports multiple installation methods; choose any one of them.
 
@@ -454,10 +457,9 @@ The configuration files are located in the `conf/` directory under the program's
 3. [Local build + SSH deployment for Node projects](https://jpom.top/pages/practice/build-node-ssh-release/)
 4. [Local build + custom management for Python projects](https://jpom.top/pages/practice/project-dsl-python/)
 5. [Custom management for Java projects](https://jpom.top/pages/practice/project-dsl-java/)
-6. [Managing a compiled and installed nginx](https://jpom.top/pages/practice/node-nginx/)
-7. [Managing Docker](https://jpom.top/pages/practice/docker-cli/)
-8. [Container build + project deployment for Java projects](https://jpom.top/pages/practice/build-docker-java-node-release/)
-9. [More practical examples >>](https://jpom.top/pages/practice/)
+6. [Managing Docker](https://jpom.top/pages/practice/docker-cli/)
+7. [Container build + project deployment for Java projects](https://jpom.top/pages/practice/build-docker-java-node-release/)
+8. [More practical examples >>](https://jpom.top/pages/practice/)
 
 <a name="examples"></a>
 ## Example repositories for builds
@@ -484,7 +486,13 @@ mvn -f xxxx/pom.xml clean package
 <a name="architecture"></a>
 ## 🛠️ Architecture
 
-![Jpom functional architecture](https://jpom.top/images/jpom-func-arch.png)
+![Jpom 2.11.x functional architecture](https://jpom.top/images-en/jpom-func-arch.png)
+
+- **Access layer**: browser (Vue 3, light and dark themes) and OpenAPI callers (token)
+- **Edge layer**: HTTP REST / OpenAPI, WebSocket (project console, terminal, logs), and SSH tunnels (`-L` / `-R` / SOCKS5)
+- **Server**: business modules isolated per workspace — node projects, SSH projects, DSL projects, online builds, pipelines, scripts and triggers, file center, version snapshots; assets — machine / SSH / FTP assets, Docker and Swarm, certificates; system and security — users and permissions, audit logs, system settings, online upgrade, OpenAPI, AI ops (MCP); monitoring and alerting — project status and console, system monitoring, email / DingTalk / WeCom / Webhook notifications; data supports H2, MySQL, MariaDB, PostgreSQL, and Dameng
+- **Channels**: HTTP pull (the server calls the agent), reverse tunnel (the agent registers itself, so the server does not need inbound access to agents), and direct SSH (no agent needed)
+- **Node side**: Java agent — projects, scripts, DSL, files, monitoring, online upgrade; Go agent (new in 2.11.x) — projects, scripts, builds, tunnels, lightweight install; no agent — SSH project lifecycle scripts and FTP release
 
 <a name="community"></a>
 ## 🐞 Community discussion, bug reports, and suggestions
@@ -600,10 +608,11 @@ Made with [contrib.rocks](https://contrib.rocks).
 
 Jpom provides a portable AI ops Skill (`jpom-ops`): it uses the existing REST API and a long-term token to cover queries for workspaces, nodes, projects, builds, scripts, assets, monitoring, distribution, system settings, and audit logs, and supports controlled write operations after explicit authorization (trigger/cancel builds, start/stop/restart projects, kill processes, online upgrades). It works with DeepSeek Harness, Claude, Cursor, and similar tools; it is read-only by default, and write operations require `JPOM_OPS_ALLOW_WRITE=true` plus `--confirm`.
 
-- Source: [`skills/jpom-ops/`](skills/jpom-ops/) (maintained in this repository; verified item by item in 2.11.13 and compatible with 2.11.x)
-- Usage and download: see the official documentation "AI Ops Integration (Skill / MCP)" (https://jpom.top/pages/ai-ops-skill-mcp/)
+- Source: [`skills/jpom-ops/`](skills/jpom-ops/) (maintained in this repository, compatible with 2.11.x; queries and gated write operations were verified item by item on 2.11.13 in a dev environment, while online upgrade had only its guard verified, not actually triggered)
+- MCP Server (npm): [`mcp-server/`](mcp-server/), package `jpom-mcp-server`; exposes Jpom's full REST capabilities (nodes/projects/builds/scripts/assets/monitoring/distribution/system/user audit/logs) to Claude Desktop, Cursor, VS Code, DeepSeek Harness and other MCP clients over stdio; read-only by default, set `JPOM_READ_ONLY=false` for write tools
+- Usage and download: see the official documentation "AI Ops Integration (Skill / MCP)" (https://jpom.top/pages/ai-ops-skill-mcp/); MCP installation and client configuration: [`mcp-server/README.md`](mcp-server/README.md)
 
-> Note: configure `JPOM-USER-TOKEN` securely in your local environment only, and never commit credentials. WebSocket capabilities such as terminals and online script execution are outside the Skill's scope; an MCP Server is planned.
+> Note: configure the long-term token locally only (`JPOM_TOKEN` or `JPOM_TOKEN_FILE`; requests use the `JPOM-USER-TOKEN` header) and never commit credentials. WebSocket capabilities such as terminals and online script execution are outside the Skill/MCP scope.
 
 <a name="recommended"></a>
 ## 🔔 Recommended projects

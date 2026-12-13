@@ -32,7 +32,7 @@
     <a target="_blank" href="https://hub.docker.com/repository/docker/jpomdocker/jpom">
 		<img src="https://img.shields.io/docker/pulls/jpomdocker/jpom.svg" alt="Docker pulls">
     </a>
-    <a target="_blank" href="https://www.codacy.com/gh/dromara/Jpom/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=dromara/Jpom&amp;utm_campaign=Badge_Grade">
+    <a target="_blank" href="https://app.codacy.com/gh/dromara/Jpom/dashboard">
       <img src="https://app.codacy.com/project/badge/Grade/843b953f1446449c9a075e44ea778336" alt="Codacy grade">
     </a>
     <a target="_blank" href="https://jpom.top/">
@@ -44,9 +44,9 @@
   👉 大陆站：<a target="_blank" href="https://jpom.top">https://jpom.top</a> 👈
 </p>
 
-> ⚠️ **维护状态**：Jpom 已暂停常规功能迭代，安全维护仍在继续。使用 `2.11.12` 及更早版本的用户请尽快升级到 `2.11.13` 安全修复版。
+> ⚠️ **维护状态**：Jpom 自 2026-02-05 起暂停的是**常规功能迭代**；自 **2026-11-02** 起项目**暂时继续使用 AI 开发、继续维持更新**（安全漏洞问题优先 → BUG 其次 → 其他功能根据反馈和作者评估），**安全维护继续**。当前稳定版为 **2.11.16**，使用 `2.11.12` 及更早版本的用户请尽快升级（`2.11.13` 起已修复多项安全漏洞）。
 >
-> 详情见：[项目暂停维护公告](https://jpom.top/pages/project-suspended/) · [2.11.13 安全公告](https://jpom.top/pages/security/2.11.13/) · [全部安全公告](https://jpom.top/pages/security/) · [下载中心](https://jpom.top/pages/all-downloads/)
+> 详情见：[项目维护状态公告](https://jpom.top/pages/project-suspended/) · [2.11.13 安全公告](https://jpom.top/pages/security/2.11.13/) · [全部安全公告](https://jpom.top/pages/security/) · [下载中心](https://jpom.top/pages/all-downloads/)
 
 ## 📖 目录
 
@@ -111,6 +111,8 @@
   3. 设置文件目录后，可在线查看、编辑项目文件及配置文件
   4. SSH 命令模版可在线执行脚本，并支持定时执行
   5. **轻量实现了简单的“堡垒机”功能**
+  6. **SSH 隧道**：支持 `-L` / `-R` / SOCKS5 端口转发，可启停并自动拉起
+  7. **会话录制与回看**：终端会话可录制，按命令跳转回放
 - 使用项目分发一键完成集群项目的多机部署
 - 在线构建，无需手动更新、升级项目
   1. 支持拉取 Git、SVN 仓库
@@ -119,12 +121,13 @@
   4. 支持定时构建
   5. 支持 WebHook 触发构建
   6. 支持按路径差异触发构建（仅当变更文件匹配规则时才构建）
-- 支持在线编辑 nginx 配置文件并自动 reload
-  1. 管理 nginx 状态、SSL 证书
+- **流水线**：把多个仓库源与构建、命令、发布、通知阶段编排成一条流水线，一次运行完成从拉取代码到多目标发布
+- **SSH 项目**：不装插件端，用 SSH 机器和生命周期脚本管理远端进程，含控制台、版本快照与文件管理
+- 自定义管理任意语言项目（DSL 生命周期脚本）：统一启停、控制台日志与文件管理（原节点 nginx 管理已下线，改用 DSL）
 - 项目状态监控，异常时自动报警并尝试重启
-  1. 支持邮件、钉钉群、微信群通知，主动感知项目运行状况
+  1. 支持邮箱、钉钉、企业微信、Webhook 通知，主动感知项目运行状况
 - 节点脚本模版 + 定时执行或触发器，可拓展更多功能
-- 重要路径授权配置，杜绝用户误操作系统文件
+- 授权管理：按工作空间配置可用目录与后缀，用户只能操作被授权的路径，避免误操作系统文件
 
 <a name="notes"></a>
 ### 🔔️ 特别提醒
@@ -135,9 +138,9 @@
 > 4. 本地构建依赖系统环境：如果构建命令需要 Maven 或 Node.js，请先在构建项目的服务器上安装对应环境；如果安装环境后服务端已启动，需要通过命令行重启服务端才会生效。
 > 5. 在 Ubuntu/Debian 服务器上作为插件端可能会添加失败，请在当前用户根目录创建 `.bash_profile` 文件。
 > 6. 不建议升级后再降级，可能存在数据不兼容的情况。
-> 7. 2.x.x 版本的插件端和服务端主要采用 HTTP 协议通讯，请确保两者网络互通。
+> 7. 2.x.x 版本的插件端与服务端默认由服务端通过 HTTP 访问插件端（正向拉取），也支持插件端主动建连的反向隧道：机器资产「通讯方式」可选自动、仅反向隧道、仅正向拉取；使用正向拉取时请确保服务端能访问插件端端口，启用反向隧道需在插件端 `conf/application.yml` 配齐 `jpom.tunnel.server-url` / `key` / `machine-id`（三项齐全才启用，`key` 需与服务端 `jpom.agent.tunnel.key` 一致）。
 > 8. 升级前请阅读 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md) 中的 `⚠️ 升级说明`；下载安装包后建议先用附带的 `.sha1` 文件校验完整性。
-> 9. Jpom 已暂停常规功能迭代（安全维护继续），详见[项目暂停维护公告](https://jpom.top/pages/project-suspended/)。
+> 9. Jpom 自 2026-02-05 起暂停的是常规功能迭代；自 2026-11-02 起暂时继续使用 AI 开发、继续维持更新（安全漏洞问题优先、BUG 其次、其他功能按反馈与评估），安全维护继续，详见[项目维护状态公告](https://jpom.top/pages/project-suspended/)。
 
 <a name="changelog"></a>
 ### 🗒️ [版本更新日志](https://gitee.com/dromara/Jpom/blob/master/CHANGELOG.md)
@@ -147,7 +150,7 @@
 <a name="install"></a>
 ## 📥 安装 Jpom
 
-Jpom 由 **Server（服务端）** 和 **Agent（插件端）** 组成：Server 提供 Web 管理界面与 API，Agent 在被管理的服务器上执行项目、脚本、文件、监控等任务。两者默认端口分别为 `2122`、`2123`。
+Jpom 由 **Server（服务端）** 和 **Agent（插件端）** 组成：Server 提供 Web 管理界面与 API，Agent 在被管理的服务器上执行项目、脚本、文件、监控等任务。两者默认端口分别为 `2122`、`2123`。Agent 有 Java 与 Go 两套实现（Java 安装包用 `bin/Agent.sh`，Go 安装包用 `bin/AgentGo.sh`），共用同一份 `conf/application.yml` 与 `data/`；切换实现即停一个、启动另一个，切换瞬间插件端会短暂中断。
 
 Jpom 支持多种安装方式，选择其中一种安装即可。
 
@@ -454,10 +457,9 @@ docker-compose -f docker-compose.yml up -d
 3. [本地构建 + SSH 发布 Node 项目](https://jpom.top/pages/practice/build-node-ssh-release/)
 4. [本地构建 + 自定义管理 Python 项目](https://jpom.top/pages/practice/project-dsl-python/)
 5. [自定义管理 Java 项目](https://jpom.top/pages/practice/project-dsl-java/)
-6. [管理编译安装的 nginx](https://jpom.top/pages/practice/node-nginx/)
-7. [管理 Docker](https://jpom.top/pages/practice/docker-cli/)
-8. [容器构建 + 项目发布 Java 项目](https://jpom.top/pages/practice/build-docker-java-node-release/)
-9. [更多实践案例 >>](https://jpom.top/pages/practice/)
+6. [管理 Docker](https://jpom.top/pages/practice/docker-cli/)
+7. [容器构建 + 项目发布 Java 项目](https://jpom.top/pages/practice/build-docker-java-node-release/)
+8. [更多实践案例 >>](https://jpom.top/pages/practice/)
 
 <a name="examples"></a>
 ## 构建案例仓库代码
@@ -484,7 +486,13 @@ mvn -f xxxx/pom.xml clean package
 <a name="architecture"></a>
 ## 🛠️ 整体架构
 
-![Jpom 功能架构](https://jpom.top/images/jpom-func-arch.png)
+![Jpom 2.11.x 整体功能架构](https://jpom.top/images/jpom-func-arch.png)
+
+- **访问层**：浏览器（Vue 3，浅色 / 深色主题）与开放接口调用方（Token）
+- **接入层**：HTTP REST / OpenAPI、WebSocket（控制台、终端、日志）、SSH 隧道（`-L` / `-R` / SOCKS5）
+- **服务端**：业务模块按工作空间隔离——节点项目、SSH 项目、DSL 项目、在线构建、流水线、脚本与触发器、文件中心、版本快照；资产管理——机器 / SSH / FTP 资产、Docker 与 Swarm、证书管理；系统与安全——用户与权限、审计日志、系统配置、在线升级、OpenAPI、AI 运维（MCP）；监控与告警——项目状态与控制台、系统监控、邮箱 / 钉钉 / 企业微信 / Webhook 通知；数据支持 H2、MySQL、MariaDB、PostgreSQL、达梦
+- **通道**：正向 HTTP 拉取（服务端访问插件端）、反向隧道（插件端主动注册，服务端无需具备到插件端的入站访问）、SSH 直连（免插件端）
+- **节点侧**：Java 插件端——项目、脚本、DSL、文件、监控、在线升级；Go 插件端（2.11.x 新增）——项目、脚本、构建、隧道、轻量部署；无插件端——SSH 项目生命周期脚本与 FTP 发布
 
 <a name="community"></a>
 ## 🐞 交流讨论、反馈 BUG、提出建议
@@ -600,11 +608,11 @@ Made with [contrib.rocks](https://contrib.rocks).
 
 Jpom 提供可移植的 AI 运维 Skill（`jpom-ops`）：通过现有 REST API + 长期 token 覆盖工作空间、节点、项目、构建、脚本、资产、监控、分发、系统与审计日志的查询，并支持显式授权后的受控写操作（触发/取消构建、项目启停重启、杀进程、在线升级）。适配 DeepSeek Harness / Claude / Cursor 等工具；默认只读，写操作需 `JPOM_OPS_ALLOW_WRITE=true` + `--confirm`。
 
-- 源码：[`skills/jpom-ops/`](skills/jpom-ops/)（随代码仓库维护，已在 2.11.13 逐条验证，兼容 2.11.x）
+- 源码：[`skills/jpom-ops/`](skills/jpom-ops/)（随代码仓库维护，兼容 2.11.x；查询与受控写操作已在 2.11.13 的 dev 环境逐条验证，在线升级只验证了闸门、未真实触发）
 - MCP Server（npm）：[`mcp-server/`](mcp-server/)，包名 `jpom-mcp-server`；通过 MCP stdio 把 Jpom 全量 REST 能力（节点/项目/构建/脚本/资产/监控/分发/系统/用户审计/日志）暴露给 Claude Desktop、Cursor、VS Code、DeepSeek Harness 等客户端，默认只读，写操作需 `JPOM_READ_ONLY=false`
 - 使用说明与下载：请参阅官方文档《AI 运维接入（Skill / MCP）》（https://jpom.top/pages/ai-ops-skill-mcp/）；MCP 安装与客户端配置见 [`mcp-server/README.md`](mcp-server/README.md)
 
-> 注意：仅在本地安全配置 `JPOM-USER-TOKEN`，不要提交凭据；终端、脚本在线执行等 WebSocket 能力不在 Skill/MCP 范围内；MCP Server 已提供（`mcp-server/`，npm 包 `jpom-mcp-server`）。
+> 注意：仅在本地安全配置长期 token（`JPOM_TOKEN` 或 `JPOM_TOKEN_FILE`，请求头为 `JPOM-USER-TOKEN`），不要提交凭据；终端、脚本在线执行等 WebSocket 能力不在 Skill/MCP 范围内。
 
 <a name="recommended"></a>
 ## 🔔 精品项目推荐

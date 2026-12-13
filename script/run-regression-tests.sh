@@ -51,6 +51,9 @@ DEFAULT_TESTS=(
 	BaseDbServiceGroupRepairSqlTest
 	# 在线升级页升级包总览：混合集群必须同时给出 Java 与 Go 两类包状态（2026-11-26 群反馈）
 	AgentUpgradeOverviewServiceTest
+	# Go 插件端包载体（tar.gz 兼作升级包 ↔ 旧 jar 容器）与二进制 trailer 校验（2026-12-13 去 jar 中间态）
+	AgentPackageResolverTest
+	AgentPackageResolverCapabilityTest
 	# 版本清单里的 Go 升级容器地址解析（jpom-core RemoteVersion）：auth/顶层、token 替换、平台 key 兼容
 	RemoteVersionGoUrlTest
 	# 服务端强制过滤条件 vs 客户端同字段参数冲突（P1-1 / P1-2 / P2-1 的守卫）
@@ -253,6 +256,8 @@ DEFAULT_TESTS=(
 	ScriptControllerNodeSyncScopeTest
 	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
 	WorkspaceEnvVarControllerNodeScopeTest
+	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
+	NodeUpgradeChannelTest
 )
 
 MVN_BIN=${MVN:-mvn}

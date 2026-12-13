@@ -12,7 +12,9 @@ name: release-package
 #    - Java：server/agent 默认只产 tar.gz；`legacy_zip`（默认 true，仓库变量 JPOM_LEGACY_ZIP 可改默认）时
 #      额外用 script/legacy-zip.sh 生成 zip，供旧客户端在线升级；过渡窗口结束后只产 tar.gz。
 #    - 不再提供合并包 jpom-<version>.tar.gz（下载页直接引用 server/agent 安装包）。
-#    - Go 插件端：5 平台安装包全部 tar.gz（含 Windows），升级容器 jar 不变。
+#    - Go 插件端：5 平台安装包全部 tar.gz（含 Windows）；安装包兼作在线升级包（二进制尾部 trailer 带
+#      version/buildTime/minVersion/platform），tar.gz 内不再有旁挂 agent.json。
+#      DEPRECATED-REMOVAL-3.0：jar 升级容器过渡期双发（见下方「在线升级容器（旧格式）」），3.0 停发。
 # 6. 一键发布后置（可选，默认关闭）：workflow_dispatch 传 `publish=true` 时，release 渠道额外执行 publish job：
 #    创建/更新 GitHub Release（附 tar.gz/sha1，过渡期附 zip），并用 `gh workflow run` 触发 docker-publish。
 #    注意：Gitee Release 仍由本机 script/release-post.sh 创建（Gitee Release 是平台对象，CI 只做 GitHub 侧），
@@ -28,11 +30,18 @@ name: release-package
 #     agent-go-<version>-release-darwin-amd64.tar.gz
 #     agent-go-<version>-release-darwin-arm64.tar.gz
 #     agent-go-<version>-release-windows-amd64.tar.gz
-#   在线升级容器（5 平台，Server 按节点平台下发）：
+#   ！在线升级容器（旧格式，DEPRECATED-REMOVAL-3.0；5 平台，Server 按节点平台下发）：
 #     agent-go-<version>-upgrade-<os>-<arch>.jar
 #   （linux/amd64 兼容别名 agent-go-<version>-upgrade.jar 已下线，平台容器已覆盖全部平台）
 # 说明：每个升级容器内含对应平台可执行文件与 go-agent/agent.json（version/timeStamp/minVersion/
 #       platform/sha256），Agent 端会做平台精确匹配，不匹配的容器会被拒绝且不改动现有二进制。
+#
+# DEPRECATED-REMOVAL-3.0（jar 升级容器退场，只在 2.x 双发）：
+#   - 2.x：容器继续产出，唯一用途是让「还只认 jar/zip 的旧 Go 节点」升到支持 tar.gz 的版本，
+#     以及让只认 jar 形态的旧服务端仍能下发 Go 升级包；
+#   - 3.0：删除本文件中「构建 Go 插件端…升级容器」里的容器步骤与 build-upgrade-container.sh 调用；
+#   - 用户改用：① 在线升级选「Go 插件端包（按平台）」= agent-go-<version>-release-<os>-<arch>.tar.gz；
+#     ② 跨引擎（Java <-> Go）用 switch-agent.sh 一条命令迁移；③ 离线/低版本服务端见用户文档。
 #
 # 安全：R2 凭据只从 secrets 注入，绝不落盘/打印；POC 用 target_prefix=ci-test（不写正式目录）。
 
@@ -168,6 +177,8 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           GO_AGENT_MIN_VERSION: ${{ vars.GO_AGENT_MIN_VERSION || '1.0.0' }}
+          # 写入二进制 trailer 的 minVersion，与升级容器 agent.json.minVersion 同源
+          MIN_VERSION: ${{ vars.GO_AGENT_MIN_VERSION || '1.0.0' }}
         run: |
           set -euo pipefail
           export GOMODCACHE="$RUNNER_TEMP/go-mod-cache"
@@ -179,8 +190,11 @@ jobs:
           PLATFORMS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64"
           # 1) 5 平台安装包：agent-go-<version>-release-<os>-<arch>.{tar.gz,sha1}
           #    （package.sh 要求显式提供 VERSION，避免回退 tag.release.txt 产出错误版本）
+          #    安装包即在线升级包：package.sh 会给 bin/agent 追加 trailer 后自检再打 tar.gz。
           PLATFORMS="${PLATFORMS}" bash script/package.sh
           # 2) 逐平台交叉编译二进制并打成可过 checkJpomJar 的 jar 运输容器
+          #    DEPRECATED-REMOVAL-3.0：本段（2 + 下一步）是旧格式容器的唯一产出点，3.0 停发时整段删除；
+          #    新节点的在线升级走第 1 步的 tar.gz，不再依赖这里的容器。
           #    build-upgrade-container.sh 用 javac --release 8 编译空壳 Main-Class（JDK9+ 参数）；
           #    使用 runner 预装的 JDK17/21，避免下一步 setup-java 8 后拿不到 --release 参数。
           container_java_home="${JAVA_HOME_17_X64:-${JAVA_HOME_21_X64:-${JAVA_HOME:-}}}"

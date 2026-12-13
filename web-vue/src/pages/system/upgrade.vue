@@ -104,7 +104,12 @@
                           .jar / .zip / .tar.gz
                         </span>
                       </a-menu-item>
-                      <a-sub-menu :title="$t('i18n_baee195ca8')">
+                      <!-- Go 插件端包按平台分发：新格式 .tar.gz，旧 .jar 容器仍可上传但下一个大版本移除 -->
+                      <a-sub-menu>
+                        <template #title>
+                          <span>{{ $t('i18n_5e5f52b1') }}</span>
+                          <span class="upgrade-upload__tip">.tar.gz / .jar</span>
+                        </template>
                         <a-menu-item v-for="item in goPlatformOptions" :key="'go:' + item">{{ item }}</a-menu-item>
                         <a-menu-item key="go:custom">{{ $t('i18n_bd1897dde8') }}</a-menu-item>
                       </a-sub-menu>
@@ -210,16 +215,17 @@
         </CustomTable>
       </a-tab-pane>
     </a-tabs>
-    <!-- Go 升级容器自定义平台：集群没上报该平台节点时手填 -->
+    <!-- Go 插件端包自定义平台：集群没上报该平台节点时手填 -->
     <a-modal
       v-model:open="goPlatformModal"
-      :title="$t('i18n_baee195ca8')"
+      :title="$t('i18n_5e5f52b1')"
       :ok-text="$t('i18n_e83a256e4f')"
       :cancel-text="$t('i18n_625fb26b4b')"
       @ok="confirmGoPlatform"
     >
       <a-input v-model:value="goPlatformInput" placeholder="linux/amd64" allow-clear />
-      <div class="upgrade-upload__hint">{{ $t('i18n_3d7fcae8c6') }}</div>
+      <!-- 说明按「包」措辞：Go 插件端包新格式为 .tar.gz，旧的 .jar 容器仍兼容 -->
+      <div class="upgrade-upload__hint">{{ $t('i18n_bb038861') }}</div>
     </a-modal>
   </div>
 </template>
@@ -376,19 +382,20 @@ export default {
       return COMPUTED_PAGINATION(this.listQuery)
     },
     /**
-     * 当前本地升级包的引擎/平台展示（Java 升级包 / Go 升级容器 + 平台）
+     * 当前本地升级包的引擎/平台展示（Java 升级包 / Go 插件端包 + 平台）
      */
     packageTypeLabel() {
       const engine = this.temp.packageEngine
       if (!engine) {
         return ''
       }
-      const type = engine === 'go' ? this.$t('i18n_baee195ca8') : this.$t('i18n_6fb5d67e27')
+      // Go 槽位统一叫「Go 插件端包」（旧文案「Go 升级容器」的 key 保留兼容，不再引用）
+      const type = engine === 'go' ? this.$t('i18n_fee79ec1') : this.$t('i18n_6fb5d67e27')
       const platform = engine === 'go' && this.temp.packagePlatform ? ` (${this.temp.packagePlatform})` : ''
       return `${type}${platform}`
     },
     /**
-     * Go 升级容器的可选平台：优先取集群里 Go 节点上报的平台，补上已上传包的平台，兜底常见平台
+     * Go 插件端包的可选平台：优先取集群里 Go 节点上报的平台，补上已上传包的平台，兜底常见平台
      */
     goPlatformOptions() {
       const platforms = new Set()
@@ -643,6 +650,40 @@ export default {
       return packages.find((item) => item.engine === engine) || null
     },
     /**
+     * 选中节点的目标升级包：按每个节点自己的引擎取对应槽位（Go 再按平台区分）
+     *
+     * <p>服务端返回的 engine/platform 只是「本地偏好的那一个包」（Java 优先），
+     * 不能拿它代表所有节点：混合集群里 Java 升级包与 Go 插件端包各是一份，
+     * 版本也可能不同，确认框必须逐类给出包类型与目标版本。</p>
+     */
+    resolveUpgradeTargets(rows) {
+      const targets = []
+      const seen = new Set()
+      ;(rows || []).forEach((row) => {
+        if (!row) {
+          return
+        }
+        // 引擎未识别的节点在列表里已经置灰（不可用即禁用），这里兜底按 Java 处理
+        const engine = row.engine || 'java'
+        const platform = engine === 'go' ? row.platform || '' : ''
+        const key = `${engine}/${platform}`
+        if (seen.has(key)) {
+          return
+        }
+        seen.add(key)
+        const pkg = this.findPackage(engine)
+        // Go 槽位统一叫「Go 插件端包」（旧文案「Go 升级容器」的 key 保留兼容，不再引用）
+        const type = engine === 'go' ? this.$t('i18n_fee79ec1') : this.$t('i18n_6fb5d67e27')
+        targets.push({
+          engine,
+          platform,
+          version: (pkg && pkg.version) || '',
+          label: engine === 'go' && platform ? `${type} (${platform})` : type
+        })
+      })
+      return targets
+    },
+    /**
      * 行内「更新」不可用原因（空字符串表示可升级）
      *
      * <p>不可用即禁用（不做「点完再看插件端报错」）：缺少该类包、Go 平台不匹配、
@@ -678,7 +719,7 @@ export default {
       return ''
     },
     /**
-     * 下载某一类升级包（Java 升级包 / 指定平台的 Go 升级容器）
+     * 下载某一类升级包（Java 升级包 / 指定平台的 Go 插件端包）
      */
     downloadPackageEvent(row) {
       this.downloadRemoteEvent(row)
@@ -688,7 +729,8 @@ export default {
      */
     uploadPackageEvent(target) {
       this.uploadTarget = { engine: target.engine, platform: target.platform || '' }
-      this.uploadAccept = target.engine === 'go' ? '.jar' : '.jar,.zip,.tar.gz'
+      // Go 槽位新格式为 .tar.gz；旧 .jar 容器仍允许上传（确认框里标注下一个大版本移除）
+      this.uploadAccept = target.engine === 'go' ? '.tar.gz,.jar' : '.jar,.zip,.tar.gz'
       this.openAgentFilePicker()
     },
     updateNodeHandler(record) {
@@ -807,7 +849,9 @@ export default {
       this.updateList()
     },
     updateNode(ids) {
-      if (!this.agentVersion) {
+      // 服务端是否给出了分类型包状态（旧服务端没有 packages 时保持原有单包提示）
+      const perEngine = this.overview.packages.length > 0
+      if (!perEngine && !this.agentVersion) {
         $notification.error({
           message: this.$t('i18n_41fdb0c862')
         })
@@ -821,6 +865,21 @@ export default {
         return
       }
       const len = targetIds.length
+      // 目标版本与包类型按「每个节点自己的引擎」取：混合集群里 Java 升级包与 Go 插件端包各是一份、
+      // 版本也可能不同，不能拿服务端偏好的那一个包（Java 优先）代表所有节点
+      const targets = perEngine
+        ? this.resolveUpgradeTargets(
+            targetIds.map((id) => this.list.find((item) => item.id === id)).filter((item) => !!item)
+          )
+        : []
+      const versions = Array.from(new Set(targets.map((item) => item.version).filter((version) => !!version)))
+      const versionText = versions.length ? versions.join(' / ') : this.agentVersion || '--'
+      // 只有一类包时版本已在标题里；多类包（混合集群）时把各自版本跟着类型写出来，避免看不出哪类包升到哪个版本
+      const packageText = targets.length
+        ? targets
+            .map((item) => (targets.length > 1 && item.version ? `${item.label} ${item.version}` : item.label))
+            .join(' / ')
+        : this.packageTypeLabel || '--'
       const html = `
         ${this.$t('i18n_4c28044efc')}
         <b style='color:red;font-size: 20px;'>
@@ -828,11 +887,11 @@ export default {
         </b>
         ${this.$t('i18n_667fa07b52')}
         <b style='color:red;font-size: 20px;'>
-          ${this.agentVersion || '--'}
+          ${versionText}
         </b>
         ${this.$t('i18n_16f7fa08db')}
         <ul style='color:red;'>
-          <li>${this.$t('i18n_52d9520ee1')}: <b>${this.packageTypeLabel || '--'}</b></li>
+          <li>${this.$t('i18n_52d9520ee1')}: <b>${packageText}</b></li>
           <li>${this.$t('i18n_e8505e27f4')}<b>${this.$t('i18n_ddf0c97bce')}</b></li>
           <li>${this.$t('i18n_a52a10123f')}</li>
           <li>${this.$t('i18n_1c040e6b87')}</li>
@@ -889,19 +948,21 @@ export default {
         this.uploadAccept = '.jar,.zip,.tar.gz'
       } else if (key.indexOf('go:') === 0) {
         this.uploadTarget = { engine: 'go', platform: key.slice(3) }
-        this.uploadAccept = '.jar'
+        // Go 槽位新格式为 .tar.gz；旧 .jar 容器仍允许上传（下一个大版本移除）
+        this.uploadAccept = '.tar.gz,.jar'
       }
       this.openAgentFilePicker()
     },
     confirmGoPlatform() {
       const platform = (this.goPlatformInput || '').trim()
       if (!platform) {
-        $message.warning(this.$t('i18n_3d7fcae8c6'))
+        $message.warning(this.$t('i18n_bb038861'))
         return
       }
       this.goPlatformModal = false
       this.uploadTarget = { engine: 'go', platform }
-      this.uploadAccept = '.jar'
+      // Go 槽位新格式为 .tar.gz；旧 .jar 容器仍允许上传（下一个大版本移除）
+      this.uploadAccept = '.tar.gz,.jar'
       this.openAgentFilePicker()
     },
     openAgentFilePicker() {
@@ -919,7 +980,7 @@ export default {
       if (!target) {
         return this.$t('i18n_0375083d8d')
       }
-      const type = target.engine === 'go' ? this.$t('i18n_baee195ca8') : this.$t('i18n_6fb5d67e27')
+      const type = target.engine === 'go' ? this.$t('i18n_fee79ec1') : this.$t('i18n_6fb5d67e27')
       return target.engine === 'go' && target.platform ? `${type} (${target.platform})` : type
     },
     /**
@@ -962,6 +1023,10 @@ export default {
       ]
       if (target && target.engine === 'go') {
         items.push(this.$t('i18n_817a09bb7a'))
+        // 旧格式：.jar 容器仍可上传，但下一个大版本移除（新格式 .tar.gz）
+        if (/\.jar$/i.test(file.name)) {
+          items.push(this.$t('i18n_5b2d8ad2'))
+        }
       }
       const html = `<ul style='color:red;margin:0;padding-left:18px;'>${items
         .map((item) => `<li>${item}</li>`)
@@ -1051,13 +1116,13 @@ export default {
         platform = this.temp.packagePlatform || ''
       }
       if (engine === 'go' && !platform) {
-        // Go 容器按平台区分：没有记录平台时使用第一个已上报平台的 Go 节点
+        // Go 插件端包按平台区分：没有记录平台时使用第一个已上报平台的 Go 节点
         const goNode = (this.list || []).find((item) => item.engine === 'go' && item.platform)
         platform = (goNode && goNode.platform) || 'linux/amd64'
       }
       const engineText = engine === 'go' ? this.$t('i18n_11b8cdd4a6') : this.$t('i18n_ac0399d13b')
       const platformText = engine === 'go' ? platform || this.$t('i18n_2a20de5e5a') : '---'
-      const packageTypeText = engine === 'go' ? this.$t('i18n_baee195ca8') : this.$t('i18n_6fb5d67e27')
+      const packageTypeText = engine === 'go' ? this.$t('i18n_fee79ec1') : this.$t('i18n_6fb5d67e27')
       const downloadSource = this.$t('i18n_917381e4a5')
       const html = `
         ${this.$t('i18n_35b89dbc59')}
@@ -1065,7 +1130,7 @@ export default {
           <li>${this.$t('i18n_6c1b19dde4')}: <b>${engineText}</b></li>
           <li>${this.$t('i18n_4981287fe5')}: <b>${platformText}</b></li>
           <li>${this.$t('i18n_52d9520ee1')}: <b>${packageTypeText}</b></li>
-          ${engine === 'go' ? `<li>${this.$t('i18n_f24307b683')}</li>` : ''}
+          ${engine === 'go' ? `<li>${this.$t('i18n_e34deef4')}</li>` : ''}
           <li style="display: ${this.temp.downloadSource ? 'revert' : 'none'};">${downloadSource}<b>${
             this.temp.downloadSource
           }</b></li>

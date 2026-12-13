@@ -22,6 +22,7 @@ import org.dromara.jpom.common.JpomManifest;
 import org.dromara.jpom.common.RemoteVersion;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.update.AgentEngine;
+import org.dromara.jpom.common.update.AgentPackageFormat;
 import org.dromara.jpom.common.update.AgentPackageInfo;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.common.version.RemoteVersions;
@@ -31,7 +32,10 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -42,8 +46,12 @@ import java.util.regex.Pattern;
  * 从而让 Java/Go 两种升级包可以在同一个 Server 实例上共存（混合集群）。</p>
  *
  * <p>Go 升级包来源：用户通过现有 /node/upload-agent-sharding* 上传（按包内容自动归入
- * {@link #GO_ID}），或在升级时从下载中心同版本目录自动下载官方升级容器
- * agent-go-&lt;version&gt;-upgrade.jar。</p>
+ * {@link #GO_ID}），或在升级时从下载中心自动下载。2.11.16.3 起优先下载 Go 插件端发布包
+ * agent-go-&lt;version&gt;-release-&lt;os&gt;-&lt;arch&gt;.tar.gz（版本清单 goAgentUrls），
+ * 旧格式升级容器 agent-go-&lt;version&gt;-upgrade-...jar（goUpgradeUrls / 同目录推导）只作为
+ * 回退，回退时写 DEPRECATED-REMOVAL-3.0 警告——jar 容器只保留一个大版本。</p>
+ * <p>同一个 Go 槽位既可以放 tar.gz 也能放旧容器：载体由包内容判定（{@link AgentPackageFormat}），
+ * 不走文件名后缀；平台匹配（{@link #get(AgentEngine, String)}）对两种载体一致。</p>
  *
  * @author jpom
  * @since 2.11.13
@@ -60,6 +68,11 @@ public class AgentPackageService {
      * 下载错误信息中的授权 token 脱敏
      */
     private static final Pattern TOKEN_PATTERN = Pattern.compile("([?&](?:token|access_token|auth)=)[^&\\s]+", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Go 插件端发布包（tar.gz）不合法时的提示 key（与旧格式容器的提示分开，避免把发布包说成容器）
+     */
+    private static final String INVALID_GO_PACKAGE_KEY = "i18n.invalid_go_agent_upgrade_package.9c3e";
 
     private final SystemParametersServer systemParametersServer;
     private final ServerConfig serverConfig;
@@ -206,12 +219,27 @@ public class AgentPackageService {
     }
 
     /**
-     * 从下载中心自动下载官方 Go 升级容器（按节点平台）
+     * 从下载中心自动下载官方 Go 插件端包（按节点平台）
      *
-     * <p>下载地址由 Java 插件端下载地址（RemoteVersion.agentUrl，已经过授权 token 替换）
-     * 同目录推导：agent-go-&lt;version&gt;-upgrade-&lt;os&gt;-&lt;arch&gt;.jar；linux/amd64 下载不到时
-     * 回退兼容别名 agent-go-&lt;version&gt;-upgrade.jar。存在 .sha1 时校验完整性，下载后校验容器
-     * 结构与平台是否与节点一致。同版本且同平台的本地包已存在时直接复用，避免重复下载。</p>
+     * <p>地址优先级：</p>
+     * <ol>
+     *     <li>版本清单 {@code goAgentUrls}：Go 插件端发布包（tar.gz），首选——发布包本身就是升级包，
+     *     不必再额外发一份容器；</li>
+     *     <li>版本清单 {@code goUpgradeUrls}：旧格式升级容器，仅作回退，使用时写
+     *     DEPRECATED-REMOVAL-3.0 警告；</li>
+     *     <li>历史清单没有 Go 地址：按原行为由 Java 插件端地址（RemoteVersion.agentUrl，已经过授权
+     *     token 替换）同目录推导 {@code agent-go-<version>-upgrade-<os>-<arch>.jar}，同样属于旧格式，
+     *     同样写 DEPRECATED-REMOVAL-3.0 警告。</li>
+     * </ol>
+     *
+     * <p>候选地址按顺序尝试，任一候选不可用（下载失败或包不合法）才换下一个；全部不可用时抛首个失败
+     * 原因。这一点是必须的：本改动之前发布的 tar.gz 还没有 trailer，清单 goAgentUrls 却已经指向它，
+     * 缺少回退会让这些版本的 Go 节点直接升级失败。linux/amd64 通用别名
+     * agent-go-&lt;version&gt;-upgrade.jar 也作为最后一个候选（旧下载中心/手工发布只提供别名）。</p>
+     *
+     * <p>存在 .sha1 时校验完整性，下载后按包内容校验结构（tar.gz 校验包布局 + trailer；旧容器按容器
+     * 结构校验）与平台、版本；授权失败（403）立即终止，不降级。同版本且同平台的本地包已存在时直接
+     * 复用，避免重复下载。</p>
      *
      * @param platform 节点平台（os/arch），为空按 linux/amd64 处理
      * @return Go 升级包参数
@@ -233,13 +261,12 @@ public class AgentPackageService {
         if (StrUtil.isBlank(version)) {
             version = AgentPackageResolver.parseVersionInUrl(agentUrl);
         }
-        // 优先用远端版本清单里显式声明的 Go 升级容器地址（按平台，auth 优先且替换 token），
-        // 清单没有该字段时回退到「Java 地址同目录推导」
-        String goUrl = remoteVersion.getGoUpgradeUrl(targetPlatform);
-        if (StrUtil.isBlank(goUrl)) {
-            goUrl = AgentPackageResolver.buildGoUpgradeUrl(agentUrl, version, targetPlatform);
-        }
-        if (StrUtil.isBlank(goUrl)) {
+        // 候选地址按优先级排列：版本清单 goAgentUrls（发布包 tar.gz）→ goUpgradeUrls（旧格式容器）
+        // → 同目录推导（旧格式容器）→ linux/amd64 兼容别名（旧格式容器）
+        String preferredUrl = remoteVersion.getGoAgentUrl(targetPlatform);
+        List<String> candidates = this.resolveGoDownloadUrls(remoteVersion.getGoAgentUrl(targetPlatform),
+            remoteVersion.getGoUpgradeUrl(targetPlatform), agentUrl, version, targetPlatform);
+        if (candidates.isEmpty()) {
             throw new IllegalStateException(I18nMessageUtil.get("i18n.new_version_exists_download_unavailable.4ba7"));
         }
         // 同版本且同平台已经下载过则直接复用（多架构缓存按平台区分）
@@ -248,82 +275,145 @@ public class AgentPackageService {
             return exists;
         }
         File agentPath = serverConfig.getAgentPath();
-        File downloadFile;
-        try {
-            // 统一走带超时的下载：hutool 默认无限等待，慢链路下会让「下载升级包」永久挂起
-            downloadFile = RemoteVersion.downloadWithTimeout(goUrl, agentPath);
-        } catch (RemoteVersion.DownloadAuthorizeException e) {
-            // 授权失败（403）不再回退别名地址，直接给出可读提示
-            throw this.downloadFailed(targetPlatform, e);
-        } catch (RuntimeException e) {
-            if (!AgentPackageResolver.DEFAULT_PLATFORM.equals(targetPlatform)) {
-                throw this.downloadFailed(targetPlatform, e);
+        // 首个失败原因作为最终报错：候选里最后一个通常是旧格式别名，它的失败信息不如首选地址可操作
+        IllegalStateException firstError = null;
+        for (String goUrl : candidates) {
+            if (!StrUtil.equals(goUrl, preferredUrl)) {
+                // 旧格式容器（goUpgradeUrls / 同目录推导 / 兼容别名）：只保留一个大版本，3.0 移除
+                log.warn("{}", StrUtil.format(I18nMessageUtil.get("i18n.go_upgrade_url_fallback_deprecated.f2b4"),
+                    targetPlatform, this.sanitize(goUrl)));
             }
-            // linux/amd64 回退兼容别名 agent-go-<version>-upgrade.jar（旧下载中心/手工发布只提供别名）
-            String aliasUrl = AgentPackageResolver.buildGoUpgradeAliasUrl(agentUrl, version);
-            if (StrUtil.isBlank(aliasUrl) || StrUtil.equals(aliasUrl, goUrl)) {
-                throw this.downloadFailed(targetPlatform, e);
-            }
-            // 别名地址同样带 ?token=...，写日志前必须脱敏（与 downloadFailed 同口径）
-            log.warn("{} {}", StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"), targetPlatform, this.sanitize(e.getMessage())),
-                "fallback to alias " + this.sanitize(aliasUrl));
+            File downloadFile;
             try {
-                downloadFile = RemoteVersion.downloadWithTimeout(aliasUrl, agentPath);
-                goUrl = aliasUrl;
-            } catch (RuntimeException fallbackException) {
-                throw this.downloadFailed(targetPlatform, fallbackException);
+                // 统一走带超时的下载：hutool 默认无限等待，慢链路下会让「下载升级包」永久挂起
+                downloadFile = RemoteVersion.downloadWithTimeout(goUrl, agentPath);
+            } catch (RemoteVersion.DownloadAuthorizeException e) {
+                // 授权失败（403）：换地址也没用，直接给出可读提示
+                IllegalStateException error = this.downloadFailed(targetPlatform, e);
+                log.error("{}{}", I18nMessageUtil.get("i18n.download_failed.65e2"), this.sanitize(e.getMessage()));
+                throw error;
+            } catch (RuntimeException e) {
+                IllegalStateException error = this.downloadFailed(targetPlatform, e);
+                firstError = firstError == null ? error : firstError;
+                log.warn("{}", StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"),
+                    targetPlatform, this.sanitize(error.getMessage())));
+                continue;
+            }
+            try {
+                AgentPackageInfo info = this.verifyDownloaded(version, targetPlatform, goUrl, downloadFile);
+                // 不覆盖更高版本的本地包：下载中心给的是「最新发布版」，而用户可能已上传了更新的候选包
+                // （灰度/预发）。旧行为会把它替换掉，导致页面显示的包与实际下发/判定用的包不一致。
+                if (exists != null) {
+                    String existingVersion = AgentPackageResolver.normalizeVersion(exists.getVersion());
+                    String downloadedVersion = AgentPackageResolver.normalizeVersion(info.getVersion());
+                    if (StrUtil.isNotBlank(existingVersion) && StrUtil.isNotBlank(downloadedVersion)
+                        && StrUtil.compareVersion(existingVersion, downloadedVersion) >= 0) {
+                        FileUtil.del(downloadFile);
+                        log.info("keep existing go agent package, skip download: platform={}, existing={}, downloaded={}",
+                            targetPlatform, existingVersion, downloadedVersion);
+                        return exists;
+                    }
+                }
+                // 落盘名跟着载体走：tar.gz 用发布包名，旧容器才用 -upgrade-<os>-<arch>.jar
+                String fileName = info.isGoPackage()
+                    ? AgentPackageResolver.goAgentFileName(version, targetPlatform)
+                    : AgentPackageResolver.goUpgradeFileName(version, targetPlatform);
+                File target = FileUtil.file(agentPath, fileName);
+                if (!FileUtil.equals(target, downloadFile)) {
+                    FileUtil.move(downloadFile, target, true);
+                }
+                return this.save(AgentEngine.GO, target, info.getVersion(), info.getTimeStamp(), targetPlatform);
+            } catch (RuntimeException | IOException e) {
+                FileUtil.del(downloadFile);
+                IllegalStateException error = e instanceof IllegalStateException ? (IllegalStateException) e
+                    : new IllegalStateException(I18nMessageUtil.get("i18n.agent_jar_damaged.74a8") + e.getMessage());
+                firstError = firstError == null ? error : firstError;
+                // 该候选不可用（下载失败/包不合法）：尝试下一个候选。典型场景：清单 goAgentUrls 指向的
+                // 发布包还没有 trailer（本改动之前发布的包），此时必须回退到旧格式容器，否则升级直接失败
+                log.warn("{}", StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"),
+                    targetPlatform, this.sanitize(error.getMessage())));
             }
         }
-        try {
-            this.verifyDownloaded(version, targetPlatform, goUrl, downloadFile);
-            File target = FileUtil.file(agentPath, AgentPackageResolver.goUpgradeFileName(version, targetPlatform));
-            if (!FileUtil.equals(target, downloadFile)) {
-                FileUtil.move(downloadFile, target, true);
-            }
-            AgentPackageInfo info = AgentPackageResolver.inspectPackage(target);
-            return this.save(AgentEngine.GO, target, info.getVersion(), info.getTimeStamp(), targetPlatform);
-        } catch (RuntimeException | IOException e) {
-            FileUtil.del(downloadFile);
-            throw e instanceof IllegalStateException ? (IllegalStateException) e
-                : new IllegalStateException(I18nMessageUtil.get("i18n.agent_jar_damaged.74a8") + e.getMessage());
+        if (firstError == null) {
+            throw new IllegalStateException(I18nMessageUtil.get("i18n.new_version_exists_download_unavailable.4ba7"));
         }
+        log.error("{}{}", I18nMessageUtil.get("i18n.download_failed.65e2"), this.sanitize(firstError.getMessage()));
+        throw firstError;
     }
 
     private IllegalStateException downloadFailed(String platform, Exception e) {
         String message = this.sanitize(e.getMessage());
-        log.error("{}{}", I18nMessageUtil.get("i18n.download_failed.65e2"), message);
         return new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.download_go_agent_package_failed.4d5d"), platform, message));
     }
 
     /**
-     * 校验下载的 Go 升级容器
+     * 解析 Go 插件端包的下载候选地址（发布包优先，旧格式容器按序回退，去重保序）
+     *
+     * @param remoteVersion 远端版本清单
+     * @param agentUrl      Java 插件端下载地址（用于旧行为同目录推导）
+     * @param version       版本号
+     * @param platform      节点平台（os/arch）
+     * @return 候选地址列表，无法确定时返回空列表
+     */
+    private List<String> resolveGoDownloadUrls(String goAgentUrl, String goUpgradeUrl, String agentUrl,
+                                               String version, String platform) {
+        Set<String> urls = new LinkedHashSet<>();
+        // 1) 发布包 tar.gz：清单 goAgentUrls，发布包本身就是升级包
+        this.addUrl(urls, goAgentUrl);
+        // 2) 旧格式容器：清单 goUpgradeUrls（下一个大版本移除）
+        this.addUrl(urls, goUpgradeUrl);
+        // 3) 历史清单没有 Go 地址：保持原行为同目录推导（同样是旧格式容器）
+        this.addUrl(urls, AgentPackageResolver.buildGoUpgradeUrl(agentUrl, version, platform));
+        // 4) linux/amd64 兼容别名（旧下载中心/手工发布只提供别名）
+        if (AgentPackageResolver.DEFAULT_PLATFORM.equals(platform)) {
+            this.addUrl(urls, AgentPackageResolver.buildGoUpgradeAliasUrl(agentUrl, version));
+        }
+        return new ArrayList<>(urls);
+    }
+
+    private void addUrl(Set<String> urls, String url) {
+        if (StrUtil.isNotBlank(url)) {
+            urls.add(StrUtil.trim(url));
+        }
+    }
+
+    /**
+     * 校验下载的 Go 插件端包（tar.gz 发布包与旧格式容器都走这里）
      *
      * @param version      期望版本
      * @param platform     期望平台（os/arch）
      * @param goUrl        下载地址（用于推导 .sha1）
      * @param downloadFile 下载的文件
+     * @return 包信息
      * @throws IOException IO
      */
-    private void verifyDownloaded(String version, String platform, String goUrl, File downloadFile) throws IOException {
+    private AgentPackageInfo verifyDownloaded(String version, String platform, String goUrl, File downloadFile) throws IOException {
         this.verifyRemoteSha1(goUrl, downloadFile);
-        // Go 升级容器按容器结构校验（不依赖旧 Server 的 checkJpomJar：容器空壳 Main-Class 位于 BOOT-INF/classes）
-        String containerError = AgentPackageResolver.validateGoContainer(downloadFile, platform);
-        if (containerError != null) {
-            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_container.0755"), containerError));
+        // 结构校验按载体分派：tar.gz 校验包布局 + trailer，旧容器按容器结构校验（不依赖旧 Server 的
+        // checkJpomJar：容器空壳 Main-Class 位于 BOOT-INF/classes）。提示文案同样按载体区分，
+        // 避免把「tar.gz 发布包」说成「升级容器」。
+        boolean tarGz = AgentPackageFormat.detect(downloadFile) == AgentPackageFormat.TAR_GZ;
+        String invalidKey = tarGz ? INVALID_GO_PACKAGE_KEY : "i18n.invalid_go_agent_upgrade_container.0755";
+        String structureError = tarGz
+            ? AgentPackageResolver.validateGoPackage(downloadFile, platform)
+            : AgentPackageResolver.validateGoContainer(downloadFile, platform);
+        if (structureError != null) {
+            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get(invalidKey), structureError));
         }
         AgentPackageInfo info = AgentPackageResolver.inspectPackage(downloadFile);
         if (StrUtil.isBlank(info.getVersion())) {
-            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_container.0755"), downloadFile.getName()));
+            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get(invalidKey), downloadFile.getName()));
         }
         if (StrUtil.isNotBlank(version) && !StrUtil.equals(version, info.getVersion())) {
-            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_container.0755"),
+            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get(invalidKey),
                 downloadFile.getName() + " " + info.getVersion() + " != " + version));
         }
         String packagePlatform = AgentPackageResolver.normalizePlatform(info.getPlatform());
         if (!StrUtil.equals(packagePlatform, AgentPackageResolver.normalizePlatform(platform))) {
-            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_container.0755"),
+            throw new IllegalStateException(StrUtil.format(I18nMessageUtil.get(invalidKey),
                 downloadFile.getName() + " platform " + packagePlatform + " != " + platform));
         }
+        return info;
     }
 
     /**

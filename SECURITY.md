@@ -4,7 +4,7 @@
 
 ## 支持的版本
 
-Jpom 自 2026-02-05 起暂停**常规功能迭代**，但**安全维护继续**。安全修复只面向**最新稳定版**：
+Jpom 自 2026-02-05 起暂停的是**常规功能迭代**；自 **2026-11-02** 起项目**暂时继续使用 AI 开发、继续维持更新**（安全漏洞问题优先、BUG 其次），**安全维护继续**，安全问题的评估与修复不受「暂停维护」影响。安全修复只面向**最新稳定版**：
 
 | 版本 | 安全修复 |
 | --- | --- |
@@ -62,7 +62,7 @@ Jpom 自 2026-02-05 起暂停**常规功能迭代**，但**安全维护继续**�
 - GitHub Security Advisories：<https://github.com/dromara/Jpom/security/advisories>
 - 版本日志：<https://jpom.top/pages/changelog/new/>
 - 下载中心：<https://jpom.top/pages/all-downloads/>（直链域名 `d2.jpom.download`；旧域名 `d.jpom.download` 已停用）
-- Docker 镜像：`jpomdocker/jpom:2.11.13`、`jpomdocker/jpom-agent:2.11.13`（`latest` 自 2026-11-07 起指向 2.11.13）
+- Docker 镜像：`jpomdocker/jpom:2.11.16`、`jpomdocker/jpom-agent:2.11.16`（`latest` 自 2026-12-04 起指向 2.11.16）
 
 升级方式：
 

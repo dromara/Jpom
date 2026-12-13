@@ -27,9 +27,11 @@ import org.dromara.jpom.common.forward.NodeUrl;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.i18n.I18nThreadUtil;
 import org.dromara.jpom.common.update.AgentEngine;
+import org.dromara.jpom.common.update.AgentPackageFormat;
 import org.dromara.jpom.common.update.AgentPackageInfo;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.common.update.AgentUpgradeDiagnostics;
+import org.dromara.jpom.common.update.AgentUpgradeVerifier;
 import org.dromara.jpom.common.update.PackageCheckResult;
 import org.dromara.jpom.configuration.NodeConfig;
 import org.dromara.jpom.configuration.SystemConfig;
@@ -336,6 +338,70 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         return AgentUpgradeDiagnostics.reconnectFailure(engine, node.getName(), waitedSeconds, lastError);
     }
 
+    /**
+     * 选择升级通道：WS 升级包体是二进制帧，通道不支持二进制帧时必须降级到 HTTP 分片上传
+     *
+     * <p>隧道（反向）通道的数据帧不带类型，服务端 {@code send(String)} 与 {@code send(ByteBuffer)}
+     * 写进的是同一种数据帧，二进制包体会被插件端当文本丢弃，WS 升级 100% 失败。这里按通道<b>能力</b>
+     * 判定并降级到 HTTP 分片上传，隧道/WS 协议与 HTTP 通道、直连 WS 的行为都不变。</p>
+     *
+     * @param http    前端是否已选择 HTTP 通道
+     * @param node    节点
+     * @param client  节点 WS 代理（HTTP 通道下也可能存在，仅用于状态回显）
+     * @param session 浏览器会话（降级时给一条可读提示）
+     * @return true 走 HTTP 分片上传
+     */
+    boolean selectUpgradeChannel(boolean http, MachineNodeModel node, IProxyWebSocket client, WebSocketSession session) {
+        if (http) {
+            return true;
+        }
+        if (client == null || client.supportsBinaryFrames()) {
+            return false;
+        }
+        String notice = I18nMessageUtil.get("i18n.upgrade_channel_binary_frame_unsupported.6b2f");
+        log.warn("{}{}", node == null ? StrUtil.EMPTY : node.getName() + " ", notice);
+        WebSocketMessageModel channelMessage = new WebSocketMessageModel("restart", node == null ? null : node.getId());
+        channelMessage.setData(notice);
+        this.sendMsg(channelMessage, session);
+        return true;
+    }
+
+    /**
+     * 探测升级结果：请求节点 {@code /info}，版本等于目标版本才算成功
+     *
+     * @param node          节点
+     * @param nodeId        节点 id
+     * @param expectVersion 目标版本（升级包版本）
+     * @return 判定结果；请求异常按「还没起来」处理，由调用方继续重试
+     */
+    private AgentUpgradeVerifier.Outcome probeUpgradeResult(MachineNodeModel node, String nodeId, String expectVersion) {
+        try {
+            JsonMessage<Object> infoMessage = NodeForward.request(node, StrUtil.EMPTY, NodeUrl.Info, "nodeId", nodeId);
+            return AgentUpgradeVerifier.verify(infoMessage, expectVersion);
+        } catch (Exception e) {
+            log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), nodeId, e.getMessage());
+            return AgentUpgradeVerifier.Outcome.failed(StrUtil.toStringOrNull(e.getMessage()));
+        }
+    }
+
+    /**
+     * 升级成功后刷新节点实时版本（只记日志，不影响已经确认的升级结果）
+     *
+     * <p>此前这条 {@code getVersion} 写在升级成功分支里，通道刚好断开时 send 抛错会落到外层 catch，
+     * 再发一条「升级失败」，页面同时出现成功与失败两条消息。</p>
+     *
+     * @param client 节点 WS 代理
+     * @param nodeId 节点 id
+     */
+    void refreshVersionQuietly(IProxyWebSocket client, String nodeId) {
+        try {
+            WebSocketMessageModel command = new WebSocketMessageModel("getVersion", nodeId);
+            client.send(command.toString());
+        } catch (Exception e) {
+            log.warn(I18nMessageUtil.get("i18n.node_live_channel_failed.4f1d"), nodeId, StrUtil.toStringOrNull(e.getMessage()));
+        }
+    }
+
     private boolean updateNodeItemHttp(MachineNodeModel machineNodeModel, WebSocketSession session, AgentFileModel agentFileModel, AgentEngine engine) throws IOException {
         File file = FileUtil.file(agentFileModel.getSavePath());
 
@@ -363,23 +429,20 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         // 先等待一会，太快可能还没重启
         long startAt = System.currentTimeMillis();
         String lastError = StrUtil.EMPTY;
+        String expectVersion = agentFileModel.getVersion();
         ThreadUtil.sleep(INIT_WAIT);
         int retryCount = 0;
         try {
             while (retryCount <= CHECK_COUNT) {
                 ++retryCount;
-                try {
-                    ThreadUtil.sleep(1000L);
-                    JsonMessage<Object> jsonMessage = NodeForward.request(machineNodeModel, StrUtil.EMPTY, NodeUrl.Info, "nodeId", id);
-                    if (jsonMessage.success()) {
-                        this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
-                        return true;
-                    }
-                    lastError = StrUtil.toStringOrNull(jsonMessage.getMsg());
-                } catch (Exception e) {
-                    lastError = e.getMessage();
-                    log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), id, e.getMessage());
+                // 能连上不等于升级成功：必须等节点 /info 上报的版本变成目标版本
+                AgentUpgradeVerifier.Outcome outcome = this.probeUpgradeResult(machineNodeModel, id, expectVersion);
+                if (outcome.isSuccess()) {
+                    this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
+                    return true;
                 }
+                lastError = outcome.getMessage();
+                ThreadUtil.sleep(1000L);
             }
             // 重连超时：给出等待时长、最后错误与可执行的恢复动作（此前只有一句「重连失败」）
             this.sendMsg(callbackRestartMessage.setData(this.reconnectFailureHint(engine, machineNodeModel, startAt, lastError)), session);
@@ -412,18 +475,23 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         // 先等待一会，太快可能还没重启
         long startAt = System.currentTimeMillis();
         String lastError = client.getCloseStatusMsg();
+        String expectVersion = agentFileModel.getVersion();
         ThreadUtil.sleep(INIT_WAIT);
-        // 重启后尝试访问插件端，能够连接说明重启完毕
-        //WebSocketMessageModel callbackRestartMessage = new WebSocketMessageModel("restart", id);
+        // 重启后先重连通道，再用节点 /info 上报的版本确认升级结果（能连上不等于升级成功）
         int retryCount = 0;
         try {
             while (retryCount <= CHECK_COUNT) {
                 try {
                     if (client.reconnect()) {
-                        this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
-                        return true;
+                        AgentUpgradeVerifier.Outcome outcome = this.probeUpgradeResult(machineNodeModel, id, expectVersion);
+                        if (outcome.isSuccess()) {
+                            this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
+                            return true;
+                        }
+                        lastError = outcome.getMessage();
+                    } else {
+                        lastError = StrUtil.emptyToDefault(client.getCloseStatusMsg(), lastError);
                     }
-                    lastError = StrUtil.emptyToDefault(client.getCloseStatusMsg(), lastError);
                 } catch (Exception e) {
                     lastError = e.getMessage();
                     log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), id, e.getMessage());
@@ -490,11 +558,15 @@ public class NodeUpdateHandler extends BaseProxyHandler {
                 this.onError(session, e.getMessage(), id);
                 return;
             }
-            boolean result = http ? this.updateNodeItemHttp(node, session, packageModel, engine) : this.updateNodeItemWebSocket(client, node, session, packageModel, engine);
+            // 旧格式升级容器仍可用，但给一条弃用提示（只记日志，不阻断本次升级）
+            this.warnDeprecatedPackage(node, engine, packageModel);
+            boolean useHttp = this.selectUpgradeChannel(http, node, client, session);
+            boolean result = useHttp
+                ? this.updateNodeItemHttp(node, session, packageModel, engine)
+                : this.updateNodeItemWebSocket(client, node, session, packageModel, engine);
             if (result) {
-                //
-                WebSocketMessageModel command = new WebSocketMessageModel("getVersion", node.getId());
-                client.send(command.toString());
+                // 升级结果已由 /info 版本比对确认，这里只是刷新页面上的实时版本，失败不能反判成升级失败
+                this.refreshVersionQuietly(client, node.getId());
             }
         } catch (Exception e) {
             log.error("{}{}", I18nMessageUtil.get("i18n.upgrade_failure_with_colon.59f1"), id, e);
@@ -601,15 +673,24 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             return I18nMessageUtil.get("i18n.agent_jar_damaged.74a8") + e.getMessage();
         }
         if (engine == AgentEngine.GO) {
-            // Go 节点：升级包必须是 Go 升级容器，按容器结构校验（不依赖旧 Server 的 Main-Class 加载检查）
-            if (!packageInfo.isGoContainer()) {
+            // Go 节点：升级包必须是 Go 插件端包。两种载体都接受——tar.gz 发布包（新格式，元信息在
+            // 可执行文件 trailer）与旧格式升级容器（容器内 go-agent/agent.json，2.x 可用、3.0 移除）
+            if (!packageInfo.isGoAgentPackage()) {
                 return this.buildCheckMessage(PackageCheckResult.ENGINE_MISMATCH, packageInfo, engine, nodePlatform, nodeVersion);
             }
             PackageCheckResult result = AgentPackageResolver.verify(packageInfo, engine, nodePlatform, nodeVersion, systemConfig.isAllowedDowngrade());
             if (result != PackageCheckResult.OK) {
                 return this.buildCheckMessage(result, packageInfo, engine, nodePlatform, nodeVersion);
             }
-            // 平台已匹配：要求容器内存在该平台的可执行文件；legacy 容器（未声明 platform）保持旧结构校验
+            if (packageInfo.isGoPackage()) {
+                // tar.gz：布局与 trailer 已在解析阶段校验，这里再确认包内平台与节点平台一致
+                String packageError = AgentPackageResolver.validateGoPackage(file, nodePlatform);
+                if (packageError != null) {
+                    return StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_package.9c3e"), packageError);
+                }
+                return null;
+            }
+            // 旧格式容器：平台已匹配时要求容器内存在该平台的可执行文件；legacy 容器（未声明 platform）保持旧结构校验
             String containerError = StrUtil.isBlank(AgentPackageResolver.normalizePlatform(packageInfo.getPlatform()))
                 ? AgentPackageResolver.validateGoContainer(file)
                 : AgentPackageResolver.validateGoContainer(file, nodePlatform);
@@ -618,8 +699,8 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             }
             return null;
         }
-        // Java 节点保持原有行为；额外拦截误上传的 Go 容器（避免 Java Agent 安装成坏包）
-        if (packageInfo.isGoContainer()) {
+        // Java 节点保持原有行为；额外拦截误上传的 Go 包（tar.gz 或旧容器），避免 Java Agent 安装成坏包
+        if (packageInfo.isGoAgentPackage()) {
             return this.buildCheckMessage(PackageCheckResult.ENGINE_MISMATCH, packageInfo, engine, nodePlatform, nodeVersion);
         }
         JsonMessage<Tuple> error = JpomManifest.checkJpomJar(file.getAbsolutePath(), Type.Agent, false);
@@ -629,6 +710,29 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         return null;
     }
 
+
+    /**
+     * 选到旧格式升级容器时写一条弃用提示（不阻断升级）
+     *
+     * <p>2.x 继续支持 {@code agent-go-<version>-upgrade-<os>-<arch>.jar}，但新包已经改为
+     * tar.gz 发布包兼升级包（元信息在二进制 trailer）。这里只提示，避免用户在不知情的情况下
+     * 继续复用旧容器；3.0 会移除该分支（DEPRECATED-REMOVAL-3.0）。</p>
+     *
+     * @param node         机器节点
+     * @param engine       节点引擎
+     * @param packageModel 选中的升级包
+     */
+    private void warnDeprecatedPackage(MachineNodeModel node, AgentEngine engine, AgentFileModel packageModel) {
+        if (engine != AgentEngine.GO || packageModel == null || StrUtil.isBlank(packageModel.getSavePath())) {
+            return;
+        }
+        // 载体按文件头判定（不看后缀）：zip 即旧格式升级容器
+        if (AgentPackageFormat.detect(FileUtil.file(packageModel.getSavePath())) != AgentPackageFormat.ZIP) {
+            return;
+        }
+        log.warn("{}", StrUtil.format(I18nMessageUtil.get("i18n.agent_package_legacy_container_deprecated.6a1f"),
+            node.getName(), packageModel.getName()));
+    }
 
     /**
      * 校验本地升级包是否与节点运行中的包完全一致（版本 + 打包时间）
@@ -718,8 +822,15 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             return null;
         }
         JSONObject jsonObject = JSONObject.from(agentFileModel);
-        // 升级页需要展示引擎/平台/包类型（AgentFileModel 本身没有 engine 字段，这里补充）
+        // 升级页需要展示引擎/平台/包类型（AgentFileModel 本身没有 engine 字段，这里补充；
+        // format/deprecated 为新增字段，旧前端忽略即可）
         jsonObject.put("engine", engine.getName());
+        if (engine == AgentEngine.GO && StrUtil.isNotBlank(agentFileModel.getSavePath())) {
+            // 只读文件头判定载体（不重新解包校验，避免每次打开升级页都解压一遍安装包）
+            AgentPackageFormat format = AgentPackageFormat.detect(FileUtil.file(agentFileModel.getSavePath()));
+            jsonObject.put("format", format == AgentPackageFormat.TAR_GZ ? "tar.gz" : "jar");
+            jsonObject.put("deprecated", format == AgentPackageFormat.ZIP);
+        }
         return jsonObject.toJSONString();
     }
 
