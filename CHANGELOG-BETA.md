@@ -1,5 +1,14 @@
 # 🚀 版本日志
 
+## 2.11.16.4-beta (2026-12-13)
+
+### 🐞 解决BUG、优化功能
+
+1. 【all】修复 插件端单元安装脚本给 `PIDFile` 加引号导致新装单元 `systemctl start` 失败（`Can't open PID file`）
+2. 【all】优化 插件端单元安装脚本生成后可用 `systemd-analyze verify` 校验（本次起 CI 校验安装脚本语法）
+
+------
+
 ## 2.11.16.3-beta (2026-12-13)
 
 ### 🐞 解决BUG、优化功能
