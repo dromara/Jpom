@@ -234,6 +234,10 @@ func installAgentPackageFor(a *app.App, packagePath string, target targetPlatfor
 	if err != nil {
 		return "", err
 	}
+	// 暂存文件只服务于本次替换：替换完成后立即清理，替换中途失败也必须清。
+	// 候选二进制是整份安装包大小（约 10MB），留在 data/temp/<date>/ 会一直占着用户数据目录，
+	// 升级次数多了就是持续增长（用户数据目录里只应留用户自己的东西）。
+	defer cleanupStagedPackage(a, plan.binaryPath, plan.scripts)
 	if err := replaceAgentBinary(a, plan.binaryPath, plan.version); err != nil {
 		return "", err
 	}
@@ -306,7 +310,7 @@ func prepareAgentUpgrade(a *app.App, packagePath string, target targetPlatform) 
 
 // prepareZipUpgrade 处理 zip/jar 载体：带 go-agent/agent.json 的历史容器，
 // 或不带清单的容器（元信息在二进制 trailer 里，旧包是裸 agent/jpom-agent 二进制）。
-func prepareZipUpgrade(a *app.App, packagePath string, target targetPlatform) (*agentUpgradePlan, error) {
+func prepareZipUpgrade(a *app.App, packagePath string, target targetPlatform) (_ *agentUpgradePlan, err error) {
 	ext := strings.ToLower(filepath.Ext(packagePath))
 	reader, err := zip.OpenReader(packagePath)
 	if err != nil {
@@ -314,12 +318,19 @@ func prepareZipUpgrade(a *app.App, packagePath string, target targetPlatform) (*
 	}
 	defer func() { _ = reader.Close() }()
 	var (
-		entry   *zip.File
-		version string
-		sha256  string
-		pkgInfo *goAgentPackageInfo
-		scripts []upgradeScript
+		entry      *zip.File
+		version    string
+		sha256     string
+		binaryPath string
+		pkgInfo    *goAgentPackageInfo
+		scripts    []upgradeScript
 	)
+	// 校验没全部通过前绝不改动安装目录；失败时清掉临时文件（与 tar.gz 分支同口径）
+	defer func() {
+		if err != nil {
+			cleanupStagedPackage(a, binaryPath, scripts)
+		}
+	}()
 	if info := inspectGoAgentPackage(reader, target); info != nil {
 		pkgInfo = info
 		if err := checkPackageMetadata(a, info.Platform, info.MinVersion, target); err != nil {
@@ -346,7 +357,7 @@ func prepareZipUpgrade(a *app.App, packagePath string, target targetPlatform) (*
 			}
 		}
 	}
-	binaryPath, err := extractEntry(a, entry, target)
+	binaryPath, err = extractEntry(a, entry, target)
 	if err != nil {
 		return nil, err
 	}
@@ -454,8 +465,7 @@ func prepareTarGzUpgrade(a *app.App, packagePath string, target targetPlatform) 
 	// 校验没全部通过前绝不改动安装目录；失败时清掉临时文件，避免 data/temp 留残骸。
 	defer func() {
 		if err != nil {
-			_ = os.Remove(extracted.binaryPath)
-			cleanupStagedScripts(extracted.scripts)
+			cleanupStagedPackage(a, extracted.binaryPath, extracted.scripts)
 		}
 	}()
 	var version string
@@ -522,9 +532,9 @@ func extractTarGzEntries(a *app.App, packagePath string, target targetPlatform) 
 			return
 		}
 		// 失败时清掉本次落盘的临时文件：失败包不能留下任何可被误用的半成品
-		_ = os.Remove(binaryPath)
+		cleanupStagedFile(a, binaryPath)
 		for _, stagedPath := range staged {
-			_ = os.Remove(stagedPath)
+			cleanupStagedFile(a, stagedPath)
 		}
 	}()
 	binaryRelative := "bin/" + target.packageBinaryName()
@@ -932,7 +942,7 @@ func replaceUpgradeScripts(a *app.App, scripts []upgradeScript) error {
 		if err := replaceFileAtomic(script.staged, target, stamp, scriptFileMode(target)); err != nil {
 			// 回滚已经替换过的脚本，避免「第一个换了、第二个失败」留下半套启动脚本
 			rollbackErr := restoreUpgradeScripts(applied)
-			cleanupStagedScripts(scripts)
+			cleanupStagedScripts(a, scripts)
 			if rollbackErr != nil {
 				return fmt.Errorf("replace launch script failed: %w (rollback replaced scripts failed: %v)", err, rollbackErr)
 			}
@@ -941,7 +951,7 @@ func replaceUpgradeScripts(a *app.App, scripts []upgradeScript) error {
 		applied = append(applied, appliedUpgradeScript{target: target, backup: backup})
 		a.Log().Info("agent launch script updated by upgrade package", "script", target)
 	}
-	cleanupStagedScripts(scripts)
+	cleanupStagedScripts(a, scripts)
 	return nil
 }
 
@@ -1002,14 +1012,40 @@ func restoreUpgradeScripts(applied []appliedUpgradeScript) error {
 	return firstErr
 }
 
+// stagedUpgradePrefix 是本次升级在 data/temp 下的暂存文件名前缀（候选二进制与启动脚本）。
+const stagedUpgradePrefix = ".agent-upgrade-"
+
+// cleanupStagedPackage 删除本次升级落在 data/temp 的暂存文件（候选二进制 + 白名单启动脚本）。
+//
+// 成功与失败路径都要调用：暂存文件只服务于本次替换，留在 data/temp/<date>/ 会一直占着
+// 用户数据目录（候选二进制约 10MB），升级次数多了就是持续增长。
+func cleanupStagedPackage(a *app.App, binaryPath string, scripts []upgradeScript) {
+	cleanupStagedFile(a, binaryPath)
+	cleanupStagedScripts(a, scripts)
+}
+
 // cleanupStagedScripts 删除 data/temp 下本次升级的 .agent-upgrade-script-* 暂存文件。
-func cleanupStagedScripts(scripts []upgradeScript) {
+func cleanupStagedScripts(a *app.App, scripts []upgradeScript) {
 	for _, script := range scripts {
-		if strings.TrimSpace(script.staged) == "" {
-			continue
-		}
-		_ = os.Remove(script.staged)
+		cleanupStagedFile(a, script.staged)
 	}
+}
+
+// cleanupStagedFile 只删除 data/temp 当天目录内、文件名带升级暂存前缀的文件。
+//
+// 升级包来自外部输入，清理动作不能因为任何路径异常删到 data/ 下的用户数据：
+// 前缀之外的东西（分片上传目录 slice/、下载的升级包、用户自己的文件）一律不动。
+func cleanupStagedFile(a *app.App, path string) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	if filepath.Dir(path) != filepath.Clean(a.TempPath()) {
+		return
+	}
+	if !strings.HasPrefix(filepath.Base(path), stagedUpgradePrefix) {
+		return
+	}
+	_ = os.Remove(path)
 }
 
 // syncFile 把文件内容刷到磁盘（替换脚本前必须落盘，否则掉电后 rename 出来的可能是空文件）。
@@ -1216,6 +1252,9 @@ func RemoteUpgrade(a *app.App) (string, error) {
 		return "", err
 	}
 	targetFile := filepath.Join(a.TempPath(), "remote-upgrade-"+platform.GOOS+"-"+platform.GOARCH+".jar")
+	// 下载的升级容器只服务于本次安装：下载失败（可能是半截文件）与安装结束后都清掉，
+	// 避免在 data/temp/<date>/ 留下几 MB 的运输容器。
+	defer func() { _ = os.Remove(targetFile) }()
 	var lastErr error
 	for _, upgradeURL := range urls {
 		a.Log().Info("download go agent upgrade container", "url", upgradeURL)

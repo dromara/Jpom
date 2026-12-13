@@ -256,6 +256,8 @@ DEFAULT_TESTS=(
 	ScriptControllerNodeSyncScopeTest
 	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
 	WorkspaceEnvVarControllerNodeScopeTest
+	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
+	NodeUpgradeChannelTest
 )
 
 MVN_BIN=${MVN:-mvn}

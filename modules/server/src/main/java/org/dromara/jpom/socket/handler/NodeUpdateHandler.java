@@ -31,6 +31,7 @@ import org.dromara.jpom.common.update.AgentPackageFormat;
 import org.dromara.jpom.common.update.AgentPackageInfo;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.common.update.AgentUpgradeDiagnostics;
+import org.dromara.jpom.common.update.AgentUpgradeVerifier;
 import org.dromara.jpom.common.update.PackageCheckResult;
 import org.dromara.jpom.configuration.NodeConfig;
 import org.dromara.jpom.configuration.SystemConfig;
@@ -337,6 +338,70 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         return AgentUpgradeDiagnostics.reconnectFailure(engine, node.getName(), waitedSeconds, lastError);
     }
 
+    /**
+     * 选择升级通道：WS 升级包体是二进制帧，通道不支持二进制帧时必须降级到 HTTP 分片上传
+     *
+     * <p>隧道（反向）通道的数据帧不带类型，服务端 {@code send(String)} 与 {@code send(ByteBuffer)}
+     * 写进的是同一种数据帧，二进制包体会被插件端当文本丢弃，WS 升级 100% 失败。这里按通道<b>能力</b>
+     * 判定并降级到 HTTP 分片上传，隧道/WS 协议与 HTTP 通道、直连 WS 的行为都不变。</p>
+     *
+     * @param http    前端是否已选择 HTTP 通道
+     * @param node    节点
+     * @param client  节点 WS 代理（HTTP 通道下也可能存在，仅用于状态回显）
+     * @param session 浏览器会话（降级时给一条可读提示）
+     * @return true 走 HTTP 分片上传
+     */
+    boolean selectUpgradeChannel(boolean http, MachineNodeModel node, IProxyWebSocket client, WebSocketSession session) {
+        if (http) {
+            return true;
+        }
+        if (client == null || client.supportsBinaryFrames()) {
+            return false;
+        }
+        String notice = I18nMessageUtil.get("i18n.upgrade_channel_binary_frame_unsupported.6b2f");
+        log.warn("{}{}", node == null ? StrUtil.EMPTY : node.getName() + " ", notice);
+        WebSocketMessageModel channelMessage = new WebSocketMessageModel("restart", node == null ? null : node.getId());
+        channelMessage.setData(notice);
+        this.sendMsg(channelMessage, session);
+        return true;
+    }
+
+    /**
+     * 探测升级结果：请求节点 {@code /info}，版本等于目标版本才算成功
+     *
+     * @param node          节点
+     * @param nodeId        节点 id
+     * @param expectVersion 目标版本（升级包版本）
+     * @return 判定结果；请求异常按「还没起来」处理，由调用方继续重试
+     */
+    private AgentUpgradeVerifier.Outcome probeUpgradeResult(MachineNodeModel node, String nodeId, String expectVersion) {
+        try {
+            JsonMessage<Object> infoMessage = NodeForward.request(node, StrUtil.EMPTY, NodeUrl.Info, "nodeId", nodeId);
+            return AgentUpgradeVerifier.verify(infoMessage, expectVersion);
+        } catch (Exception e) {
+            log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), nodeId, e.getMessage());
+            return AgentUpgradeVerifier.Outcome.failed(StrUtil.toStringOrNull(e.getMessage()));
+        }
+    }
+
+    /**
+     * 升级成功后刷新节点实时版本（只记日志，不影响已经确认的升级结果）
+     *
+     * <p>此前这条 {@code getVersion} 写在升级成功分支里，通道刚好断开时 send 抛错会落到外层 catch，
+     * 再发一条「升级失败」，页面同时出现成功与失败两条消息。</p>
+     *
+     * @param client 节点 WS 代理
+     * @param nodeId 节点 id
+     */
+    void refreshVersionQuietly(IProxyWebSocket client, String nodeId) {
+        try {
+            WebSocketMessageModel command = new WebSocketMessageModel("getVersion", nodeId);
+            client.send(command.toString());
+        } catch (Exception e) {
+            log.warn(I18nMessageUtil.get("i18n.node_live_channel_failed.4f1d"), nodeId, StrUtil.toStringOrNull(e.getMessage()));
+        }
+    }
+
     private boolean updateNodeItemHttp(MachineNodeModel machineNodeModel, WebSocketSession session, AgentFileModel agentFileModel, AgentEngine engine) throws IOException {
         File file = FileUtil.file(agentFileModel.getSavePath());
 
@@ -364,23 +429,20 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         // 先等待一会，太快可能还没重启
         long startAt = System.currentTimeMillis();
         String lastError = StrUtil.EMPTY;
+        String expectVersion = agentFileModel.getVersion();
         ThreadUtil.sleep(INIT_WAIT);
         int retryCount = 0;
         try {
             while (retryCount <= CHECK_COUNT) {
                 ++retryCount;
-                try {
-                    ThreadUtil.sleep(1000L);
-                    JsonMessage<Object> jsonMessage = NodeForward.request(machineNodeModel, StrUtil.EMPTY, NodeUrl.Info, "nodeId", id);
-                    if (jsonMessage.success()) {
-                        this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
-                        return true;
-                    }
-                    lastError = StrUtil.toStringOrNull(jsonMessage.getMsg());
-                } catch (Exception e) {
-                    lastError = e.getMessage();
-                    log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), id, e.getMessage());
+                // 能连上不等于升级成功：必须等节点 /info 上报的版本变成目标版本
+                AgentUpgradeVerifier.Outcome outcome = this.probeUpgradeResult(machineNodeModel, id, expectVersion);
+                if (outcome.isSuccess()) {
+                    this.sendMsg(callbackRestartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
+                    return true;
                 }
+                lastError = outcome.getMessage();
+                ThreadUtil.sleep(1000L);
             }
             // 重连超时：给出等待时长、最后错误与可执行的恢复动作（此前只有一句「重连失败」）
             this.sendMsg(callbackRestartMessage.setData(this.reconnectFailureHint(engine, machineNodeModel, startAt, lastError)), session);
@@ -413,18 +475,23 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         // 先等待一会，太快可能还没重启
         long startAt = System.currentTimeMillis();
         String lastError = client.getCloseStatusMsg();
+        String expectVersion = agentFileModel.getVersion();
         ThreadUtil.sleep(INIT_WAIT);
-        // 重启后尝试访问插件端，能够连接说明重启完毕
-        //WebSocketMessageModel callbackRestartMessage = new WebSocketMessageModel("restart", id);
+        // 重启后先重连通道，再用节点 /info 上报的版本确认升级结果（能连上不等于升级成功）
         int retryCount = 0;
         try {
             while (retryCount <= CHECK_COUNT) {
                 try {
                     if (client.reconnect()) {
-                        this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
-                        return true;
+                        AgentUpgradeVerifier.Outcome outcome = this.probeUpgradeResult(machineNodeModel, id, expectVersion);
+                        if (outcome.isSuccess()) {
+                            this.sendMsg(restartMessage.setData(I18nMessageUtil.get("i18n.restart_completed.42b8")), session);
+                            return true;
+                        }
+                        lastError = outcome.getMessage();
+                    } else {
+                        lastError = StrUtil.emptyToDefault(client.getCloseStatusMsg(), lastError);
                     }
-                    lastError = StrUtil.emptyToDefault(client.getCloseStatusMsg(), lastError);
                 } catch (Exception e) {
                     lastError = e.getMessage();
                     log.debug(I18nMessageUtil.get("i18n.node_connection_failed.8497"), id, e.getMessage());
@@ -493,11 +560,13 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             }
             // 旧格式升级容器仍可用，但给一条弃用提示（只记日志，不阻断本次升级）
             this.warnDeprecatedPackage(node, engine, packageModel);
-            boolean result = http ? this.updateNodeItemHttp(node, session, packageModel, engine) : this.updateNodeItemWebSocket(client, node, session, packageModel, engine);
+            boolean useHttp = this.selectUpgradeChannel(http, node, client, session);
+            boolean result = useHttp
+                ? this.updateNodeItemHttp(node, session, packageModel, engine)
+                : this.updateNodeItemWebSocket(client, node, session, packageModel, engine);
             if (result) {
-                //
-                WebSocketMessageModel command = new WebSocketMessageModel("getVersion", node.getId());
-                client.send(command.toString());
+                // 升级结果已由 /info 版本比对确认，这里只是刷新页面上的实时版本，失败不能反判成升级失败
+                this.refreshVersionQuietly(client, node.getId());
             }
         } catch (Exception e) {
             log.error("{}{}", I18nMessageUtil.get("i18n.upgrade_failure_with_colon.59f1"), id, e);

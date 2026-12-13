@@ -650,6 +650,40 @@ export default {
       return packages.find((item) => item.engine === engine) || null
     },
     /**
+     * 选中节点的目标升级包：按每个节点自己的引擎取对应槽位（Go 再按平台区分）
+     *
+     * <p>服务端返回的 engine/platform 只是「本地偏好的那一个包」（Java 优先），
+     * 不能拿它代表所有节点：混合集群里 Java 升级包与 Go 插件端包各是一份，
+     * 版本也可能不同，确认框必须逐类给出包类型与目标版本。</p>
+     */
+    resolveUpgradeTargets(rows) {
+      const targets = []
+      const seen = new Set()
+      ;(rows || []).forEach((row) => {
+        if (!row) {
+          return
+        }
+        // 引擎未识别的节点在列表里已经置灰（不可用即禁用），这里兜底按 Java 处理
+        const engine = row.engine || 'java'
+        const platform = engine === 'go' ? row.platform || '' : ''
+        const key = `${engine}/${platform}`
+        if (seen.has(key)) {
+          return
+        }
+        seen.add(key)
+        const pkg = this.findPackage(engine)
+        // Go 槽位统一叫「Go 插件端包」（旧文案「Go 升级容器」的 key 保留兼容，不再引用）
+        const type = engine === 'go' ? this.$t('i18n_fee79ec1') : this.$t('i18n_6fb5d67e27')
+        targets.push({
+          engine,
+          platform,
+          version: (pkg && pkg.version) || '',
+          label: engine === 'go' && platform ? `${type} (${platform})` : type
+        })
+      })
+      return targets
+    },
+    /**
      * 行内「更新」不可用原因（空字符串表示可升级）
      *
      * <p>不可用即禁用（不做「点完再看插件端报错」）：缺少该类包、Go 平台不匹配、
@@ -815,7 +849,9 @@ export default {
       this.updateList()
     },
     updateNode(ids) {
-      if (!this.agentVersion) {
+      // 服务端是否给出了分类型包状态（旧服务端没有 packages 时保持原有单包提示）
+      const perEngine = this.overview.packages.length > 0
+      if (!perEngine && !this.agentVersion) {
         $notification.error({
           message: this.$t('i18n_41fdb0c862')
         })
@@ -829,6 +865,21 @@ export default {
         return
       }
       const len = targetIds.length
+      // 目标版本与包类型按「每个节点自己的引擎」取：混合集群里 Java 升级包与 Go 插件端包各是一份、
+      // 版本也可能不同，不能拿服务端偏好的那一个包（Java 优先）代表所有节点
+      const targets = perEngine
+        ? this.resolveUpgradeTargets(
+            targetIds.map((id) => this.list.find((item) => item.id === id)).filter((item) => !!item)
+          )
+        : []
+      const versions = Array.from(new Set(targets.map((item) => item.version).filter((version) => !!version)))
+      const versionText = versions.length ? versions.join(' / ') : this.agentVersion || '--'
+      // 只有一类包时版本已在标题里；多类包（混合集群）时把各自版本跟着类型写出来，避免看不出哪类包升到哪个版本
+      const packageText = targets.length
+        ? targets
+            .map((item) => (targets.length > 1 && item.version ? `${item.label} ${item.version}` : item.label))
+            .join(' / ')
+        : this.packageTypeLabel || '--'
       const html = `
         ${this.$t('i18n_4c28044efc')}
         <b style='color:red;font-size: 20px;'>
@@ -836,11 +887,11 @@ export default {
         </b>
         ${this.$t('i18n_667fa07b52')}
         <b style='color:red;font-size: 20px;'>
-          ${this.agentVersion || '--'}
+          ${versionText}
         </b>
         ${this.$t('i18n_16f7fa08db')}
         <ul style='color:red;'>
-          <li>${this.$t('i18n_52d9520ee1')}: <b>${this.packageTypeLabel || '--'}</b></li>
+          <li>${this.$t('i18n_52d9520ee1')}: <b>${packageText}</b></li>
           <li>${this.$t('i18n_e8505e27f4')}<b>${this.$t('i18n_ddf0c97bce')}</b></li>
           <li>${this.$t('i18n_a52a10123f')}</li>
           <li>${this.$t('i18n_1c040e6b87')}</li>

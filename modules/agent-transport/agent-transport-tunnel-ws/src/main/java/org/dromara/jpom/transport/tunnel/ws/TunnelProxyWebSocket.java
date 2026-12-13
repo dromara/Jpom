@@ -151,6 +151,22 @@ public class TunnelProxyWebSocket implements IProxyWebSocket {
     }
 
     /**
+     * 隧道通道不支持二进制帧：隧道双向流的数据帧不带帧类型
+     *
+     * <p>服务端 {@link #send(String)} 与 {@link #send(ByteBuffer)} 写进的是同一种 TunnelStream
+     * 数据帧，帧头没有「文本/二进制」标记；插件端按文本把数据交给本地 {@code /node_update}，
+     * 二进制升级包体会被当成文本帧丢弃（在线升级 100% 失败）。</p>
+     *
+     * <p>因此这里声明不支持二进制帧，由服务端按能力降级到 HTTP 分片上传；隧道协议本身不变。</p>
+     *
+     * @return false 隧道数据帧不带类型
+     */
+    @Override
+    public boolean supportsBinaryFrames() {
+        return false;
+    }
+
+    /**
      * 取可写的双向流；不可写时抛出异常而不是静默丢弃。
      * <p>静默丢弃会让调用方（例如在线升级的 getVersion）以为请求已经发出，页面上的
      * 引擎/平台/实时版本等列长期为空又没有任何错误提示，问题完全不可诊断。</p>

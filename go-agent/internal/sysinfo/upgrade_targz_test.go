@@ -108,9 +108,8 @@ func fileDigest(t *testing.T, path string) string {
 	return sha256Hex(content)
 }
 
-// assertNoUpgradeTempFiles 断言 data/temp 里没有本次升级留下的任何暂存文件。
-// 只用于失败路径：成功路径会保留 .agent-upgrade-binary（与 zip 分支一致），
-// 下次升级直接覆盖。
+// assertNoUpgradeTempFiles 断言 data/temp 里没有本次升级留下的任何暂存文件
+// （候选二进制与启动脚本）：成功与失败路径都必须为空，暂存文件只服务于本次替换。
 func assertNoUpgradeTempFiles(t *testing.T, a *app.App) {
 	t.Helper()
 	for _, name := range dirNames(t, a.TempPath()) {
@@ -230,6 +229,7 @@ func TestUpgradeTarGzSuccess(t *testing.T) {
 	if _, statErr := os.Stat(upgradePendingPath(a)); statErr != nil {
 		t.Errorf("替换后应写 upgrade-pending.json: %v", statErr)
 	}
+	assertNoUpgradeTempFiles(t, a)
 	assertNoStagedScripts(t, a)
 }
 
