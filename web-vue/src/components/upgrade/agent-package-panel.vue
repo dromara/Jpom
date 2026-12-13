@@ -33,6 +33,8 @@
             <span class="agent-package__row-name">{{ row.name }}</span>
             <a-tag :color="row.color" class="agent-package__tag">{{ row.statusText }}</a-tag>
           </div>
+          <!-- 旧格式：Go 插件端包此前以 .jar 容器分发，保留兼容但下一个大版本移除 -->
+          <div v-if="row.legacyFormat" class="agent-package__row-legacy">{{ $t('i18n_9a80dae6') }}</div>
           <div class="agent-package__row-foot">
             <span class="agent-package__row-meta">
               <template v-if="row.timeStamp">{{ $t('i18n_3f78f88499') }}{{ row.timeStamp }}</template>
@@ -102,7 +104,7 @@ export default {
       type: String,
       default: ''
     },
-    /** 本地升级包类型文案，例如「Java 升级包」「Go 升级容器 (linux/amd64)」 */
+    /** 本地升级包类型文案，例如「Java 升级包」「Go 插件端包 (linux/amd64)」 */
     packageTypeLabel: {
       type: String,
       default: ''
@@ -144,7 +146,8 @@ export default {
         return ''
       }
       const engines = this.overview.engines || {}
-      return this.$t('i18n_b879f13b73', { java: engines.java || 0, go: engines.go || 0 })
+      // 文案随 Go 槽位改名（「Go 升级容器」→「Go 插件端包」）；旧 key 保留兼容，不再引用
+      return this.$t('i18n_a1a695b1', { java: engines.java || 0, go: engines.go || 0 })
     },
     /**
      * 按引擎/平台拆出来的升级包行（混合时 Java 与 Go 各一行，Go 按平台各一行）
@@ -152,9 +155,12 @@ export default {
     rows() {
       const latest = this.overview.latestVersion || ''
       return (this.overview.packages || []).map((item) => {
-        const typeText = item.engine === 'go' ? this.$t('i18n_baee195ca8') : this.$t('i18n_6fb5d67e27')
+        // Go 槽位统一叫「Go 插件端包」（旧文案「Go 升级容器」的 key 保留兼容，不再引用）
+        const typeText = item.engine === 'go' ? this.$t('i18n_fee79ec1') : this.$t('i18n_6fb5d67e27')
         const platformText = item.engine === 'go' && item.platform ? ` (${item.platform})` : ''
-        const actionText = item.engine === 'go' ? this.$t('i18n_74f40f3cea') : this.$t('i18n_df3f233fb3')
+        const actionText = item.engine === 'go' ? this.$t('i18n_032ffd67') : this.$t('i18n_df3f233fb3')
+        // 旧格式：仍是 .jar 容器的 Go 插件端包（新格式为 .tar.gz），保留兼容但下一个大版本移除
+        const legacyFormat = item.engine === 'go' && /\.jar$/i.test(item.fileName || '')
         let statusText
         let color
         let needDownload = false
@@ -179,6 +185,7 @@ export default {
           color,
           needDownload,
           actionText,
+          legacyFormat,
           timeStamp: item.timeStamp || ''
         }
       })
@@ -276,6 +283,12 @@ export default {
 .agent-package__row-meta {
   font-size: 12px;
   color: var(--jp-color-text-tertiary);
+}
+
+.agent-package__row-legacy {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--jp-color-warning-text);
 }
 
 .agent-package__divider {

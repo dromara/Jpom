@@ -51,6 +51,9 @@ DEFAULT_TESTS=(
 	BaseDbServiceGroupRepairSqlTest
 	# 在线升级页升级包总览：混合集群必须同时给出 Java 与 Go 两类包状态（2026-11-26 群反馈）
 	AgentUpgradeOverviewServiceTest
+	# Go 插件端包载体（tar.gz 兼作升级包 ↔ 旧 jar 容器）与二进制 trailer 校验（2026-12-13 去 jar 中间态）
+	AgentPackageResolverTest
+	AgentPackageResolverCapabilityTest
 	# 版本清单里的 Go 升级容器地址解析（jpom-core RemoteVersion）：auth/顶层、token 替换、平台 key 兼容
 	RemoteVersionGoUrlTest
 	# 服务端强制过滤条件 vs 客户端同字段参数冲突（P1-1 / P1-2 / P2-1 的守卫）

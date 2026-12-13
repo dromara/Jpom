@@ -11,7 +11,9 @@
 package sysinfo
 
 import (
+	"archive/tar"
 	"archive/zip"
+	"compress/gzip"
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
@@ -36,8 +38,9 @@ import (
 // 升级包校验/替换说明（与 Java 端 SystemUpdateController 的分片协议一致）：
 //  1. upload-jar-sharding 按 sliceId 把分片存到 data/temp/<date>/slice/<sliceId>/items/；
 //  2. upload-jar-sharding-merge 按分片扩展名序号合并、校验 md5；
-//  3. Go 端升级包为包含 agent 可执行文件的 zip（Java 的 Agent-*.jar 升级包无法直接使用，
-//     会返回明确的限制说明）。
+//  3. Go 端升级包载体：发布包 tar.gz（<root>/bin/agent + 二进制 trailer 元信息）为默认载体；
+//     zip/jar 为历史载体（jar 仅作运输容器，进入弃用期）。Java 的 Agent-*.jar 插件端升级包
+//     无法直接使用，会返回明确的限制说明。
 
 // SaveJarSharding 对应 /system/upload-jar-sharding 的分片保存逻辑。
 func ValidateShardingMeta(fileSumMD5, sliceID string, totalSlice, nowSlice int) error {
@@ -74,7 +77,9 @@ func SaveJarSharding(a *app.App, originalFilename string, content io.Reader, sli
 		realName = originalFilename[:index]
 	}
 	extName := strings.TrimPrefix(strings.ToLower(filepath.Ext(realName)), ".")
-	if extName != "jar" && extName != "zip" {
+	// 只接受升级包载体：jar/zip（历史）与 tar.gz/tgz（发布包兼升级包）。
+	// 复合扩展名（.tar.gz）按载体内核识别，不能用 filepath.Ext 取到 "gz" 就放行任意 .gz。
+	if upgradePackageKind(realName) == "" {
 		return paramErrAppend(405, "i18n.file_type_not_supported2.d497", extName)
 	}
 	// Java 的分片目录使用 AgentConfig.getFixedTempPathName()（data/temp，不含日期目录）。
@@ -209,12 +214,15 @@ type goAgentPackageInfo struct {
 
 // installAgentPackage 校验并安装 Go 插件端升级包，返回给服务端的提示语。
 //
-// 升级包格式（jar 仅作为运输容器，方便复用 Java 的升级链路）：
+// 支持的载体（按扩展名分派到各自的包读取器）：
 //
-//	go-agent/agent.json                    {version,timeStamp,minVersion,platform,sha256}
-//	go-agent/bin/go-agent-<os>-<arch>      真正的可执行文件
-//
-// 兼容旧格式：zip 内直接放 agent / jpom-agent 可执行文件（执行 -version 读取版本）。
+//	.tar.gz / .tgz  发布包兼升级包：<root>/bin/agent（Windows 为 bin/agent.exe）+ 白名单脚本，
+//	                版本/平台等元信息写在二进制尾部 trailer 里；
+//	.zip / .jar     jar 仅作为运输容器（进入弃用期）：
+//	                  go-agent/agent.json                {version,timeStamp,minVersion,platform,sha256}
+//	                  go-agent/bin/go-agent-<os>-<arch>  真正的可执行文件
+//	                没有 agent.json 时读二进制 trailer；仍兼容 zip 内直接放
+//	                agent / jpom-agent 可执行文件（执行 -version 读取版本）的旧格式。
 func installAgentPackage(a *app.App, packagePath string) (string, error) {
 	return installAgentPackageFor(a, packagePath, currentPlatform())
 }
@@ -264,14 +272,42 @@ type upgradeScript struct {
 // 名单之外的文件一律忽略（不落盘、不报错，保证旧包/新包都能升级）。
 var upgradeScriptAllowlist = []string{"bin/AgentGo.sh", "bin/install-service.sh", "bin/AgentGo.bat"}
 
+// upgradePackageKind 返回升级包载体的归一化类型：targz / zip / jar，其它载体返回空串。
+//
+// 载体是升级链路上的唯一变点：tar.gz 是「发布包兼作升级包」的新载体，
+// zip/jar 是历史载体（jar 仅作运输容器，进入弃用期）。业务流程只按类型分派，
+// 不在校验逻辑里按扩展名分叉。
+func upgradePackageKind(packagePath string) string {
+	lower := strings.ToLower(strings.TrimSpace(packagePath))
+	switch {
+	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
+		return "targz"
+	case strings.HasSuffix(lower, ".zip"):
+		return "zip"
+	case strings.HasSuffix(lower, ".jar"):
+		return "jar"
+	}
+	return ""
+}
+
 // prepareAgentUpgrade 执行升级包的全部校验（平台/版本/容器内文件精确定位/
 // sha256/可执行文件 machine），只有全部通过才返回待替换二进制。
 // 任何失败都不会改动当前二进制，也不会写 upgrade-pending.json（CONTRACT §3.4）。
 func prepareAgentUpgrade(a *app.App, packagePath string, target targetPlatform) (*agentUpgradePlan, error) {
-	ext := strings.ToLower(filepath.Ext(packagePath))
-	if ext != ".zip" && ext != ".jar" {
+	switch upgradePackageKind(packagePath) {
+	case "targz":
+		return prepareTarGzUpgrade(a, packagePath, target)
+	case "zip", "jar":
+		return prepareZipUpgrade(a, packagePath, target)
+	default:
 		return nil, paramErr(405, "i18n.not_jpom_install_package.2cca")
 	}
+}
+
+// prepareZipUpgrade 处理 zip/jar 载体：带 go-agent/agent.json 的历史容器，
+// 或不带清单的容器（元信息在二进制 trailer 里，旧包是裸 agent/jpom-agent 二进制）。
+func prepareZipUpgrade(a *app.App, packagePath string, target targetPlatform) (*agentUpgradePlan, error) {
+	ext := strings.ToLower(filepath.Ext(packagePath))
 	reader, err := zip.OpenReader(packagePath)
 	if err != nil {
 		return nil, paramErr(405, "i18n.not_jpom_install_package.2cca")
@@ -286,11 +322,8 @@ func prepareAgentUpgrade(a *app.App, packagePath string, target targetPlatform) 
 	)
 	if info := inspectGoAgentPackage(reader, target); info != nil {
 		pkgInfo = info
-		if err := checkPackagePlatform(info.Platform, target); err != nil {
+		if err := checkPackageMetadata(a, info.Platform, info.MinVersion, target); err != nil {
 			return nil, err
-		}
-		if info.MinVersion != "" && compareVersion(a.Version, info.MinVersion) < 0 {
-			return nil, paramErr(405, "i18n.incompatible_program_versions.5291", a.Version, info.MinVersion)
 		}
 		if info.File == nil {
 			// CONTRACT §3.2：容器内必须精确存在当前平台可执行文件，禁止 fallback。
@@ -300,12 +333,17 @@ func prepareAgentUpgrade(a *app.App, packagePath string, target targetPlatform) 
 		version = info.Version
 		sha256 = info.SHA256
 	} else {
-		if ext == ".jar" {
-			return nil, paramErr(405, javaPackageLimitMessage)
-		}
-		entry = findLegacyBinary(reader)
+		// 没有 agent.json：新版容器把元信息写在二进制 trailer 里（不再产出旁挂清单），
+		// 历史包仍是裸 agent/jpom-agent 二进制，一并兼容。
+		entry = findPlatformBinaryEntry(reader, target)
 		if entry == nil {
-			return nil, paramErr(405, javaPackageLimitMessage)
+			if ext == ".jar" {
+				return nil, paramErr(405, javaPackageLimitMessage)
+			}
+			entry = findLegacyBinary(reader)
+			if entry == nil {
+				return nil, paramErr(405, javaPackageLimitMessage)
+			}
 		}
 	}
 	binaryPath, err := extractEntry(a, entry, target)
@@ -322,7 +360,12 @@ func prepareAgentUpgrade(a *app.App, packagePath string, target targetPlatform) 
 		}
 	}
 	if version == "" {
-		version, err = binaryVersion(a, binaryPath)
+		// 优先用二进制 trailer 的版本（不执行候选程序），没有 trailer 才回退执行 -version。
+		if trailer := binaryPackageMetadata(binaryPath); trailer != nil {
+			version, err = trailerPackageVersion(a, binaryPath, trailer, target)
+		} else {
+			version, err = binaryVersion(a, binaryPath)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -354,7 +397,301 @@ func checkPackagePlatform(packagePlatform string, target targetPlatform) error {
 	return nil
 }
 
+// checkPackageMetadata 校验升级包声明的平台与最低版本要求。
+//
+// agent.json（历史容器）与二进制 trailer（tar.gz / 新版容器）走同一口径：
+// 平台必须与节点运行平台一致；当前版本低于包要求的 minVersion 时拒绝升级。
+func checkPackageMetadata(a *app.App, packagePlatform, minVersion string, target targetPlatform) error {
+	if err := checkPackagePlatform(packagePlatform, target); err != nil {
+		return err
+	}
+	if minVersion != "" && compareVersion(a.Version, minVersion) < 0 {
+		return paramErr(405, "i18n.incompatible_program_versions.5291", a.Version, minVersion)
+	}
+	return nil
+}
+
+// binaryPackageMetadata 读取已解压二进制的 trailer 元信息；没有合法 trailer 时返回 nil。
+//
+// 返回 nil 表示这是旧发布包（或 trailer 被篡改），调用方回退执行 "-version"。
+func binaryPackageMetadata(binaryPath string) *AgentTrailer {
+	trailer, err := ReadTrailer(binaryPath)
+	if err != nil {
+		return nil
+	}
+	return trailer
+}
+
+// trailerPackageVersion 校验 trailer 元信息并解析版本号：trailer 未写版本时回退执行 -version。
+func trailerPackageVersion(a *app.App, binaryPath string, trailer *AgentTrailer, target targetPlatform) (string, error) {
+	if err := checkPackageMetadata(a, trailer.Platform, trailer.MinVersion, target); err != nil {
+		return "", err
+	}
+	if trailer.Version != "" {
+		return trailer.Version, nil
+	}
+	return binaryVersion(a, binaryPath)
+}
+
 const javaPackageLimitMessage = "i18n.go_java_package_not_supported"
+
+// prepareTarGzUpgrade 处理 .tar.gz/.tgz 载体：发布包同时就是在线升级包。
+//
+// 布局（与服务端校验口径一致）：
+//
+//	<root>/bin/agent                        必须且只有一个（Windows 为 bin/agent.exe）
+//	<root>/bin/AgentGo.sh                   可选，白名单脚本
+//	<root>/bin/install-service.sh           可选，白名单脚本
+//	<root>/bin/AgentGo.bat                  可选，白名单脚本
+//
+// 其余条目（conf/data/logs 等）一律忽略：升级包是外部输入，绝不允许它决定写入磁盘的路径。
+// 元信息取二进制 trailer（不执行候选程序），没有 trailer 的旧发布包回退执行 -version。
+func prepareTarGzUpgrade(a *app.App, packagePath string, target targetPlatform) (plan *agentUpgradePlan, err error) {
+	extracted, err := extractTarGzEntries(a, packagePath, target)
+	if err != nil {
+		return nil, err
+	}
+	// 校验没全部通过前绝不改动安装目录；失败时清掉临时文件，避免 data/temp 留残骸。
+	defer func() {
+		if err != nil {
+			_ = os.Remove(extracted.binaryPath)
+			cleanupStagedScripts(extracted.scripts)
+		}
+	}()
+	var version string
+	if trailer := binaryPackageMetadata(extracted.binaryPath); trailer != nil {
+		version, err = trailerPackageVersion(a, extracted.binaryPath, trailer, target)
+	} else {
+		// 没有 trailer（旧发布包或被篡改）：拿不到平台信息，按「无 platform」的既有口径
+		// 只允许 linux/amd64，再回退执行 -version 读版本。
+		if platformErr := checkPackagePlatform("", target); platformErr != nil {
+			return nil, platformErr
+		}
+		version, err = binaryVersion(a, extracted.binaryPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := checkUpgradeVersion(a, version); err != nil {
+		return nil, err
+	}
+	return &agentUpgradePlan{binaryPath: extracted.binaryPath, version: version, scripts: extracted.scripts}, nil
+}
+
+// tar.gz 升级包的解包体积上限：与服务端读取器（tar.gz 分支）保持一致，
+// 避免被构造的超大条目当成「解压炸弹」把节点磁盘写满。变量形式便于单测注入小阈值。
+var (
+	maxUpgradeBinarySize int64 = 512 << 20
+	maxUpgradeTotalSize  int64 = 2 << 30
+)
+
+// tarGzExtraction 是 tar.gz 升级包的解包结果：全部落在 data/temp，校验通过后才替换安装目录。
+type tarGzExtraction struct {
+	// binaryPath 是解压出来并已通过 machine 校验的候选可执行文件
+	binaryPath string
+	// scripts 是解压到临时目录的白名单启动脚本（替换二进制后一起落盘）
+	scripts []upgradeScript
+}
+
+// extractTarGzEntries 流式解包 tar.gz 升级包，只把白名单条目写到临时目录。
+//
+// 安全约束（升级包来自下载中心或用户上传，属外部输入）：
+//   - 条目名禁止绝对路径与 .. 组件；符号链接/硬链接/设备文件/命名管道直接拒绝；
+//   - 只有 <root>/bin/agent（Windows 为 .exe）与三个白名单脚本会落盘；
+//   - 顶层目录必须唯一，可执行文件必须恰好一个；其它条目（conf/data/logs 等）忽略。
+func extractTarGzEntries(a *app.App, packagePath string, target targetPlatform) (result *tarGzExtraction, err error) {
+	file, err := os.Open(packagePath)
+	if err != nil {
+		return nil, paramErr(405, "i18n.not_jpom_install_package.2cca")
+	}
+	defer func() { _ = file.Close() }()
+	gzipReader, err := gzip.NewReader(file)
+	if err != nil {
+		return nil, paramErr(405, "i18n.not_jpom_install_package.2cca")
+	}
+	defer func() { _ = gzipReader.Close() }()
+	if err = os.MkdirAll(a.TempPath(), 0o755); err != nil {
+		return nil, err
+	}
+	result = &tarGzExtraction{binaryPath: filepath.Join(a.TempPath(), ".agent-upgrade-binary")}
+	// 失败路径上 named result 会被置为 nil，清理用的路径必须先取出
+	binaryPath := result.binaryPath
+	staged := make([]string, 0, len(upgradeScriptAllowlist))
+	defer func() {
+		if err == nil {
+			return
+		}
+		// 失败时清掉本次落盘的临时文件：失败包不能留下任何可被误用的半成品
+		_ = os.Remove(binaryPath)
+		for _, stagedPath := range staged {
+			_ = os.Remove(stagedPath)
+		}
+	}()
+	binaryRelative := "bin/" + target.packageBinaryName()
+	scriptFiles := make(map[string]string, len(upgradeScriptAllowlist))
+	root := ""
+	binaryFound := false
+	totalSize := int64(0)
+	reader := tar.NewReader(gzipReader)
+	for {
+		header, nextErr := reader.Next()
+		if nextErr == io.EOF {
+			break
+		}
+		if nextErr != nil {
+			return nil, paramErr(405, "i18n.not_jpom_install_package.2cca")
+		}
+		// 体积上限：先按头部声明的长度断言再落盘（与服务端读取器同口径）
+		if header.Typeflag == tar.TypeReg || header.Typeflag == tar.TypeRegA {
+			totalSize += header.Size
+			if totalSize > maxUpgradeTotalSize {
+				return nil, paramErr(405, "i18n.go_upgrade_package_too_large", header.Name)
+			}
+		}
+		relative, entryRoot, classifyErr := classifyTarGzEntry(header, target)
+		if classifyErr != nil {
+			return nil, classifyErr
+		}
+		if relative == "" {
+			// 白名单之外：忽略且绝不落盘
+			continue
+		}
+		if root == "" {
+			root = entryRoot
+		} else if entryRoot != root {
+			// 一个升级包只有一个顶层目录，出现第二个说明包结构不合法
+			return nil, paramErr(405, "i18n.go_upgrade_invalid_layout", header.Name)
+		}
+		if relative == binaryRelative {
+			if binaryFound {
+				return nil, paramErr(405, "i18n.go_upgrade_multiple_binaries", header.Name)
+			}
+			if header.Size > maxUpgradeBinarySize {
+				return nil, paramErr(405, "i18n.go_upgrade_package_too_large", header.Name)
+			}
+			if writeErr := writeTarEntryTo(reader, result.binaryPath); writeErr != nil {
+				return nil, writeErr
+			}
+			if chmodErr := os.Chmod(result.binaryPath, 0o755); chmodErr != nil {
+				return nil, chmodErr
+			}
+			binaryFound = true
+			continue
+		}
+		stagedPath := filepath.Join(a.TempPath(), ".agent-upgrade-script-"+strings.ReplaceAll(relative, "/", "_"))
+		if writeErr := writeTarEntryTo(reader, stagedPath); writeErr != nil {
+			return nil, writeErr
+		}
+		staged = append(staged, stagedPath)
+		scriptFiles[relative] = stagedPath
+	}
+	if !binaryFound {
+		return nil, paramErrAppend(405, "i18n.go_upgrade_missing_binary", " <root>/"+binaryRelative)
+	}
+	if err = verifyExecutableFor(result.binaryPath, target); err != nil {
+		return nil, err
+	}
+	// 按白名单顺序组装脚本，顺序与原 zip 分支一致
+	for _, name := range upgradeScriptAllowlist {
+		stagedPath, ok := scriptFiles[name]
+		if !ok {
+			continue
+		}
+		result.scripts = append(result.scripts, upgradeScript{target: name, staged: stagedPath})
+	}
+	return result, nil
+}
+
+// classifyTarGzEntry 校验条目安全性并归类：返回相对 <root> 的白名单路径（空表示忽略）与顶层目录名。
+//
+// 绝对路径、.. 组件、符号链接/硬链接/设备文件一律拒绝（路径穿越的常见载体）；
+// 目录条目只校验名字，不落盘。
+func classifyTarGzEntry(header *tar.Header, target targetPlatform) (relative, root string, err error) {
+	name := normalizeArchivePath(header.Name)
+	if name == "" {
+		return "", "", nil
+	}
+	if !isSafeArchivePath(name) {
+		return "", "", paramErr(405, "i18n.go_upgrade_unsafe_entry", header.Name)
+	}
+	switch header.Typeflag {
+	case tar.TypeReg, tar.TypeRegA:
+	case tar.TypeDir:
+		return "", "", nil
+	default:
+		// 符号链接/硬链接/设备文件/FIFO：升级包不需要，直接拒绝
+		return "", "", paramErr(405, "i18n.go_upgrade_unsafe_entry", header.Name)
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) != 3 || parts[1] != "bin" {
+		// 白名单之外的结构（conf/data/logs、更深目录等）一律忽略
+		return "", "", nil
+	}
+	relative = "bin/" + parts[2]
+	if parts[2] != target.packageBinaryName() && !isUpgradeScriptPath(relative) {
+		return "", "", nil
+	}
+	return relative, parts[0], nil
+}
+
+// normalizeArchivePath 归一化归档条目名：统一分隔符、去掉 ./ 前缀与结尾的 /。
+func normalizeArchivePath(name string) string {
+	name = strings.ReplaceAll(name, "\\", "/")
+	for strings.HasPrefix(name, "./") {
+		name = name[2:]
+	}
+	return strings.TrimSuffix(name, "/")
+}
+
+// isSafeArchivePath 拒绝绝对路径（POSIX 或 Windows 盘符）与包含 .. 组件的条目名。
+func isSafeArchivePath(name string) bool {
+	if strings.HasPrefix(name, "/") {
+		return false
+	}
+	if len(name) >= 2 && name[1] == ':' {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// writeTarEntryTo 把 tar 条目内容流式写成文件。
+func writeTarEntryTo(reader io.Reader, path string) error {
+	output, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(output, reader); err != nil {
+		_ = output.Close()
+		return err
+	}
+	if err := output.Sync(); err != nil {
+		_ = output.Close()
+		return err
+	}
+	return output.Close()
+}
+
+// findPlatformBinaryEntry 在 zip 内精确定位当前平台可执行文件（go-agent/bin/go-agent-<os>-<arch>）。
+//
+// 没有 agent.json 的新版容器仍按同一路径约定携带可执行文件，绝不 fallback 到任意其它文件。
+func findPlatformBinaryEntry(reader *zip.ReadCloser, target targetPlatform) *zip.File {
+	expected := strings.ToLower(target.containerBinaryPath())
+	for _, file := range reader.File {
+		name := strings.ToLower(strings.TrimPrefix(file.Name, "./"))
+		if file.FileInfo().IsDir() || strings.Contains(name, "..") {
+			continue
+		}
+		if name == expected {
+			return file
+		}
+	}
+	return nil
+}
 
 // inspectGoAgentPackage 读取 go-agent/agent.json 并精确定位目标平台的可执行文件。
 //

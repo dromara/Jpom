@@ -40,6 +40,15 @@ func (p targetPlatform) binaryName() string {
 	return name
 }
 
+// packageBinaryName 返回 tar.gz 发布包（兼升级包）bin/ 下的可执行文件名：
+// Windows 为 agent.exe，其余平台为 agent。
+func (p targetPlatform) packageBinaryName() string {
+	if p.GOOS == "windows" {
+		return "agent.exe"
+	}
+	return "agent"
+}
+
 // containerBinaryPath 返回升级容器内必须精确存在的可执行文件路径。
 // zip 条目统一使用 "/" 分隔，不依赖运行平台的 filepath.Separator。
 func (p targetPlatform) containerBinaryPath() string {

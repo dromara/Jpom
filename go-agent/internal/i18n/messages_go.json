@@ -29,6 +29,12 @@
 "zh-HK": "升級包不是有效的可執行文件",
 "zh-TW": "升級包不是有效的可執行檔"
 },
+"i18n.go_upgrade_invalid_layout": {
+"en-US": "Invalid upgrade package layout: exactly one top-level directory containing bin/agent is required: {}",
+"zh-CN": "升级包目录结构不合法：必须只有一个顶层目录并包含 bin/agent：{}",
+"zh-HK": "升級包目錄結構不合法：必須只有一個頂層目錄並包含 bin/agent：{}",
+"zh-TW": "升級包目錄結構不合法：必須只有一個頂層目錄並包含 bin/agent：{}"
+},
 "i18n.go_upgrade_invalid_linux_executable": {
 "en-US": "Upgrade package is not a valid Linux executable",
 "zh-CN": "升级包不是有效的 Linux 可执行文件",
@@ -59,6 +65,18 @@
 "zh-HK": "升級包缺少可執行文件",
 "zh-TW": "升級包缺少可執行檔"
 },
+"i18n.go_upgrade_multiple_binaries": {
+"en-US": "Upgrade package contains more than one executable: {}",
+"zh-CN": "升级包内存在多个可执行文件：{}",
+"zh-HK": "升級包內存在多個可執行文件：{}",
+"zh-TW": "升級包內存在多個可執行檔：{}"
+},
+"i18n.go_upgrade_package_too_large": {
+"en-US": "Upgrade package is too large: {}",
+"zh-CN": "升级包体积过大：{}",
+"zh-HK": "升級包體積過大：{}",
+"zh-TW": "升級包體積過大：{}"
+},
 "i18n.go_upgrade_platform_mismatch": {
 "en-US": "Upgrade package platform mismatch: {}",
 "zh-CN": "升级包平台不匹配：{}",
@@ -76,5 +94,11 @@
 "zh-CN": "升级包校验失败，可执行文件 sha256 不一致",
 "zh-HK": "升級包校驗失敗，可執行文件 sha256 不一致",
 "zh-TW": "升級包校驗失敗，可執行檔 sha256 不一致"
+},
+"i18n.go_upgrade_unsafe_entry": {
+"en-US": "Upgrade package contains an unsafe entry (absolute path, .. or symbol link): {}",
+"zh-CN": "升级包含有不安全的条目（绝对路径、.. 或符号链接）：{}",
+"zh-HK": "升級包含有不安全的條目（絕對路徑、.. 或符號鏈接）：{}",
+"zh-TW": "升級包含有不安全的條目（絕對路徑、.. 或符號連結）：{}"
 }
 }

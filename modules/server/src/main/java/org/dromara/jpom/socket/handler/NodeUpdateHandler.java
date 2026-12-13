@@ -27,6 +27,7 @@ import org.dromara.jpom.common.forward.NodeUrl;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.i18n.I18nThreadUtil;
 import org.dromara.jpom.common.update.AgentEngine;
+import org.dromara.jpom.common.update.AgentPackageFormat;
 import org.dromara.jpom.common.update.AgentPackageInfo;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.common.update.AgentUpgradeDiagnostics;
@@ -490,6 +491,8 @@ public class NodeUpdateHandler extends BaseProxyHandler {
                 this.onError(session, e.getMessage(), id);
                 return;
             }
+            // 旧格式升级容器仍可用，但给一条弃用提示（只记日志，不阻断本次升级）
+            this.warnDeprecatedPackage(node, engine, packageModel);
             boolean result = http ? this.updateNodeItemHttp(node, session, packageModel, engine) : this.updateNodeItemWebSocket(client, node, session, packageModel, engine);
             if (result) {
                 //
@@ -601,15 +604,24 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             return I18nMessageUtil.get("i18n.agent_jar_damaged.74a8") + e.getMessage();
         }
         if (engine == AgentEngine.GO) {
-            // Go 节点：升级包必须是 Go 升级容器，按容器结构校验（不依赖旧 Server 的 Main-Class 加载检查）
-            if (!packageInfo.isGoContainer()) {
+            // Go 节点：升级包必须是 Go 插件端包。两种载体都接受——tar.gz 发布包（新格式，元信息在
+            // 可执行文件 trailer）与旧格式升级容器（容器内 go-agent/agent.json，2.x 可用、3.0 移除）
+            if (!packageInfo.isGoAgentPackage()) {
                 return this.buildCheckMessage(PackageCheckResult.ENGINE_MISMATCH, packageInfo, engine, nodePlatform, nodeVersion);
             }
             PackageCheckResult result = AgentPackageResolver.verify(packageInfo, engine, nodePlatform, nodeVersion, systemConfig.isAllowedDowngrade());
             if (result != PackageCheckResult.OK) {
                 return this.buildCheckMessage(result, packageInfo, engine, nodePlatform, nodeVersion);
             }
-            // 平台已匹配：要求容器内存在该平台的可执行文件；legacy 容器（未声明 platform）保持旧结构校验
+            if (packageInfo.isGoPackage()) {
+                // tar.gz：布局与 trailer 已在解析阶段校验，这里再确认包内平台与节点平台一致
+                String packageError = AgentPackageResolver.validateGoPackage(file, nodePlatform);
+                if (packageError != null) {
+                    return StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_package.9c3e"), packageError);
+                }
+                return null;
+            }
+            // 旧格式容器：平台已匹配时要求容器内存在该平台的可执行文件；legacy 容器（未声明 platform）保持旧结构校验
             String containerError = StrUtil.isBlank(AgentPackageResolver.normalizePlatform(packageInfo.getPlatform()))
                 ? AgentPackageResolver.validateGoContainer(file)
                 : AgentPackageResolver.validateGoContainer(file, nodePlatform);
@@ -618,8 +630,8 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             }
             return null;
         }
-        // Java 节点保持原有行为；额外拦截误上传的 Go 容器（避免 Java Agent 安装成坏包）
-        if (packageInfo.isGoContainer()) {
+        // Java 节点保持原有行为；额外拦截误上传的 Go 包（tar.gz 或旧容器），避免 Java Agent 安装成坏包
+        if (packageInfo.isGoAgentPackage()) {
             return this.buildCheckMessage(PackageCheckResult.ENGINE_MISMATCH, packageInfo, engine, nodePlatform, nodeVersion);
         }
         JsonMessage<Tuple> error = JpomManifest.checkJpomJar(file.getAbsolutePath(), Type.Agent, false);
@@ -629,6 +641,29 @@ public class NodeUpdateHandler extends BaseProxyHandler {
         return null;
     }
 
+
+    /**
+     * 选到旧格式升级容器时写一条弃用提示（不阻断升级）
+     *
+     * <p>2.x 继续支持 {@code agent-go-<version>-upgrade-<os>-<arch>.jar}，但新包已经改为
+     * tar.gz 发布包兼升级包（元信息在二进制 trailer）。这里只提示，避免用户在不知情的情况下
+     * 继续复用旧容器；3.0 会移除该分支（DEPRECATED-REMOVAL-3.0）。</p>
+     *
+     * @param node         机器节点
+     * @param engine       节点引擎
+     * @param packageModel 选中的升级包
+     */
+    private void warnDeprecatedPackage(MachineNodeModel node, AgentEngine engine, AgentFileModel packageModel) {
+        if (engine != AgentEngine.GO || packageModel == null || StrUtil.isBlank(packageModel.getSavePath())) {
+            return;
+        }
+        // 载体按文件头判定（不看后缀）：zip 即旧格式升级容器
+        if (AgentPackageFormat.detect(FileUtil.file(packageModel.getSavePath())) != AgentPackageFormat.ZIP) {
+            return;
+        }
+        log.warn("{}", StrUtil.format(I18nMessageUtil.get("i18n.agent_package_legacy_container_deprecated.6a1f"),
+            node.getName(), packageModel.getName()));
+    }
 
     /**
      * 校验本地升级包是否与节点运行中的包完全一致（版本 + 打包时间）
@@ -718,8 +753,15 @@ public class NodeUpdateHandler extends BaseProxyHandler {
             return null;
         }
         JSONObject jsonObject = JSONObject.from(agentFileModel);
-        // 升级页需要展示引擎/平台/包类型（AgentFileModel 本身没有 engine 字段，这里补充）
+        // 升级页需要展示引擎/平台/包类型（AgentFileModel 本身没有 engine 字段，这里补充；
+        // format/deprecated 为新增字段，旧前端忽略即可）
         jsonObject.put("engine", engine.getName());
+        if (engine == AgentEngine.GO && StrUtil.isNotBlank(agentFileModel.getSavePath())) {
+            // 只读文件头判定载体（不重新解包校验，避免每次打开升级页都解压一遍安装包）
+            AgentPackageFormat format = AgentPackageFormat.detect(FileUtil.file(agentFileModel.getSavePath()));
+            jsonObject.put("format", format == AgentPackageFormat.TAR_GZ ? "tar.gz" : "jar");
+            jsonObject.put("deprecated", format == AgentPackageFormat.ZIP);
+        }
         return jsonObject.toJSONString();
     }
 
