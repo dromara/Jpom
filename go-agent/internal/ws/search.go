@@ -221,6 +221,12 @@ func calculateSearchRange(head, tail int, first bool) searchRange {
 	return searchRange{last: tail}
 }
 
+// searchReadObserver 是流式扫描的最小可观测钩子：每读出一段原始字节（一行，含换行符）
+// 就回调该段字节数，供测试确定性地断言「是否流式扫描」。
+//
+// 默认 nil：生产路径只多一次 nil 判断，不产生额外分配，也不改变扫描行为。
+var searchReadObserver func(size int)
+
 // scanSearchLinesStream 逐行读取区间并回调，内存只与窗口/上限有关，与文件大小无关。
 //
 // 返回区间行数（对应 Java CollUtil.size(strings)）与是否因超出 limit 被截断。
@@ -249,6 +255,9 @@ func scanSearchLinesStream(path string, window searchRange, limit int, charset s
 	for {
 		raw, readErr := reader.ReadBytes('\n')
 		if len(raw) > 0 {
+			if searchReadObserver != nil {
+				searchReadObserver(len(raw))
+			}
 			lineNo++
 			raw = bytes.TrimSuffix(raw, []byte("\n"))
 			raw = bytes.TrimSuffix(raw, []byte("\r"))

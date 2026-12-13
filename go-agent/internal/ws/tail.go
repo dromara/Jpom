@@ -32,6 +32,14 @@ const (
 	tailMaxPending = 8 << 20
 )
 
+// tailReadObserver 是分块读取的最小可观测钩子：poll 每从文件读出一块就回调一次
+// 该块的字节数，供测试确定性地断言「是否按块读取」。
+//
+// 默认 nil：生产路径只多一次 nil 判断，不产生额外分配，也不改变读取行为。
+// 用钩子而不是堆分配差值来判断，是因为后者取决于 GC 时机与同进程其它分配，
+// 在 CI 上会偶发误报。
+var tailReadObserver func(size int)
+
 // TailManager feeds log file changes to websocket sessions. It mirrors
 // AgentFileTailWatcher/BaseFileTailWatcher: one watcher per file, shared by every
 // session, with a small ring of the most recent lines for late joiners.
@@ -352,6 +360,9 @@ func (w *tailWatcher) poll() {
 		}
 		read, readErr := file.Read(chunk[:size])
 		if read > 0 {
+			if tailReadObserver != nil {
+				tailReadObserver(read)
+			}
 			offset += int64(read)
 			remaining -= int64(read)
 			pending = append(pending, chunk[:read]...)
