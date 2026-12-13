@@ -119,6 +119,8 @@
   4. 支持定时构建
   5. 支持 WebHook 触发构建
   6. 支持按路径差异触发构建（仅当变更文件匹配规则时才构建）
+- **流水线**：把多个仓库源与构建、命令、发布、通知阶段编排成一条流水线，一次运行完成从拉取代码到多目标发布
+- **SSH 项目**：不装插件端，用 SSH 机器和生命周期脚本管理远端进程，含控制台、版本快照与文件管理
 - 支持在线编辑 nginx 配置文件并自动 reload
   1. 管理 nginx 状态、SSL 证书
 - 项目状态监控，异常时自动报警并尝试重启
@@ -147,7 +149,7 @@
 <a name="install"></a>
 ## 📥 安装 Jpom
 
-Jpom 由 **Server（服务端）** 和 **Agent（插件端）** 组成：Server 提供 Web 管理界面与 API，Agent 在被管理的服务器上执行项目、脚本、文件、监控等任务。两者默认端口分别为 `2122`、`2123`。
+Jpom 由 **Server（服务端）** 和 **Agent（插件端）** 组成：Server 提供 Web 管理界面与 API，Agent 在被管理的服务器上执行项目、脚本、文件、监控等任务。两者默认端口分别为 `2122`、`2123`。Agent 有 Java 与 Go 两套实现（启停脚本分别为 `bin/Agent.sh`、`bin/AgentGo.sh`），共用同一份 `conf/application.yml` 与 `data/`；切换实现即停一个、启动另一个，切换瞬间插件端会短暂中断。
 
 Jpom 支持多种安装方式，选择其中一种安装即可。
 
@@ -484,7 +486,13 @@ mvn -f xxxx/pom.xml clean package
 <a name="architecture"></a>
 ## 🛠️ 整体架构
 
-![Jpom 功能架构](https://jpom.top/images/jpom-func-arch.png)
+![Jpom 2.11.x 整体功能架构](https://jpom.top/images/jpom-func-arch.png)
+
+- **访问层**：浏览器（Vue 3，浅色 / 深色主题）与开放接口调用方（Token）
+- **接入层**：HTTP REST / OpenAPI、WebSocket（控制台、终端、日志）、SSH 隧道（`-L` / `-R` / SOCKS5）
+- **服务端**：业务模块按工作空间隔离——节点项目、SSH 项目、DSL 项目、在线构建、流水线、脚本与触发器、文件中心、版本快照；资产管理——机器 / SSH / FTP 资产、Docker 与 Swarm、证书管理；系统与安全——用户与权限、审计日志、系统配置、在线升级、OpenAPI、AI 运维（MCP）；监控与告警——项目状态与控制台、系统监控、邮件 / 钉钉 / 微信 / Webhook 通知；数据支持 H2、MySQL、MariaDB、PostgreSQL
+- **通道**：正向 HTTP 拉取（服务端访问插件端）、反向隧道（插件端主动注册，服务端无需具备到插件端的入站访问）、SSH 直连（免插件端）
+- **节点侧**：Java 插件端——项目、脚本、DSL、文件、监控、在线升级；Go 插件端（2.11.x 新增）——项目、脚本、构建、隧道、轻量部署；无插件端——SSH 项目生命周期脚本与 FTP 发布
 
 <a name="community"></a>
 ## 🐞 交流讨论、反馈 BUG、提出建议

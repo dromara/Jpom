@@ -119,6 +119,8 @@
   4. Supports scheduled builds
   5. Supports WebHook-triggered builds
   6. Supports builds triggered by path changes (build only when changed files match the rules)
+- **Pipelines**: orchestrate multiple repository sources with build, command, release, and notification stages into one pipeline, running from pulling code to multi-target release in a single run
+- **SSH projects**: manage remote processes on an SSH machine with lifecycle scripts, no agent required — console, version snapshots, and file management included
 - Supports online editing of nginx configuration files with automatic reload
   1. Manage nginx status and SSL certificates
 - Project status monitoring with automatic alerts and restart attempts on exceptions
@@ -147,7 +149,7 @@ Must-read before upgrading: [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/m
 <a name="install"></a>
 ## 📥 Install Jpom
 
-Jpom consists of a **Server** and an **Agent**: the Server provides the web management UI and APIs, while the Agent executes projects, scripts, files, monitoring, and other tasks on the managed servers. Their default ports are `2122` and `2123` respectively.
+Jpom consists of a **Server** and an **Agent**: the Server provides the web management UI and APIs, while the Agent executes projects, scripts, files, monitoring, and other tasks on the managed servers. Their default ports are `2122` and `2123` respectively. The Agent has two implementations, Java and Go (launchers `bin/Agent.sh` and `bin/AgentGo.sh`), sharing one `conf/application.yml` and `data/`; switching implementations means stopping one and starting the other, so the agent is briefly unavailable during the switch.
 
 Jpom supports multiple installation methods; choose any one of them.
 
@@ -484,7 +486,13 @@ mvn -f xxxx/pom.xml clean package
 <a name="architecture"></a>
 ## 🛠️ Architecture
 
-![Jpom functional architecture](https://jpom.top/images/jpom-func-arch.png)
+![Jpom 2.11.x functional architecture](https://jpom.top/images-en/jpom-func-arch.png)
+
+- **Access layer**: browser (Vue 3, light and dark themes) and OpenAPI callers (token)
+- **Edge layer**: HTTP REST / OpenAPI, WebSocket (project console, terminal, logs), and SSH tunnels (`-L` / `-R` / SOCKS5)
+- **Server**: business modules isolated per workspace — node projects, SSH projects, DSL projects, online builds, pipelines, scripts and triggers, file center, version snapshots; assets — machine / SSH / FTP assets, Docker and Swarm, certificates; system and security — users and permissions, audit logs, system settings, online upgrade, OpenAPI, AI ops (MCP); monitoring and alerting — project status and console, system monitoring, email / DingTalk / WeChat / Webhook notifications; data supports H2, MySQL, MariaDB, and PostgreSQL
+- **Channels**: HTTP pull (the server calls the agent), reverse tunnel (the agent registers itself, so the server does not need inbound access to agents), and direct SSH (no agent needed)
+- **Node side**: Java agent — projects, scripts, DSL, files, monitoring, online upgrade; Go agent (new in 2.11.x) — projects, scripts, builds, tunnels, lightweight install; no agent — SSH project lifecycle scripts and FTP release
 
 <a name="community"></a>
 ## 🐞 Community discussion, bug reports, and suggestions
