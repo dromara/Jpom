@@ -301,6 +301,19 @@ public class AgentPackageService {
             }
             try {
                 AgentPackageInfo info = this.verifyDownloaded(version, targetPlatform, goUrl, downloadFile);
+                // 不覆盖更高版本的本地包：下载中心给的是「最新发布版」，而用户可能已上传了更新的候选包
+                // （灰度/预发）。旧行为会把它替换掉，导致页面显示的包与实际下发/判定用的包不一致。
+                if (exists != null) {
+                    String existingVersion = AgentPackageResolver.normalizeVersion(exists.getVersion());
+                    String downloadedVersion = AgentPackageResolver.normalizeVersion(info.getVersion());
+                    if (StrUtil.isNotBlank(existingVersion) && StrUtil.isNotBlank(downloadedVersion)
+                        && StrUtil.compareVersion(existingVersion, downloadedVersion) >= 0) {
+                        FileUtil.del(downloadFile);
+                        log.info("keep existing go agent package, skip download: platform={}, existing={}, downloaded={}",
+                            targetPlatform, existingVersion, downloadedVersion);
+                        return exists;
+                    }
+                }
                 // 落盘名跟着载体走：tar.gz 用发布包名，旧容器才用 -upgrade-<os>-<arch>.jar
                 String fileName = info.isGoPackage()
                     ? AgentPackageResolver.goAgentFileName(version, targetPlatform)
