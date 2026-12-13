@@ -8,9 +8,9 @@ name: release-package
 # 3. 分支 push（仅 workflow/辅助脚本变更）触发一次 dry_run 自检：Go 质量门禁 + 构建 + 校验 + 启动冒烟，不上传。
 # 4. 校验使用 script/verify-release-artifacts.sh；CI 侧启动冒烟由 script/ci-smoke-packages.sh 完成
 #    （解压 tar.gz → 启动 server/agent → 轮询 /check-system、首页、登录验证码接口）。
-# 5. 发布格式（过渡窗口内，桥接稳定版及之前）：
-#    - Java：server/agent 默认只产 tar.gz；`legacy_zip`（默认 true，仓库变量 JPOM_LEGACY_ZIP 可改默认）时
-#      额外用 script/legacy-zip.sh 生成 zip，供旧客户端在线升级；过渡窗口结束后只产 tar.gz。
+# 5. 发布格式（当前口径）：
+#    - Java：server/agent 只产 tar.gz；zip 兼容包已于 2.11.16.5-beta 起下线（`legacy_zip` 默认 false，
+#      仅在 `--legacy-zip`/`JPOM_LEGACY_ZIP=true` 时用 script/legacy-zip.sh 临时生成，作一次性兜底）。
 #    - 不再提供合并包 jpom-<version>.tar.gz（下载页直接引用 server/agent 安装包）。
 #    - Go 插件端：5 平台安装包全部 tar.gz（含 Windows）；安装包兼作在线升级包（二进制尾部 trailer 带
 #      version/buildTime/minVersion/platform），tar.gz 内不再有旁挂 agent.json。
@@ -21,7 +21,7 @@ name: release-package
 #    tag push 自动构建默认不 publish，避免误发布，保持与既有人工发布流程一致。
 # 7. 需要仓库 secrets：R2_ACCOUNT_ID、R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY（建议只对 jpom-releases-apac bucket 读写）。
 # 8. 可选仓库变量：R2_BUCKET（默认 jpom-releases-apac）、JPOM_DOWNLOAD_BASE（回验基址，默认 r2.dev）、
-#    GO_AGENT_MIN_VERSION（Go 升级容器 agent.json.minVersion，默认 1.0.0）、JPOM_LEGACY_ZIP（默认 true）。
+#    GO_AGENT_MIN_VERSION（Go 升级容器 agent.json.minVersion，默认 1.0.0）、JPOM_LEGACY_ZIP（默认 false，zip 已下线，仅兜底）。
 #
 # Go 插件端产物（与 Java 产物同版本目录，供 Server 在线升级/下载中心使用）：
 #   安装包（5 平台，全部 tar.gz）：
@@ -70,9 +70,9 @@ on:
         type: boolean
         default: false
       legacy_zip:
-        description: '过渡窗口内额外产出 zip 供旧客户端在线升级（仓库变量 JPOM_LEGACY_ZIP 可设默认）'
+        description: 'zip 兼容包已下线（2.11.16.5-beta 起）；仅需一次性兜底时开启，平时保持 false'
         type: boolean
-        default: true
+        default: false
       publish:
         description: 'release 渠道构建成功后创建 GitHub Release 并触发 docker-publish（Gitee Release 仍用本机脚本）'
         type: boolean
@@ -134,7 +134,7 @@ jobs:
           # 注意：JPOM_LEGACY_ZIP 只传给 meta 脚本，不要设为 workflow 级 env——否则会被 r2-upload-ci.sh 当作
           #       隐式开关，导致 legacy_zip=false 时仍上传 zip。
           INPUT_LEGACY_ZIP: ${{ github.event_name == 'workflow_dispatch' && (inputs.legacy_zip && 'true' || 'false') || '' }}
-          JPOM_LEGACY_ZIP: ${{ vars.JPOM_LEGACY_ZIP || 'true' }}
+          JPOM_LEGACY_ZIP: ${{ vars.JPOM_LEGACY_ZIP || 'false' }}
         run: bash script/release-ci-meta.sh
 
       - name: 设置 Node.js 18
