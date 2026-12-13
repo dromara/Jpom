@@ -178,11 +178,18 @@ if [ "$ENGINE" = "java" ]; then
   JAVA_HOME_DIR=$(cd "$JAVA_HOME_DIR" && pwd -P)
 fi
 
-# unit_quote：systemd 的 ExecStart/ExecStop/PIDFile 按自身引号规则切词，
+# unit_quote：systemd 的 ExecStart/ExecStop 按自身引号规则切词，
 # 路径含空格必须整体加双引号；% 在单元文件里是 specifier 前缀，转义为 %%
 unit_quote() {
   local value="${1//%/%%}"
   printf '"%s"' "$value"
+}
+
+# unit_path：单值路径指令（PIDFile）不能加引号——systemd 会把引号当成路径的一部分，
+# 生成 PIDFile="/x/agent.pid" 时启动会报 Can not open PID file /run/"/x/agent.pid"。
+# 这里只转义 %，其余原样输出。
+unit_path() {
+  printf '%s' "${1//%/%%}"
 }
 
 # 两个引擎渲染出的单元除 ExecStart/Description 与 Java 的 Environment 外必须逐字一致
@@ -197,7 +204,7 @@ Wants=network-online.target
 [Service]
 # 启停脚本自己会 daemonize 并写 bin/agent.pid（Java/Go 两端同一契约），因此用 forking + PIDFile
 Type=forking
-PIDFile=$(unit_quote "$BASE/bin/agent.pid")
+PIDFile=$(unit_path "$BASE/bin/agent.pid")
 User=${RUN_USER}
 Group=${RUN_GROUP}
 Environment="JPOM_SERVICE=${UNIT}"
