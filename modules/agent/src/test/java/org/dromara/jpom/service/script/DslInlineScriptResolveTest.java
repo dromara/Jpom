@@ -57,6 +57,8 @@ public class DslInlineScriptResolveTest {
         String script = tuple.get(1);
         Assert.assertTrue("多行块内容必须原样保留: " + script, script.contains("systemctl is-active demo"));
         Assert.assertTrue("多行块内容必须原样保留: " + script, script.contains("echo running:0"));
+        // 末尾换行必须保留：Go 插件端曾用 TrimSpace 落盘，两端内容不一致（本断言守住 Java 侧原文语义）
+        Assert.assertTrue("多行块末尾换行必须保留: " + script, script.endsWith("\n"));
     }
 
     @Test

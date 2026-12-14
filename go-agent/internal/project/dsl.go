@@ -190,8 +190,9 @@ func (r *Runtime) resolveDslScript(info map[string]any, process map[string]any, 
 		result["msg"] = msg
 		return result, resolvedDslScript{}, err
 	}
-	// 内联脚本：非空即用，优先于 scriptId（与 internal/dsl 执行链同一顺序）
-	if inline := strings.TrimSpace(GetString(process, "script")); inline != "" {
+	// 内联脚本：非空即用，优先于 scriptId（与 internal/dsl 执行链同一顺序）。
+	// 判定用 TrimSpace（只含空白视为未填），落盘用原文（与 Java 插件端逐字一致）。
+	if inline := GetString(process, "script"); strings.TrimSpace(inline) != "" {
 		result["status"] = true
 		result["type"] = "inline"
 		return result, resolvedDslScript{Kind: "inline", Data: inline}, nil

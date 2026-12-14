@@ -340,6 +340,32 @@ func TestResolveInlineScript(t *testing.T) {
 	}
 }
 
+// TestResolveInlineScriptKeepsWhitespace 校验内联脚本落盘内容与配置逐字一致（只去掉「仅空白」的判定），
+// 与 Java 插件端行为对齐：写入原文，不用 TrimSpace 之后的内容。
+func TestResolveInlineScriptKeepsWhitespace(t *testing.T) {
+	instance := testApp(t)
+	engine := NewEngine(script.NewManager(instance))
+	original := map[string]any{"id": "p1", "name": "dsl", "workspaceId": "DEFAULT", "lib": "lib"}
+	raw := "\n  echo keep-leading-space\n"
+	resolved, err := engine.Resolve(original, &Process{Script: raw}, "start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, readErr := os.ReadFile(resolved.Path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(body) != raw {
+		t.Fatalf("inline script must be written verbatim, want %q got %q", raw, string(body))
+	}
+	_ = os.Remove(resolved.Path)
+
+	// 只含空白视为未配置：与 Java 侧 isNotBlank 判定一致
+	if _, err := engine.Resolve(original, &Process{Script: "   \n\t"}, "start"); err == nil {
+		t.Fatal("blank-only script must be treated as missing")
+	}
+}
+
 // TestResolveInlineScriptCarriesArgsAndEnv 校验内联脚本同样携带 scriptArgs/scriptEnv，
 // 与被替换下来的 scriptId 来源保持同一执行语义。
 func TestResolveInlineScriptCarriesArgsAndEnv(t *testing.T) {

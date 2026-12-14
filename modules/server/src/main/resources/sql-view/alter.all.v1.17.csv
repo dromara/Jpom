@@ -1,0 +1,2 @@
+alterType,tableName,name,type,len,defaultValue,comment,notNull
+ADD,TRIGGER_TOKEN_LOG,workspaceId,String,50,,签发时用于授权判定的工作空间（GLOBAL 数据的触发器执行端按此校验，调用方参数不可改写）,false

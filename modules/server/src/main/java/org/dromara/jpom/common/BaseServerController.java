@@ -161,12 +161,6 @@ public abstract class BaseServerController extends BaseJpomController {
     }
 
     /**
-     * 验证 cron 表达式, demo 账号不能开启 cron
-     *
-     * @param cron cron
-     * @return 原样返回
-     */
-    /**
      * 定时表达式变更时的执行权限闸门
      * <p>
      * 「能写脚本」与「能让它自己跑」是两件事：EDIT 只负责编写正文/参数/描述，一旦把定时表达式从无到有、
@@ -211,7 +205,8 @@ public abstract class BaseServerController extends BaseJpomController {
      * 校验当前请求用户在工作空间内是否持有指定方法特性
      *
      * @param request     请求（取默认工作空间）
-     * @param workspaceId 工作空间；空表示取请求默认空间，仍为空则按系统管理员判定
+     * @param workspaceId 工作空间；空表示取请求默认空间（{@link BaseWorkspaceService#getWorkspaceId} 必返回非空，
+     *                    系统级数据没有工作空间，由 {@link org.dromara.jpom.service.user.TriggerUrlAssembler} 单独按系统管理员判定）
      * @param required    方法特性
      * @param message     拒绝时提示（i18n）
      */
@@ -227,16 +222,17 @@ public abstract class BaseServerController extends BaseJpomController {
             // GLOBAL 不是真实工作空间行（授权按具体空间表达）：回落到请求默认空间，避免 GLOBAL-EXECUTE 恒失败
             useWorkspaceId = BaseWorkspaceService.getWorkspaceId(request);
         }
-        if (StrUtil.isEmpty(useWorkspaceId)) {
-            // 系统级数据：没有工作空间可用于授权表达，按系统管理员判定
-            Assert.state(userModel.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
-            return;
-        }
         UserBindWorkspaceModel.PermissionResult permissionResult = SpringUtil.getBean(UserBindWorkspaceService.class)
             .checkPermission(userModel, useWorkspaceId + StrUtil.DASHED + required.name());
         Assert.state(permissionResult.isSuccess(), permissionResult.errorMsg(message));
     }
 
+    /**
+     * 验证 cron 表达式, demo 账号不能开启 cron
+     *
+     * @param cron cron
+     * @return 原样返回
+     */
     protected String checkCron(String cron) {
         return StringUtil.checkCron(cron, s -> {
             UserModel user = getUser();

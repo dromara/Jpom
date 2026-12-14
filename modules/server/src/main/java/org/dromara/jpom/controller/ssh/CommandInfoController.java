@@ -203,6 +203,14 @@ public class CommandInfoController extends BaseServerController {
         String nowWorkspaceId = nodeService.getCheckUserWorkspace(request);
         //
         sshCommandService.checkUserWorkspace(toWorkspaceId);
+        // 同步会把定时表达式一起复制到目标空间：带定时的 SSH 命令要求操作人在目标空间持有执行权限
+        boolean hasScheduled = StrUtil.splitTrim(ids, StrUtil.COMMA).stream()
+            .map(id -> sshCommandService.getByKey(id, request))
+            .anyMatch(model -> model != null && StrUtil.isNotEmpty(model.getAutoExecCron()));
+        if (hasScheduled) {
+            checkWorkspaceMethod(request, toWorkspaceId, MethodFeature.EXECUTE,
+                I18nMessageUtil.get("i18n.scheduled_execution_requires_execute_permission.7d44"));
+        }
         sshCommandService.syncToWorkspace(ids, nowWorkspaceId, toWorkspaceId);
         return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
     }

@@ -88,7 +88,7 @@ public class PipelineTriggerApiController extends BaseJpomController {
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, pipelineInfoService.typeName());
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
         // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
-        triggerUrlAssembler.requireExecutePermission(pipelineInfoService, id, userModel, request);
+        triggerUrlAssembler.requireExecutePermission(pipelineInfoService, id, token, userModel, request);
         String runId;
         try {
             runId = pipelineRunner.start(id, userModel, remark, TRIGGER_TYPE_API);

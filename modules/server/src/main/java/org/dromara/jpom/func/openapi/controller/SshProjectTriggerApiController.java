@@ -84,7 +84,7 @@ public class SshProjectTriggerApiController extends BaseJpomController {
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, sshProjectService.typeName());
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
         // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
-        triggerUrlAssembler.requireExecutePermission(sshProjectService, id, userModel, request);
+        triggerUrlAssembler.requireExecutePermission(sshProjectService, id, token, userModel, request);
         // 触发器执行上下文记为 token 生成人（执行审计、操作日志口径与其它触发器一致）
         BaseServerController.resetInfo(userModel);
         String useAction = StrUtil.emptyToDefault(action, "status");
@@ -132,7 +132,7 @@ public class SshProjectTriggerApiController extends BaseJpomController {
                 }
                 try {
                     // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
-                    triggerUrlAssembler.requireExecutePermission(sshProjectService, id, userModel, request);
+                    triggerUrlAssembler.requireExecutePermission(sshProjectService, id, token, userModel, request);
                 } catch (RuntimeException e) {
                     jsonObject.put("msg", e.getMessage());
                     return jsonObject;

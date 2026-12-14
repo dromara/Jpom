@@ -216,7 +216,10 @@ func (e *Engine) Resolve(original map[string]any, process *Process, op string) (
 	if process == nil {
 		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.process_does_not_exist.4e39"))
 	}
-	if inline := strings.TrimSpace(process.Script); inline != "" {
+	// 判定用 TrimSpace（只含空白的 script 视为未填），落盘用原文：
+	// 与 Java 插件端一致（DslScriptServer 用 isNotBlank 判定、getScript() 原文写入），
+	// 避免内联脚本的首尾空白/末尾换行在两端被处理成不同内容。
+	if inline := process.Script; strings.TrimSpace(inline) != "" {
 		path, err := e.scripts.WriteRawScriptFile(inline)
 		if err != nil {
 			return nil, err

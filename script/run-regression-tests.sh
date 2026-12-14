@@ -146,6 +146,10 @@ DEFAULT_TESTS=(
 	TriggerUrlAssemblerTest
 	# 触发器权限契约：默认 EXECUTE，只读写数据的功能显式 NULL（未登录触发器入口的签发门槛）
 	TriggerTokenPermissionContractTest
+	# DSL 内联 script 解析：内联优先于 scriptId、多行块逐字保留、不依赖项目目录文件（2.11.16.6-beta）
+	DslInlineScriptResolveTest
+	# 系统备份触发器执行端：签发人撤销系统管理权限即失效、旧 token 兼容、参数被清空时拒绝（2.11.16.6-beta）
+	DbBackupTriggerControllerTest
 	# 定时执行闸门：无→有/改表达式要求 EXECUTE，关闭与未变放行
 	ScheduledExecutionGateTest
 	UploadShardingExtensionTest

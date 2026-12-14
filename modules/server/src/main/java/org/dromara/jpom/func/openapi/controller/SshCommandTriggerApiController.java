@@ -81,7 +81,7 @@ public class SshCommandTriggerApiController extends BaseJpomController {
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
         // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
-        triggerUrlAssembler.requireExecutePermission(sshCommandService, id, userModel, request);
+        triggerUrlAssembler.requireExecutePermission(sshCommandService, id, token, userModel, request);
         // 解析参数
         Map<String, String> paramMap = ServletUtil.getParamMap(request);
         Map<String, String> newParamMap = new HashMap<>(10);
@@ -154,7 +154,7 @@ public class SshCommandTriggerApiController extends BaseJpomController {
                 }
                 try {
                     // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
-                    triggerUrlAssembler.requireExecutePermission(sshCommandService, id, userModel, request);
+                    triggerUrlAssembler.requireExecutePermission(sshCommandService, id, token, userModel, request);
                 } catch (RuntimeException e) {
                     jsonObject.put("msg", e.getMessage());
                     return;

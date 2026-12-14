@@ -84,7 +84,7 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
         // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
-        triggerUrlAssembler.requireExecutePermission(nodeScriptServer, id, userModel, request);
+        triggerUrlAssembler.requireExecutePermission(nodeScriptServer, id, token, userModel, request);
 
         try {
             NodeModel nodeModel = nodeService.getByKey(item.getNodeId());
@@ -157,7 +157,7 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
                 }
                 try {
                     // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
-                    triggerUrlAssembler.requireExecutePermission(nodeScriptServer, id, userModel, request);
+                    triggerUrlAssembler.requireExecutePermission(nodeScriptServer, id, token, userModel, request);
                 } catch (RuntimeException e) {
                     jsonObject.put("msg", e.getMessage());
                     return;

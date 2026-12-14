@@ -57,6 +57,15 @@ public class TriggerTokenLogBean extends BaseDbModel {
      */
     private String userId;
     /**
+     * 签发时用于授权判定的工作空间
+     * <p>
+     * GLOBAL 数据（不属于任何具体工作空间）的触发器在执行端必须按「签发当时用哪个空间判定的权限」复核，
+     * 不能改读调用方传入的 workspaceId，否则撤销某个空间的执行权限后仍可用其它空间绕过。
+     * 旧数据为空：执行端按兼容口径处理（见 TriggerUrlAssembler#requireExecutePermission）。
+     * </p>
+     */
+    private String workspaceId;
+    /**
      * 触发次数
      */
     private Integer triggerCount;

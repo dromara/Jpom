@@ -126,7 +126,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
         // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
-        triggerUrlAssembler.requireExecutePermission(buildInfoService, id, userModel, request);
+        triggerUrlAssembler.requireExecutePermission(buildInfoService, id, token, userModel, request);
 
         Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         // 构建外部参数
@@ -210,7 +210,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
                 }
                 try {
                     // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
-                    triggerUrlAssembler.requireExecutePermission(buildInfoService, id, userModel, request);
+                    triggerUrlAssembler.requireExecutePermission(buildInfoService, id, token, userModel, request);
                 } catch (RuntimeException e) {
                     jsonObject.put("msg", e.getMessage());
                     return;
