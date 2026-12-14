@@ -144,6 +144,14 @@ DEFAULT_TESTS=(
 	PipelineRunnerTriggerUserContextTest
 	# 触发器统一收口点：查不到 405 / token 生成与重置唯一路径 / 响应 key 与历史一致（B-041 同类缺陷的守卫）
 	TriggerUrlAssemblerTest
+	# 触发器权限契约：默认 EXECUTE，只读写数据的功能显式 NULL（未登录触发器入口的签发门槛）
+	TriggerTokenPermissionContractTest
+	# DSL 内联 script 解析：内联优先于 scriptId、多行块逐字保留、不依赖项目目录文件（2.11.16.6-beta）
+	DslInlineScriptResolveTest
+	# 系统备份触发器执行端：签发人撤销系统管理权限即失效、旧 token 兼容、参数被清空时拒绝（2.11.16.6-beta）
+	DbBackupTriggerControllerTest
+	# 定时执行闸门：无→有/改表达式要求 EXECUTE，关闭与未变放行
+	ScheduledExecutionGateTest
 	UploadShardingExtensionTest
 	# 安全修复的既有单测（文件中心 SQL 注入 / 查询值绑定 / 日志路径穿越 / token 等）
 	FileStorageApiControllerSortTest

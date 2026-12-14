@@ -131,6 +131,11 @@ public class ScriptController extends BaseServerController {
         scriptModel.setWorkspaceId(scriptServer.covertGlobalWorkspace(request));
 
         Assert.hasText(scriptModel.getContext(), I18nMessageUtil.get("i18n.content_is_empty.3122"));
+        // 定时表达式变更（无 → 有、A → B）要求执行权限：EDIT 只负责编写，调度执行需要 EXECUTE
+        String currentCron = StrUtil.isEmpty(id) ? null : Optional.ofNullable(scriptServer.getByKeyAndGlobal(id, request))
+            .map(ScriptModel::getAutoExecCron)
+            .orElse(null);
+        this.requireExecuteForScheduledExecution(request, autoExecCron, currentCron);
         //
         scriptModel.setAutoExecCron(this.checkCron(autoExecCron));
         // 先校验目标节点全部属于当前工作空间：批量入口不在权限拦截器的 nodeId 收口范围内（见 requireWorkspaceNodes 注释），
@@ -289,6 +294,14 @@ public class ScriptController extends BaseServerController {
         String nowWorkspaceId = nodeService.getCheckUserWorkspace(request);
         //
         scriptServer.checkUserWorkspace(toWorkspaceId);
+        // 同步会把定时表达式一起复制到目标空间：带定时的脚本要求操作人在目标空间持有执行权限
+        boolean hasScheduled = StrUtil.splitTrim(ids, StrUtil.COMMA).stream()
+            .map(id -> scriptServer.getByKey(id, request))
+            .anyMatch(model -> model != null && StrUtil.isNotEmpty(model.getAutoExecCron()));
+        if (hasScheduled) {
+            checkWorkspaceMethod(request, toWorkspaceId, MethodFeature.EXECUTE,
+                I18nMessageUtil.get("i18n.scheduled_execution_requires_execute_permission.7d44"));
+        }
         scriptServer.syncToWorkspace(ids, nowWorkspaceId, toWorkspaceId);
         return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
     }

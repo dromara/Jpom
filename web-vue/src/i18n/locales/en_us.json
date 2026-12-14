@@ -1241,6 +1241,8 @@
   "i18n_69c743de70": "IP of the node",
   "i18n_69de8d7f40": "reduction",
   "i18n_6a359e2ab3": "scriptId can also be imported into the script library, which needs to be synchronized to the machine node in advance",
+  "i18n_7ef0591290": "script also accepts inline commands (multi-line); the last line of status must still output running:<PID>",
+  "i18n_560a860f15": "Inline script",
   "i18n_6a49f994b1": "The build process executes the corresponding script, starts building, builds complete, starts publishing, publishes complete, builds exceptions, publishes exceptions",
   "i18n_6a4a0f2b3b": "The synchronization mechanism uses the node address to determine that it is the same server (node).",
   "i18n_6a588459d0": "Workspace name",

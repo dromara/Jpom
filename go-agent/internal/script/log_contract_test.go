@@ -35,7 +35,10 @@ func TestAttachToleratesDeletedLogFile(t *testing.T) {
 	instance := testApp(t)
 	manager := NewManager(instance)
 	executor := NewExecutor(manager)
-	item := map[string]any{"id": "s5", "name": "attach", "context": "sleep 3", "workspaceId": "DEFAULT"}
+	// 用足够长的运行时间，让「删除日志 → 附加回放」稳定发生在执行过程中：
+	// 若命令先结束，execution 会从 running 里摘掉，Attach 会按新执行重新创建日志并回放它的行，
+	// 断言就变成「got N 行」而不稳定（历史 flaky：2.11.16.2 / .5 / .6 各出现过一次）。
+	item := map[string]any{"id": "s5", "name": "attach", "context": "sleep 30", "workspaceId": "DEFAULT"}
 	executeID := NewExecutionID()
 	if err := executor.Start(item, executeID, "", nil, "zh-CN"); err != nil {
 		t.Fatal(err)

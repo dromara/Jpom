@@ -26,6 +26,7 @@ import org.dromara.jpom.model.user.TriggerTokenLogBean;
 import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.service.ITriggerToken;
 import org.dromara.jpom.service.h2db.BaseDbService;
+import org.dromara.jpom.service.system.SystemParametersServer;
 import org.dromara.jpom.util.StringUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
@@ -46,6 +47,16 @@ import org.dromara.jpom.common.CryptoUtil;
 public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> implements ISystemTask {
 
     /**
+     * 系统级（无实体）触发器的台账类型：系统备份
+     */
+    public static final String TYPE_SYSTEM_BACKUP = "SYSTEM_BACKUP";
+
+    /**
+     * 系统备份触发器 token 的系统参数名
+     */
+    public static final String BACKUP_DB_TOKEN_NAME = "backup-db-token";
+
+    /**
      * 触发器 token 格式白名单。
      * <p>
      * 新版本 token 为 32 位十六进制（SecureRandom 派生的随机 UUID），
@@ -56,12 +67,15 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
 
     private final UserService userService;
     private final List<ITriggerToken> triggerTokens;
+    private final SystemParametersServer systemParametersServer;
     private final Map<String, ITriggerToken> triggerTokenMap;
 
     public TriggerTokenLogServer(UserService userService,
-                                 List<ITriggerToken> triggerTokens) {
+                                 List<ITriggerToken> triggerTokens,
+                                 SystemParametersServer systemParametersServer) {
         this.userService = userService;
         this.triggerTokens = triggerTokens;
+        this.systemParametersServer = systemParametersServer;
         triggerTokenMap = CollStreamUtil.toMap(triggerTokens, ITriggerToken::typeName, iTriggerToken -> iTriggerToken);
     }
 
@@ -116,6 +130,16 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
      * @param userId 用户d
      */
     public void delByUserId(String userId) {
+        TriggerTokenLogBean systemToken = new TriggerTokenLogBean();
+        systemToken.setUserId(userId);
+        systemToken.setType(TYPE_SYSTEM_BACKUP);
+        // 系统级触发器没有实体归属，台账被级联删除后执行端就没有签发人可查：删除签发人必须同时作废旧地址，
+        // 否则会退化成「只告警、照旧可用」的 fail-open
+        if (this.exists(systemToken)) {
+            systemParametersServer.upsert(BACKUP_DB_TOKEN_NAME, StrUtil.EMPTY,
+                I18nMessageUtil.get("i18n.backup_data_trigger.a71a"));
+            log.warn("system backup trigger token revoked because its issuer user {} was deleted", userId);
+        }
         TriggerTokenLogBean tokenLogBean = new TriggerTokenLogBean();
         tokenLogBean.setUserId(userId);
         this.delByBean(tokenLogBean);
@@ -168,11 +192,100 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
      * @return 新 token
      */
     public String restToken(String oldToken, String type, String dataId, String userId) {
+        return this.restToken(oldToken, type, dataId, userId, null);
+    }
+
+    /**
+     * 重新生成 token（带签发时授权空间）
+     *
+     * @param oldToken    之前版本 token
+     * @param type        类型
+     * @param dataId      数据ID
+     * @param userId      用户ID
+     * @param workspaceId 签发时用于授权判定的工作空间（可空）
+     * @return 新 token
+     */
+    public String restToken(String oldToken, String type, String dataId, String userId, String workspaceId) {
         if (StrUtil.isNotEmpty(oldToken)) {
             this.delByKey(oldToken);
         }
         // 创建 token
-        return this.createToken(type, dataId, userId);
+        return this.createToken(type, dataId, userId, workspaceId);
+    }
+
+    /**
+     * 记录一个由外部生成的 token 及其签发人（系统级触发器，如系统备份）
+     *
+     * @param token       token（同时作为主键）
+     * @param type        类型
+     * @param dataId      数据ID（系统级可空）
+     * @param userId      签发人
+     * @param workspaceId 签发时用于授权判定的工作空间（系统级可空）
+     */
+    public void recordToken(String token, String type, String dataId, String userId, String workspaceId) {
+        Assert.hasText(token, I18nMessageUtil.get("i18n.trigger_token.abe6"));
+        Assert.hasText(type, I18nMessageUtil.get("i18n.no_trigger_type_specified.5628"));
+        TriggerTokenLogBean exists = super.getByKey(token);
+        if (exists == null) {
+            TriggerTokenLogBean trigger = new TriggerTokenLogBean();
+            trigger.setId(token);
+            trigger.setTriggerToken(token);
+            trigger.setType(type);
+            trigger.setDataId(dataId);
+            trigger.setUserId(userId);
+            trigger.setWorkspaceId(workspaceId);
+            this.insert(trigger);
+            return;
+        }
+        // 幂等：已存在则只更新签发人/类型，保留触发次数统计
+        TriggerTokenLogBean update = new TriggerTokenLogBean();
+        update.setId(token);
+        update.setType(type);
+        update.setUserId(userId);
+        update.setWorkspaceId(workspaceId);
+        this.updateById(update);
+    }
+
+    /**
+     * 读取 token 记录里的签发授权空间
+     *
+     * @param token token
+     * @param type  类型（不匹配返回 null）
+     * @return 工作空间 ID，未记录返回 null
+     */
+    public String getWorkspaceIdByToken(String token, String type) {
+        if (StrUtil.isEmpty(token)) {
+            return null;
+        }
+        TriggerTokenLogBean bean = super.getByKey(token);
+        if (bean == null) {
+            return null;
+        }
+        if (StrUtil.isNotEmpty(type) && !StrUtil.equals(type, bean.getType())) {
+            return null;
+        }
+        return bean.getWorkspaceId();
+    }
+
+    /**
+     * 给已存在的 token 补写签发授权空间（旧数据升级后首次取地址时补齐，不改变 token 本身）
+     *
+     * @param token       token
+     * @param type        类型
+     * @param workspaceId 授权工作空间
+     */
+    public void updateWorkspaceId(String token, String type, String workspaceId) {
+        if (StrUtil.isEmpty(token) || StrUtil.isEmpty(workspaceId)) {
+            return;
+        }
+        TriggerTokenLogBean bean = super.getByKey(token);
+        if (bean == null || !StrUtil.equals(type, bean.getType()) || StrUtil.isNotEmpty(bean.getWorkspaceId())) {
+            return;
+        }
+        TriggerTokenLogBean update = new TriggerTokenLogBean();
+        update.setId(bean.getId());
+        update.setWorkspaceId(workspaceId);
+        this.updateById(update);
     }
 
     /**
@@ -183,7 +296,7 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
      * @param userId 用户ID
      * @return token
      */
-    private String createToken(String type, String dataId, String userId) {
+    private String createToken(String type, String dataId, String userId, String workspaceId) {
         TriggerTokenLogBean trigger = new TriggerTokenLogBean();
         // 触发器 token 是未登录入口的凭据：随机源必须为 SecureRandom（UUID.randomUUID 底层即 SecureRandom）
         String uuid = CryptoUtil.randomUuid();
@@ -192,6 +305,7 @@ public class TriggerTokenLogServer extends BaseDbService<TriggerTokenLogBean> im
         trigger.setType(type);
         trigger.setDataId(dataId);
         trigger.setUserId(userId);
+        trigger.setWorkspaceId(workspaceId);
         this.insert(trigger);
         return uuid;
     }

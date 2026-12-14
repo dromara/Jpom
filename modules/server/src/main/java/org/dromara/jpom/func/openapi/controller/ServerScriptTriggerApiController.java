@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
+import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.ServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
@@ -56,13 +57,16 @@ public class ServerScriptTriggerApiController extends BaseJpomController {
     private final ScriptServer scriptServer;
     private final ScriptExecuteLogServer scriptExecuteLogServer;
     private final TriggerTokenLogServer triggerTokenLogServer;
+    private final TriggerUrlAssembler triggerUrlAssembler;
 
     public ServerScriptTriggerApiController(ScriptServer scriptServer,
                                             ScriptExecuteLogServer scriptExecuteLogServer,
-                                            TriggerTokenLogServer triggerTokenLogServer) {
+                                            TriggerTokenLogServer triggerTokenLogServer,
+                                            TriggerUrlAssembler triggerUrlAssembler) {
         this.scriptServer = scriptServer;
         this.scriptExecuteLogServer = scriptExecuteLogServer;
         this.triggerTokenLogServer = triggerTokenLogServer;
+        this.triggerUrlAssembler = triggerUrlAssembler;
     }
 
     /**
@@ -81,6 +85,8 @@ public class ServerScriptTriggerApiController extends BaseJpomController {
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, scriptServer.typeName());
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
+        triggerUrlAssembler.requireExecutePermission(scriptServer, id, token, userModel, request);
 
         try {
             BaseServerController.resetInfo(userModel);
@@ -153,6 +159,13 @@ public class ServerScriptTriggerApiController extends BaseJpomController {
                 if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
+                    return;
+                }
+                try {
+                    // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
+                    triggerUrlAssembler.requireExecutePermission(scriptServer, id, token, userModel, request);
+                } catch (RuntimeException e) {
+                    jsonObject.put("msg", e.getMessage());
                     return;
                 }
                 BaseServerController.resetInfo(userModel);

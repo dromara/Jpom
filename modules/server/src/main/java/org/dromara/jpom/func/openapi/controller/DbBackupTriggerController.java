@@ -25,8 +25,10 @@ import org.dromara.jpom.common.interceptor.NotLogin;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.BackupInfoModel;
 import org.dromara.jpom.model.enums.BackupTypeEnum;
+import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.service.dblog.BackupInfoService;
 import org.dromara.jpom.service.system.SystemParametersServer;
+import org.dromara.jpom.service.user.TriggerTokenLogServer;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -48,11 +50,14 @@ public class DbBackupTriggerController {
 
     private final BackupInfoService backupInfoService;
     private final SystemParametersServer systemParametersServer;
+    private final TriggerTokenLogServer triggerTokenLogServer;
 
     public DbBackupTriggerController(BackupInfoService backupInfoService,
-                                     SystemParametersServer systemParametersServer) {
+                                     SystemParametersServer systemParametersServer,
+                                     TriggerTokenLogServer triggerTokenLogServer) {
         this.backupInfoService = backupInfoService;
         this.systemParametersServer = systemParametersServer;
+        this.triggerTokenLogServer = triggerTokenLogServer;
     }
 
     /**
@@ -66,8 +71,19 @@ public class DbBackupTriggerController {
     public IJsonMessage<String> trigger(@PathVariable String token,
                                         HttpServletRequest request,
                                         String reserveCount) {
-        String configToken = systemParametersServer.getConfig("backup-db-token", String.class);
-        Assert.state(CryptoUtil.constantTimeEquals(configToken, token), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        String configToken = systemParametersServer.getConfig(TriggerTokenLogServer.BACKUP_DB_TOKEN_NAME, String.class);
+        // 参数被清空（签发人被删除 / 手动重置）时一律拒绝：constantTimeEquals 不处理 null
+        Assert.state(StrUtil.isNotEmpty(configToken) && CryptoUtil.constantTimeEquals(configToken, token),
+            I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        // 执行端二次校验：本入口没有登录态，按台账里记录的签发人当前权限判定（系统级数据）：
+        // 签发人被撤销系统管理权限后，此地址立即失效；升级前签发、台账里没有签发人的旧地址保持可用并告警
+        UserModel issuer = triggerTokenLogServer.getUserByToken(token, TriggerTokenLogServer.TYPE_SYSTEM_BACKUP);
+        if (issuer == null) {
+            log.warn("system backup trigger token has no issuer record (issued before upgrade), regenerate it to enable permission check");
+        } else {
+            Assert.state(issuer.isSystemUser(),
+                I18nMessageUtil.get("i18n.trigger_execute_permission_denied.5b18"));
+        }
         //
         Future<BackupInfoModel> future = backupInfoService.triggerBackup();
         Assert.notNull(future, I18nMessageUtil.get("i18n.database_auto_backup_support.7b8f"));

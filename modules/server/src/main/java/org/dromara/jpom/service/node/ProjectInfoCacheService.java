@@ -157,4 +157,18 @@ public class ProjectInfoCacheService extends BaseNodeService<ProjectInfoCacheMod
         nodeModel.setJpomProjectCount(dataCount);
         nodeService.updateById(nodeModel);
     }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public String triggerWorkspaceId(String dataId) {
+        // 节点项目挂在节点下：工作空间取节点所属空间（缓存行按项目 id 定位 nodeId）
+        ProjectInfoCacheModel probe = new ProjectInfoCacheModel();
+        probe.setId(dataId);
+        ProjectInfoCacheModel row = super.queryByBean(probe);
+        if (row == null) {
+            return null;
+        }
+        NodeModel nodeModel = nodeService.getByKey(row.getNodeId());
+        return nodeModel == null ? null : nodeModel.getWorkspaceId();
+    }
 }

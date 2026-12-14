@@ -289,16 +289,23 @@ func (r *Runtime) checkStart(info, original map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	runMode := GetString(original, "runMode")
+	if runMode == RunModeDsl {
+		// DSL 的脚本来源可以是内联脚本、脚本库或节点脚本，都不依赖项目目录里的文件；
+		// 空目录不能拦住启动（与 Java 插件端同口径）
+		if _, err := parseDslConfig(original); err != nil {
+			return "", err
+		}
+		if _, err := r.backLog(info, original); err != nil {
+			return "", err
+		}
+		return "", nil
+	}
 	entries, err := os.ReadDir(lib)
 	if err != nil || len(entries) == 0 {
 		return tr(lang, keyNoFilesInProjectDir), nil
 	}
-	runMode := GetString(original, "runMode")
 	switch runMode {
-	case RunModeDsl:
-		if _, err := parseDslConfig(original); err != nil {
-			return "", err
-		}
 	case RunModeClassPath, RunModeJavaExtDirsCp:
 		// Java 会校验 mainClass 可加载；Go 端无法加载 class，交由 java 进程启动报错
 		if GetString(original, "mainClass") == "" {

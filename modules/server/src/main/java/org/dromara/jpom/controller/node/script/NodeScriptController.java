@@ -118,6 +118,9 @@ public class NodeScriptController extends BaseServerController {
     public IJsonMessage<Object> save(String id, String autoExecCron, HttpServletRequest request) {
         NodeModel node = getNode();
         this.checkProjectPermission(id, request, node);
+        // 定时表达式变更要求执行权限（当前值取服务端缓存的节点脚本快照）
+        NodeScriptCacheModel current = StrUtil.isEmpty(id) ? null : nodeScriptServer.getData(node.getId(), id);
+        this.requireExecuteForScheduledExecution(request, autoExecCron, current == null ? null : current.getAutoExecCron());
         this.checkCron(autoExecCron);
         JsonMessage<Object> jsonMessage = NodeForward.request(node, request, NodeUrl.Script_Save, new String[]{}, "nodeId", node.getId());
         if (jsonMessage.success()) {

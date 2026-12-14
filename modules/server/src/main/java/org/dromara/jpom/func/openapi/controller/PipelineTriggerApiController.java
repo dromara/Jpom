@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
+import javax.servlet.http.HttpServletRequest;
+import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.text.UnicodeUtil;
 import com.alibaba.fastjson2.JSONObject;
@@ -58,13 +60,16 @@ public class PipelineTriggerApiController extends BaseJpomController {
     private final PipelineInfoService pipelineInfoService;
     private final PipelineRunner pipelineRunner;
     private final TriggerTokenLogServer triggerTokenLogServer;
+    private final TriggerUrlAssembler triggerUrlAssembler;
 
     public PipelineTriggerApiController(PipelineInfoService pipelineInfoService,
                                         PipelineRunner pipelineRunner,
-                                        TriggerTokenLogServer triggerTokenLogServer) {
+                                        TriggerTokenLogServer triggerTokenLogServer,
+                                        TriggerUrlAssembler triggerUrlAssembler) {
         this.pipelineInfoService = pipelineInfoService;
         this.pipelineRunner = pipelineRunner;
         this.triggerTokenLogServer = triggerTokenLogServer;
+        this.triggerUrlAssembler = triggerUrlAssembler;
     }
 
     /**
@@ -76,12 +81,14 @@ public class PipelineTriggerApiController extends BaseJpomController {
      * @return 运行记录 ID 与运行编号
      */
     @RequestMapping(value = ServerOpenApi.PIPELINE_TRIGGER_URL, produces = MediaType.APPLICATION_JSON_VALUE)
-    public IJsonMessage<JSONObject> trigger(@PathVariable String id, @PathVariable String token, String remark) {
+    public IJsonMessage<JSONObject> trigger(@PathVariable String id, @PathVariable String token, String remark, HttpServletRequest request) {
         PipelineInfoModel item = this.checkToken(id, token);
         // 与构建触发器一致：token 必须在触发凭证表里仍然有效，取不到就按「token 错误或失效」返回，
         // 不要拿 null 用户去起运行（否则会以系统身份放行已注销的凭证）
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, pipelineInfoService.typeName());
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
+        triggerUrlAssembler.requireExecutePermission(pipelineInfoService, id, token, userModel, request);
         String runId;
         try {
             runId = pipelineRunner.start(id, userModel, remark, TRIGGER_TYPE_API);
