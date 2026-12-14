@@ -114,6 +114,9 @@ public class CommandInfoController extends BaseServerController {
         Assert.hasText(command, I18nMessageUtil.get("i18n.command_content_required.6005"));
         String autoExecCron = this.checkCron(data.getString("autoExecCron"));
         String id = data.getString("id");
+        // 定时表达式变更要求执行权限：EDIT 负责编写命令，调度执行需要 EXECUTE
+        CommandModel currentModel = StrUtil.isEmpty(id) ? null : sshCommandService.getByKey(id, request);
+        this.requireExecuteForScheduledExecution(request, autoExecCron, currentModel == null ? null : currentModel.getAutoExecCron());
         //
         CommandModel commandModel = new CommandModel();
         commandModel.setName(name);

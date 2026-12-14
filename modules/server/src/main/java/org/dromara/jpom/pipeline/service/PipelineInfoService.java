@@ -244,4 +244,10 @@ public class PipelineInfoService extends BaseWorkspaceService<PipelineInfoModel>
         update.setLastRunId(runId);
         this.updateById(update);
     }
+
+    @Override
+    public String triggerWorkspaceId(String dataId) {
+        PipelineInfoModel data = super.getByKey(dataId);
+        return data == null ? null : data.getWorkspaceId();
+    }
 }

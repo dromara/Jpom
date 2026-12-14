@@ -45,6 +45,9 @@ type Process struct {
 	ScriptID   string
 	ScriptArgs string
 	ScriptEnv  map[string]string
+	// Script is the inline shell script; when it is not blank it is used
+	// instead of ScriptID (DslYmlDto.BaseProcess#script).
+	Script string
 }
 
 // Run is the "run" node of the DSL configuration.
@@ -103,6 +106,7 @@ func Parse(content string) (*Content, error) {
 					ScriptID:   pickString(processRaw, "scriptId"),
 					ScriptArgs: pickString(processRaw, "scriptArgs"),
 					ScriptEnv:  pickStringMap(processRaw, "scriptEnv"),
+					Script:     pickString(processRaw, "script"),
 				}
 				parsed.setProcess(name, process)
 			}
@@ -161,10 +165,11 @@ func (c *Content) Process(op string) *Process {
 	}
 }
 
-// Resolved is the executable resolved from a process scriptId: a project file,
-// a node script or a script library entry (DslScriptServer.resolveProcessScript).
+// Resolved is the executable resolved from a process: an inline script, a
+// project file, a node script or a script library entry
+// (DslScriptServer.resolveProcessScript).
 type Resolved struct {
-	// Type is "file", "script" or "library".
+	// Type is "inline", "file", "script" or "library".
 	Type     string
 	ScriptID string
 	Path     string
@@ -200,7 +205,9 @@ func Register(scripts *script.Manager, lang ...string) {
 	})
 }
 
-// Resolve resolves the process scriptId into an executable file:
+// Resolve resolves the process script into an executable file:
+//   - inline script -> a temp script file in the run cache directory (used
+//     when the process declares a non-blank script)
 //   - G@tag / G@("tag") / G@（tag） library reference -> global-script/<tag>.json
 //     (the brackets and quotes are stripped, same rule as the Java agent)
 //   - node script id -> data/script.json entry
@@ -208,6 +215,13 @@ func Register(scripts *script.Manager, lang ...string) {
 func (e *Engine) Resolve(original map[string]any, process *Process, op string) (*Resolved, error) {
 	if process == nil {
 		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.process_does_not_exist.4e39"))
+	}
+	if inline := strings.TrimSpace(process.Script); inline != "" {
+		path, err := e.scripts.WriteRawScriptFile(inline)
+		if err != nil {
+			return nil, err
+		}
+		return &Resolved{Type: "inline", Path: path, Temp: true, Args: process.ScriptArgs, Env: process.ScriptEnv}, nil
 	}
 	scriptID := strings.TrimSpace(process.ScriptID)
 	if scriptID == "" {

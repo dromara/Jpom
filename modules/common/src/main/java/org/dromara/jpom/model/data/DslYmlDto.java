@@ -163,13 +163,28 @@ public class DslYmlDto extends BaseJsonModel {
          */
         private Map<String, String> scriptEnv;
         /**
-         * 内联脚本正文（SSH 项目主用法；为空时按 scriptId 解析脚本来源）
+         * 内联脚本正文
+         * <p>
+         * 非空即视为内联脚本（SSH 项目与插件端 DSL 项目共用），优先级高于 scriptId：
+         * 插件端会写入运行缓存目录的临时脚本文件并执行，执行完自动删除。
+         * 为空时才按 scriptId 解析脚本来源（脚本库 / 节点脚本 / 项目目录文件）。
          */
         private String script;
         /**
          * 该流程脚本的执行超时时间（秒），为空时使用默认值
          */
         private Integer timeout;
+
+        /**
+         * 是否配置了脚本来源：内联 script 或 scriptId 任意一个非空
+         * <p>
+         * 保存校验与解析都必须用这一个判定，避免两端（Java / Go）各写一套条件后走偏。
+         *
+         * @return true 表示至少有一种脚本来源
+         */
+        public boolean hasScriptSource() {
+            return StrUtil.isNotBlank(this.script) || StrUtil.isNotBlank(this.scriptId);
+        }
     }
 
     @Data

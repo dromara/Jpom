@@ -109,6 +109,17 @@ func dslScriptID(config map[string]any, op string) string {
 	return GetString(dslProcess(config, op), "scriptId")
 }
 
+// dslScriptContent 读取指定流程的内联 script 正文。
+func dslScriptContent(config map[string]any, op string) string {
+	return GetString(dslProcess(config, op), "script")
+}
+
+// dslHasScriptSource 判断流程是否配置了脚本来源：内联 script 或 scriptId 任意一个非空
+// （等价 DslYmlDto.BaseProcess#hasScriptSource，保存校验与运行解析共用）。
+func dslHasScriptSource(config map[string]any, op string) bool {
+	return strings.TrimSpace(dslScriptContent(config, op)) != "" || strings.TrimSpace(dslScriptID(config, op)) != ""
+}
+
 // dslExecPath 读取 run.execPath。
 func dslExecPath(config map[string]any) string {
 	run := yamlMap(config["run"])
@@ -178,6 +189,12 @@ func (r *Runtime) resolveDslScript(info map[string]any, process map[string]any, 
 		_, msg := LocalizeError(lang, err)
 		result["msg"] = msg
 		return result, resolvedDslScript{}, err
+	}
+	// 内联脚本：非空即用，优先于 scriptId（与 internal/dsl 执行链同一顺序）
+	if inline := strings.TrimSpace(GetString(process, "script")); inline != "" {
+		result["status"] = true
+		result["type"] = "inline"
+		return result, resolvedDslScript{Kind: "inline", Data: inline}, nil
 	}
 	scriptID := strings.TrimSpace(GetString(process, "scriptId"))
 	if scriptID == "" {

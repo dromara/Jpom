@@ -94,4 +94,17 @@ public class NodeScriptServer extends BaseNodeService<NodeScriptCacheModel> impl
         nodeModel.setJpomScriptCount(dataCount);
         nodeService.updateById(nodeModel);
     }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public String triggerWorkspaceId(String dataId) {
+        // 节点脚本挂在节点下：工作空间取节点所属空间（缓存行按 scriptId 定位 nodeId）
+        // 传入的是缓存行 id（BaseNodeModel#fullId），不是插件端 scriptId
+        NodeScriptCacheModel row = super.getByKey(dataId);
+        if (row == null) {
+            return null;
+        }
+        NodeModel nodeModel = nodeService.getByKey(row.getNodeId());
+        return nodeModel == null ? null : nodeModel.getWorkspaceId();
+    }
 }

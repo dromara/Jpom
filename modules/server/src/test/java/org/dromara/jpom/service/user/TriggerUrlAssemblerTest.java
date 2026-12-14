@@ -10,9 +10,14 @@
 package org.dromara.jpom.service.user;
 
 import cn.keepbx.jpom.model.BaseIdModel;
+import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.ServerOpenApi;
+import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.service.ITriggerToken;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
@@ -43,6 +48,23 @@ public class TriggerUrlAssemblerTest {
     private final TriggerTokenLogServer tokenLogServer = Mockito.mock(TriggerTokenLogServer.class);
 
     private final TriggerUrlAssembler assembler = new TriggerUrlAssembler(tokenLogServer);
+
+    /**
+     * 签发闸门需要「当前登录用户」：这里用超级管理员账号（系统管理员对功能权限豁免），
+     * 让测试聚焦在 token 生成/重置/地址装配本身；权限拒绝路径由调度闸门的纯判定用例覆盖。
+     */
+    @BeforeEach
+    public void setUpUser() {
+        UserModel userModel = new UserModel();
+        userModel.setId("user-1");
+        userModel.setParent(UserModel.SYSTEM_ADMIN);
+        BaseServerController.resetInfo(userModel);
+    }
+
+    @AfterEach
+    public void clearUser() {
+        BaseServerController.removeAll();
+    }
 
     private MockHttpServletRequest request() {
         return new MockHttpServletRequest("POST", "/build/trigger/url");
@@ -161,6 +183,73 @@ public class TriggerUrlAssemblerTest {
         Assertions.assertTrue(saved2.isEmpty());
     }
 
+    /**
+     * 执行端二次校验：系统级数据（无工作空间）只认系统管理员，普通用户必须被拒
+     */
+    @Test
+    public void requireExecutePermissionRejectsOrdinaryUserForSystemLevelData() {
+        UserModel ordinary = new UserModel();
+        ordinary.setId("user-2");
+        BaseServerController.resetInfo(ordinary);
+        FakeTokenService service = new FakeTokenService("SYSTEM_BACKUP");
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
+            () -> assembler.requireExecutePermission(service, "backup-1", ordinary, request()));
+        Assertions.assertTrue(exception.getMessage().contains("服务端管理权限") || exception.getMessage().contains("server"),
+            exception.getMessage());
+    }
+
+    /**
+     * 超级管理员对功能权限豁免：执行端二次校验直接放行
+     */
+    @Test
+    public void requireExecutePermissionAllowsSuperSystemUser() {
+        UserModel superUser = new UserModel();
+        superUser.setParent(UserModel.SYSTEM_ADMIN);
+        Assertions.assertDoesNotThrow(() -> assembler.requireExecutePermission(new FakeTokenService("SYSTEM_BACKUP"), "backup-1", superUser, request()));
+    }
+
+    /**
+     * 声明 NULL 的类型不做执行端二次校验（否则普通用户下载地址会被误拒）
+     */
+    @Test
+    public void requireExecutePermissionSkipsNullMethodType() {
+        UserModel ordinary = new UserModel();
+        ordinary.setId("user-2");
+        BaseServerController.resetInfo(ordinary);
+        Assertions.assertDoesNotThrow(() -> assembler.requireExecutePermission(new NullMethodTokenService(), "store-1", ordinary, request()));
+    }
+
+    /**
+     * 系统级触发器地址（系统备份）：普通用户签发必须被拒
+     */
+    @Test
+    public void issueGlobalRejectsOrdinaryUser() {
+        UserModel ordinary = new UserModel();
+        ordinary.setId("user-2");
+        BaseServerController.resetInfo(ordinary);
+        ArrayList<String> saved = new ArrayList<>();
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
+            () -> assembler.issueGlobal(null, "", saved::add,
+                TriggerUrls.builder().add("triggerUrl", ServerOpenApi.BACKUP_TRIGGER_URL).withoutDataId().build(), request()));
+        Assertions.assertFalse(exception.getMessage().isEmpty());
+        Assertions.assertTrue(saved.isEmpty());
+    }
+
+    /**
+     * 只读写数据的触发器（文件存储/静态存储/环境变量）声明 NULL 时必须零校验，
+     * 否则会误伤既有「普通用户取下载地址」的用法
+     */
+    @Test
+    public void issueShouldSkipPermissionCheckForNullMethodType() {
+        BaseServerController.removeAll();
+        Mockito.when(tokenLogServer.restToken(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
+            .thenReturn("tk-store");
+        NullMethodTokenService service = new NullMethodTokenService();
+        Map<String, String> map = assembler.issue(service, "store-1", null, "", "user-1",
+            TriggerUrls.builder().add("triggerDownloadUrl", ServerOpenApi.FILE_STORAGE_DOWNLOAD).build(), request());
+        Assertions.assertEquals("tk-store", map.get("token"));
+    }
+
     private TriggerUrls buildUrls() {
         return TriggerUrls.builder()
             .add("triggerBuildUrl", ServerOpenApi.BUILD_TRIGGER_BUILD2)
@@ -168,6 +257,40 @@ public class TriggerUrlAssemblerTest {
             .add("batchBuildStatusUrl", ServerOpenApi.BUILD_TRIGGER_STATUS)
             .add("buildLogUrl", ServerOpenApi.BUILD_TRIGGER_LOG)
             .build();
+    }
+
+    /**
+     * 声明「不需要执行权限」的触发器服务替身（文件存储/静态存储/环境变量一类）
+     */
+    private static final class NullMethodTokenService implements ITriggerToken {
+        @Override
+        public String typeName() {
+            return "FILE_STORAGE";
+        }
+
+        @Override
+        public String getDataDesc() {
+            return "file storage";
+        }
+
+        @Override
+        public boolean exists(String dataId) {
+            return true;
+        }
+
+        @Override
+        public BaseIdModel getByKey(String keyValue) {
+            return null;
+        }
+
+        @Override
+        public MethodFeature triggerIssueMethod() {
+            return MethodFeature.NULL;
+        }
+
+        @Override
+        public void updateTriggerToken(String id, String triggerToken) {
+        }
     }
 
     /**

@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
+import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.ServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
@@ -55,13 +56,16 @@ public class ProjectTriggerApiController extends BaseJpomController {
     private final ProjectInfoCacheService projectInfoCacheService;
     private final TriggerTokenLogServer triggerTokenLogServer;
     private final NodeService nodeService;
+    private final TriggerUrlAssembler triggerUrlAssembler;
 
     public ProjectTriggerApiController(ProjectInfoCacheService projectInfoCacheService,
                                        TriggerTokenLogServer triggerTokenLogServer,
-                                       NodeService nodeService) {
+                                       NodeService nodeService,
+                                       TriggerUrlAssembler triggerUrlAssembler) {
         this.projectInfoCacheService = projectInfoCacheService;
         this.triggerTokenLogServer = triggerTokenLogServer;
         this.nodeService = nodeService;
+        this.triggerUrlAssembler = triggerUrlAssembler;
     }
 
     private NodeUrl resolveAction(String action) {
@@ -96,7 +100,7 @@ public class ProjectTriggerApiController extends BaseJpomController {
      * @return json
      */
     @RequestMapping(value = ServerOpenApi.SERVER_PROJECT_TRIGGER_URL, produces = MediaType.APPLICATION_JSON_VALUE)
-    public IJsonMessage<Object> trigger(@PathVariable String id, @PathVariable String token, String action) {
+    public IJsonMessage<Object> trigger(@PathVariable String id, @PathVariable String token, String action, HttpServletRequest request) {
         ProjectInfoCacheModel item = projectInfoCacheService.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
@@ -104,6 +108,8 @@ public class ProjectTriggerApiController extends BaseJpomController {
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, projectInfoCacheService.typeName());
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
+        triggerUrlAssembler.requireExecutePermission(projectInfoCacheService, id, userModel, request);
 
         try {
             return this.execAction(item, action);
@@ -163,6 +169,13 @@ public class ProjectTriggerApiController extends BaseJpomController {
                 if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
+                    return jsonObject;
+                }
+                try {
+                    // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
+                    triggerUrlAssembler.requireExecutePermission(projectInfoCacheService, id, userModel, request);
+                } catch (RuntimeException e) {
+                    jsonObject.put("msg", e.getMessage());
                     return jsonObject;
                 }
                 JsonMessage<Object> message = this.execAction(item, action);

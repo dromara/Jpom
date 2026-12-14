@@ -86,6 +86,9 @@
                         <EditOutlined /> {{ $t('i18n_e0ba3b9145') }}
                       </a-button>
                     </template>
+                    <template v-else-if="item.type === 'inline'">
+                      <a-button type="link" size="small" disabled="">{{ $t('i18n_560a860f15') }}</a-button>
+                    </template>
                     <template v-else-if="item.type === 'library'">
                       <a-button type="link" size="small" disabled=""
                         >{{ $t('i18n_91a10b8776') }}{{ item.scriptId }}</a-button

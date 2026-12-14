@@ -122,6 +122,13 @@ public class DslScriptServer {
             jsonObject.put("msg", value);
             return new Tuple(jsonObject, null);
         }
+        // 内联脚本：非空即用，优先于 scriptId（Go 插件端保持同一顺序，两端结果必须一致）
+        String inlineScript = scriptProcess.getScript();
+        if (StrUtil.isNotBlank(inlineScript)) {
+            jsonObject.put("status", true);
+            jsonObject.put("type", "inline");
+            return new Tuple(jsonObject, inlineScript);
+        }
         // 与 Go 插件端一致：先去掉两侧空白，再判断前缀与标记
         String scriptId = StrUtil.trim(scriptProcess.getScriptId());
         if (StrUtil.isEmpty(scriptId)) {
@@ -230,6 +237,11 @@ public class DslScriptServer {
         if (StrUtil.equals(type, "file")) {
             // 项目文件
             scriptFile = tuple.get(1);
+        } else if ("inline".equals(type)) {
+            // 内联脚本：写临时脚本文件，沿用「bash <file>」执行通道
+            scriptFile = this.initScriptFile((String) tuple.get(1));
+            // 系统生成的脚本需要自动删除
+            autoDelete = true;
         } else if ("library".equals(type)) {
             // 脚本库
             ScriptLibraryModel libraryModel = tuple.get(1);
@@ -267,10 +279,19 @@ public class DslScriptServer {
      * @return file
      */
     private File initScriptFile(ScriptLibraryModel scriptModel) {
+        return this.initScriptFile(scriptModel.getScript());
+    }
+
+    /**
+     * 把脚本正文写入运行缓存目录（脚本库/内联脚本共用同一写入点）
+     *
+     * @param context 脚本正文
+     * @return 临时脚本文件（执行方负责删除）
+     */
+    private File initScriptFile(String context) {
         String dataPath = jpomApplication.getDataPath();
         File scriptFile = FileUtil.file(dataPath, Const.SCRIPT_RUN_CACHE_DIRECTORY, StrUtil.format("{}.{}", IdUtil.fastSimpleUUID(), CommandUtil.SUFFIX));
         // 替换内容
-        String context = scriptModel.getScript();
         FileUtils.writeScript(context, scriptFile, ExtConfigBean.getConsoleLogCharset());
         return scriptFile;
     }

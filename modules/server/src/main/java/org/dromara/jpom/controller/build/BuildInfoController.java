@@ -421,6 +421,8 @@ public class BuildInfoController extends BaseServerController {
         Opt.ofBlankAble(webhook).ifPresent(s -> Validator.validateMatchRegex(RegexPool.URL_HTTP, s, I18nMessageUtil.get("i18n.invalid_webhooks_address.d836")));
         Opt.ofBlankAble(aliasCode).ifPresent(s -> Validator.validateGeneral(s, I18nMessageUtil.get("i18n.alias_code_validation.8b99")));
         //
+        // 构建定时执行会在服务端主机跑构建脚本：表达式变更要求执行权限
+        this.requireExecuteForScheduledExecution(request, autoBuildCron, buildInfoModel.getAutoBuildCron());
         buildInfoModel.setAutoBuildCron(this.checkCron(autoBuildCron));
         buildInfoModel.setWebhook(webhook);
         buildInfoModel.setRepositoryId(repositoryId);

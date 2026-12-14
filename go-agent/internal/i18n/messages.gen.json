@@ -2916,10 +2916,10 @@
 "zh-TW": "DSL 未配置執行管理或者未配置 {} 流程"
 },
 "i18n.dsl_process_script_id_required.a71c": {
-"en-US": "DSL process \"{}\" has no scriptId: use a script file in the project directory, a node script, or a G@ script-library tag",
-"zh-CN": "DSL 流程「{}」没有填 scriptId：可选项目目录内的脚本文件、节点脚本、或 G@脚本库标记",
-"zh-HK": "DSL 流程「{}」沒有填 scriptId：可選項目目錄內的腳本檔案、節點腳本、或 G@腳本庫標記",
-"zh-TW": "DSL 流程「{}」沒有填 scriptId：可選專案目錄內的指令碼檔案、節點指令碼、或 G@指令碼庫標記"
+"en-US": "DSL process \"{}\" has neither script nor scriptId: write the shell script inline, or use a script file in the project directory, a node script, or a G@ script-library tag",
+"zh-CN": "DSL 流程「{}」没有填 script 或 scriptId：可直接写内联 script，或填项目目录内的脚本文件、节点脚本、G@脚本库标记",
+"zh-HK": "DSL 流程「{}」沒有填 script 或 scriptId：可直接寫內聯 script，或填項目目錄內的腳本檔案、節點腳本、G@腳本庫標記",
+"zh-TW": "DSL 流程「{}」沒有填 script 或 scriptId：可直接寫內聯 script，或填專案目錄內的指令碼檔案、節點指令碼、G@指令碼庫標記"
 },
 "i18n.duration_unit.0c1f": {
 "en-US": "second",

@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.func.files.service;
 
+import org.dromara.jpom.permission.MethodFeature;
+
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.date.DatePattern;
 import cn.hutool.core.date.DateTime;
@@ -322,5 +324,11 @@ public class FileStorageService extends BaseGlobalOrWorkspaceService<FileStorage
     @Override
     public String typeName() {
         return getTableName();
+    }
+
+    @Override
+    public MethodFeature triggerIssueMethod() {
+        // 文件存储触发器只读写数据、不执行动作：签发维持 EDIT 口径，不要求执行权限
+        return MethodFeature.NULL;
     }
 }

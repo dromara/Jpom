@@ -273,4 +273,10 @@ public class SshProjectService extends BaseWorkspaceService<SshProjectModel> imp
         Assert.state(!releaseMethod, I18nMessageUtil.get("i18n.ssh_project_has_build_items_cannot_delete.4f73"));
         this.delByKey(id, request);
     }
+
+    @Override
+    public String triggerWorkspaceId(String dataId) {
+        SshProjectModel data = super.getByKey(dataId);
+        return data == null ? null : data.getWorkspaceId();
+    }
 }

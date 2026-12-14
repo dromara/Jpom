@@ -407,6 +407,15 @@ public abstract class AbstractProjectCommander implements ProjectCommander {
         if (status.isSuccess()) {
             return I18nMessageUtil.get("i18n.program_already_running.96e1") + status.getPid();
         }
+        RunMode checkRunMode = originalModel.getRunMode();
+        if (checkRunMode == RunMode.Dsl) {
+            // DSL 项目的脚本来源可以是内联脚本、脚本库或节点脚本，都不依赖项目目录里的文件；
+            // 空目录不能拦住启动（否则只有一段内联脚本的项目永远起不来）
+            originalModel.mustDslConfig();
+            // 备份日志
+            this.backLog(nodeProjectInfoModel, originalModel);
+            return null;
+        }
         File fileLib = projectInfoService.resolveLibFile(nodeProjectInfoModel);
         File[] files = fileLib.listFiles();
         if (files == null || files.length == 0) {
@@ -414,11 +423,7 @@ public abstract class AbstractProjectCommander implements ProjectCommander {
         }
         //
 
-        RunMode checkRunMode = originalModel.getRunMode();
-        if (checkRunMode == RunMode.Dsl) {
-            //
-            originalModel.mustDslConfig();
-        } else if (checkRunMode == RunMode.ClassPath || checkRunMode == RunMode.JavaExtDirsCp) {
+        if (checkRunMode == RunMode.ClassPath || checkRunMode == RunMode.JavaExtDirsCp) {
             // 判断主类
             String mainClass = originalModel.mainClass();
             try (JarClassLoader jarClassLoader = JarClassLoader.load(fileLib)) {

@@ -12,6 +12,7 @@ package org.dromara.jpom.common;
 import cn.hutool.cache.Cache;
 import cn.hutool.cache.CacheUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.extra.spring.SpringUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.forward.NodeForward;
 import org.dromara.jpom.common.forward.NodeUrl;
@@ -21,8 +22,12 @@ import org.dromara.jpom.common.interceptor.PermissionInterceptor;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.func.assets.server.MachineNodeServer;
 import org.dromara.jpom.model.data.NodeModel;
+import org.dromara.jpom.model.user.UserBindWorkspaceModel;
 import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.permission.MethodFeature;
+import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.dromara.jpom.service.node.NodeService;
+import org.dromara.jpom.service.user.UserBindWorkspaceService;
 import org.dromara.jpom.util.StringUtil;
 import org.springframework.util.Assert;
 import org.springframework.web.context.request.RequestAttributes;
@@ -161,6 +166,77 @@ public abstract class BaseServerController extends BaseJpomController {
      * @param cron cron
      * @return 原样返回
      */
+    /**
+     * 定时表达式变更时的执行权限闸门
+     * <p>
+     * 「能写脚本」与「能让它自己跑」是两件事：EDIT 只负责编写正文/参数/描述，一旦把定时表达式从无到有、
+     * 或改成另一个表达式，就等于让服务端在无登录状态下按计划执行，要求当前用户在脚本所属工作空间持有
+     * {@link MethodFeature#EXECUTE}；从有到无（关闭定时）属于降低风险方向，放行。
+     * 表达式未变时完全不校验，避免阻塞 EDIT 用户改正文。
+     * </p>
+     *
+     * @param request     请求
+     * @param incomingCron 本次提交的表达式
+     * @param currentCron  当前已保存的表达式
+     */
+    protected void requireExecuteForScheduledExecution(HttpServletRequest request, String incomingCron, String currentCron) {
+        if (!isScheduledExecutionChanged(incomingCron, currentCron)) {
+            return;
+        }
+        checkWorkspaceMethod(request, null, MethodFeature.EXECUTE,
+            I18nMessageUtil.get("i18n.scheduled_execution_requires_execute_permission.7d44"));
+    }
+
+    /**
+     * 判断本次提交是否「新开启/修改」了定时执行
+     * <p>
+     * 表达式规范化后比较：未变（含空值与空串、{@code !} 前缀关闭）返回 false；只有「从无到有」或「换成另一个表达式」
+     * 才返回 true——关闭定时（有 → 无）属于降低风险方向，不需要执行权限。
+     * </p>
+     *
+     * @param incomingCron 本次提交的表达式
+     * @param currentCron  当前已保存的表达式
+     * @return true 表示需要执行权限
+     */
+    public static boolean isScheduledExecutionChanged(String incomingCron, String currentCron) {
+        String next = StringUtil.parseCron(StrUtil.trimToNull(incomingCron));
+        String prev = StringUtil.parseCron(StrUtil.trimToNull(currentCron));
+        if (StrUtil.equals(next, prev)) {
+            return false;
+        }
+        return StrUtil.isNotEmpty(next);
+    }
+
+    /**
+     * 校验当前请求用户在工作空间内是否持有指定方法特性
+     *
+     * @param request     请求（取默认工作空间）
+     * @param workspaceId 工作空间；空表示取请求默认空间，仍为空则按系统管理员判定
+     * @param required    方法特性
+     * @param message     拒绝时提示（i18n）
+     */
+    public static void checkWorkspaceMethod(HttpServletRequest request, String workspaceId, MethodFeature required, String message) {
+        UserModel userModel = getUserByThreadLocal();
+        // 签发/调度入口都在登录拦截器之后，取不到用户说明会话已失效：fail-closed，不放行
+        Assert.state(userModel != null, I18nMessageUtil.get("i18n.no_permission.e343"));
+        if (userModel.isSuperSystemUser()) {
+            return;
+        }
+        String useWorkspaceId = StrUtil.emptyToDefault(workspaceId, BaseWorkspaceService.getWorkspaceId(request));
+        if (StrUtil.equals(useWorkspaceId, ServerConst.WORKSPACE_GLOBAL)) {
+            // GLOBAL 不是真实工作空间行（授权按具体空间表达）：回落到请求默认空间，避免 GLOBAL-EXECUTE 恒失败
+            useWorkspaceId = BaseWorkspaceService.getWorkspaceId(request);
+        }
+        if (StrUtil.isEmpty(useWorkspaceId)) {
+            // 系统级数据：没有工作空间可用于授权表达，按系统管理员判定
+            Assert.state(userModel.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
+            return;
+        }
+        UserBindWorkspaceModel.PermissionResult permissionResult = SpringUtil.getBean(UserBindWorkspaceService.class)
+            .checkPermission(userModel, useWorkspaceId + StrUtil.DASHED + required.name());
+        Assert.state(permissionResult.isSuccess(), permissionResult.errorMsg(message));
+    }
+
     protected String checkCron(String cron) {
         return StringUtil.checkCron(cron, s -> {
             UserModel user = getUser();
