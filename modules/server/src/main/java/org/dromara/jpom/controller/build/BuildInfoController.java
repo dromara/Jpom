@@ -31,6 +31,7 @@ import org.dromara.jpom.build.BuildUtil;
 import org.dromara.jpom.build.DockerYmlDsl;
 import org.dromara.jpom.build.ResultDirFileAction;
 import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.common.JpomManifest;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.update.AgentEngine;
@@ -417,6 +418,13 @@ public class BuildInfoController extends BaseServerController {
             Assert.notNull(buildInfoModel, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         }
         buildInfoModel = ObjectUtil.defaultIfNull(buildInfoModel, new BuildInfoModel());
+        // 容器安装的服务端不能使用本地构建：前端只在向导里把选项置灰，默认值和接口直传仍可能带 Local。
+        // 新建或从其它方式切到本地构建一律拒绝；存量本地构建（历史上已保存）保持可编辑、可执行，避免破坏既有配置。
+        if (buildMode == BuildMode.Local.getCode() && this.inDocker()) {
+            boolean existingLocal = StrUtil.isNotEmpty(id)
+                && BuildMode.normalize(buildInfoModel.getBuildMode(), buildInfoModel.getBuildNodeId()) == BuildMode.Local.getCode();
+            Assert.state(existingLocal, I18nMessageUtil.get("i18n.container_local_build_unsupported.7c1e"));
+        }
         // 设置参数
         Opt.ofBlankAble(webhook).ifPresent(s -> Validator.validateMatchRegex(RegexPool.URL_HTTP, s, I18nMessageUtil.get("i18n.invalid_webhooks_address.d836")));
         Opt.ofBlankAble(aliasCode).ifPresent(s -> Validator.validateGeneral(s, I18nMessageUtil.get("i18n.alias_code_validation.8b99")));
@@ -491,6 +499,14 @@ public class BuildInfoController extends BaseServerController {
 
         buildInfoService.updateById(buildInfoModel, request);
         return JsonMessage.success(I18nMessageUtil.get("i18n.modify_success.69be"), buildInfoModel.getId());
+    }
+
+    /**
+     * 当前服务端是否以容器方式安装（官方镜像带 JPOM_PKG 环境变量）
+     * <p>独立方法便于单测覆盖；判定口径与 check-system 的 inDocker 一致。</p>
+     */
+    protected boolean inDocker() {
+        return JpomManifest.isInDocker();
     }
 
     private void checkDocker(String script, HttpServletRequest request) {

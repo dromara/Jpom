@@ -2347,8 +2347,10 @@ export default {
     // 新增
     handleAdd() {
       // releaseMethodDataIdList 必须是数组：发布方式选「项目」后 handleEditBuildOk 会直接读 .length
-      // 构建方式默认本地构建；buildNodeId 只在选择「节点构建」后才需要
-      this.temp = { resultKeepDay: 0, releaseMethodDataIdList: [], buildMode: 0, buildNodeId: '' }
+      // 构建方式默认本地构建；容器部署（inDocker）不能使用本地构建，不预置默认值，必须从可用方式中选择
+      // buildNodeId 只在选择「节点构建」后才需要
+      const defaultBuildMode = this.getExtendPlugins.indexOf('inDocker') > -1 ? undefined : 0
+      this.temp = { resultKeepDay: 0, releaseMethodDataIdList: [], buildMode: defaultBuildMode, buildNodeId: '' }
       this.branchList = []
       // this.tempRepository = {};
       // this.loadRepositoryList();
@@ -2611,6 +2613,13 @@ export default {
       buildForm
         .validate()
         .then(() => {
+          // 容器部署不能使用本地构建（服务端同样会拒绝，这里先给出明确提示，覆盖复制等默认带出 Local 的场景）
+          if (!this.temp.id && this.getExtendPlugins.indexOf('inDocker') > -1 && this.temp.buildMode === 0) {
+            $notification.error({
+              message: this.$t('i18n_f5f65044ea')
+            })
+            return false
+          }
           // 节点构建必须指定执行节点（构建方式选对了但没选节点时，保存前明确提示）
           if (this.temp.buildMode === 2 && !this.temp.buildNodeId) {
             $notification.warn({
