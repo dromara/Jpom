@@ -58,4 +58,20 @@ export function registerWorkspaceTools(server: McpServer, ctx: ToolContext): voi
         return jsonResult(response.data, { maxChars: ctx.maxChars });
       }),
   );
+
+  server.registerTool(
+    "jpom_workspace_env_all",
+    {
+      title: "Jpom all workspace environment variables",
+      description:
+        "List all environment variables of the current workspace without pagination (private values are masked by the server).",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {},
+    },
+    async () =>
+      safeToolCall(async () => {
+        const response = await ctx.client.postForm("/system/workspace_env/all", {});
+        return jsonResult(response.data, { maxChars: ctx.maxChars });
+      }),
+  );
 }

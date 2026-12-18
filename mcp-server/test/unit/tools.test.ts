@@ -23,6 +23,7 @@ const EXPECTED_TOOLS = [
   "jpom_workspaces",
   "jpom_workspace_list",
   "jpom_workspace_env",
+  "jpom_workspace_env_all",
   "jpom_nodes",
   "jpom_node_groups",
   "jpom_node_monitor",
@@ -42,6 +43,24 @@ const EXPECTED_TOOLS = [
   "jpom_script_logs",
   "jpom_node_scripts",
   "jpom_node_script_logs",
+  "jpom_script_library",
+  "jpom_pipelines",
+  "jpom_pipeline_get",
+  "jpom_pipeline_groups",
+  "jpom_pipeline_runs",
+  "jpom_pipeline_run_stages",
+  "jpom_pipeline_run_log",
+  "jpom_ssh_projects",
+  "jpom_ssh_project_get",
+  "jpom_ssh_project_status",
+  "jpom_ssh_project_logs",
+  "jpom_ssh_tunnels",
+  "jpom_ssh_tunnel_get",
+  "jpom_ssh_tunnel_status",
+  "jpom_ssh_tunnel_groups",
+  "jpom_whitelist_grants",
+  "jpom_whitelist_matrix",
+  "jpom_whitelist_channels",
   "jpom_assets",
   "jpom_machines",
   "jpom_ssh_assets",
@@ -63,6 +82,7 @@ const EXPECTED_TOOLS = [
   "jpom_system_log_files",
   "jpom_system_log_read",
   "jpom_system_log_follow",
+  "jpom_project_log_follow",
   "jpom_build_log",
   "jpom_script_log",
   "jpom_node_script_log",
@@ -72,6 +92,10 @@ const EXPECTED_TOOLS = [
   "jpom_project_operate",
   "jpom_node_kill_pid",
   "jpom_system_upgrade",
+  "jpom_pipeline_run",
+  "jpom_pipeline_cancel",
+  "jpom_ssh_project_operate",
+  "jpom_ssh_tunnel_operate",
   "jpom_api_call",
 ];
 
@@ -82,6 +106,10 @@ const WRITE_TOOLS = [
   "jpom_project_operate",
   "jpom_node_kill_pid",
   "jpom_system_upgrade",
+  "jpom_pipeline_run",
+  "jpom_pipeline_cancel",
+  "jpom_ssh_project_operate",
+  "jpom_ssh_tunnel_operate",
 ];
 
 const WRITE_CALLS: Record<string, Record<string, unknown>> = {
@@ -91,6 +119,10 @@ const WRITE_CALLS: Record<string, Record<string, unknown>> = {
   jpom_project_operate: { nodeId: "node-1", id: "project-1", opt: "start" },
   jpom_node_kill_pid: { nodeId: "node-1", pid: "1234" },
   jpom_system_upgrade: {},
+  jpom_pipeline_run: { id: "pipeline-1" },
+  jpom_pipeline_cancel: { id: "pipeline-1" },
+  jpom_ssh_project_operate: { id: "ssh-project-1", opt: "restart" },
+  jpom_ssh_tunnel_operate: { id: "ssh-tunnel-1", opt: "restart" },
 };
 
 interface RecordedCall {
@@ -203,7 +235,7 @@ describe("MCP tool registration", () => {
       expect(names, `missing expected tool ${expected}`).toContain(expected);
     }
     expect(new Set(names).size).toBe(names.length);
-    expect(names.length).toBeGreaterThanOrEqual(EXPECTED_TOOLS.length);
+    expect(names.length).toBe(EXPECTED_TOOLS.length);
   }, 30000);
 
   it("gives every tool a description and an object input schema", async () => {
@@ -347,6 +379,83 @@ describe("MCP read-only tools over in-memory transport", () => {
     expect(harness.calls[0].init.method).toBe("GET");
   }, 30000);
 
+  it("jpom_pipelines posts pagination to /pipeline/list", async () => {
+    const harness = await setup();
+    const result = (await harness.client.callTool({
+      name: "jpom_pipelines",
+      arguments: { page: 1, limit: 5 },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    const [{ url, init }] = harness.calls;
+    expect(url.pathname).toBe("/pipeline/list");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe("page=1&limit=5");
+  }, 30000);
+
+  it("jpom_pipeline_runs passes pipelineId and pagination", async () => {
+    const harness = await setup();
+    const result = (await harness.client.callTool({
+      name: "jpom_pipeline_runs",
+      arguments: { pipelineId: "pipe-1", page: 2, limit: 10 },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    const [{ url, init }] = harness.calls;
+    expect(url.pathname).toBe("/pipeline/run/list");
+    expect(init.body).toBe("pipelineId=pipe-1&page=2&limit=10");
+  }, 30000);
+
+  it("jpom_pipeline_run_log keeps stage and byte cursor parameters", async () => {
+    const harness = await setup();
+    const result = (await harness.client.callTool({
+      name: "jpom_pipeline_run_log",
+      arguments: { runId: "run-1", stageId: "stage-1", byte: 0 },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    const [{ url, init }] = harness.calls;
+    expect(url.pathname).toBe("/pipeline/run/log");
+    expect(init.body).toBe("runId=run-1&stageId=stage-1&byte=0");
+  }, 30000);
+
+  it("jpom_ssh_projects posts pagination to /node/ssh-project/list", async () => {
+    const harness = await setup();
+    const result = (await harness.client.callTool({
+      name: "jpom_ssh_projects",
+      arguments: { page: 1, limit: 10 },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    const [{ url, init }] = harness.calls;
+    expect(url.pathname).toBe("/node/ssh-project/list");
+    expect(init.body).toBe("page=1&limit=10");
+  }, 30000);
+
+  it("jpom_whitelist_matrix forwards workspaceId", async () => {
+    const harness = await setup();
+    const result = (await harness.client.callTool({
+      name: "jpom_whitelist_matrix",
+      arguments: { workspaceId: "WS9" },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    const [{ url, init }] = harness.calls;
+    expect(url.pathname).toBe("/system/assets/whitelist/matrix");
+    expect(init.body).toBe("workspaceId=WS9");
+  }, 30000);
+
+  it("jpom_api_call allows new read-only pipeline POST endpoints", async () => {
+    const harness = await setup();
+    const result = (await harness.client.callTool({
+      name: "jpom_api_call",
+      arguments: { method: "POST", path: "/pipeline/run/log", form: { runId: "run-1" } },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    expect(harness.calls[0].url.pathname).toBe("/pipeline/run/log");
+  }, 30000);
+
   it("truncates tool output to config.maxResultChars", async () => {
     const harness = await setup(
       () =>
@@ -396,6 +505,40 @@ describe("MCP write tools are gated by JPOM_READ_ONLY", () => {
     expect(url.pathname).toBe("/build/manage/start");
     expect(init.method).toBe("POST");
     expect(init.body).toBe("id=build-1&branchName=dev");
+  }, 30000);
+
+  it("jpom_ssh_project_operate posts id and opt when writes are enabled", async () => {
+    const harness = await setup(defaultRoute, { readOnly: false });
+    const result = (await harness.client.callTool({
+      name: "jpom_ssh_project_operate",
+      arguments: { id: "ssh-project-1", opt: "restart" },
+    })) as CallToolResult;
+
+    expect(result.isError).toBeFalsy();
+    const [{ url, init }] = harness.calls;
+    expect(url.pathname).toBe("/node/ssh-project/operate");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe("id=ssh-project-1&opt=restart");
+  }, 30000);
+
+  it("all new write tools call their endpoints when writes are enabled", async () => {
+    const harness = await setup(defaultRoute, { readOnly: false });
+    const cases: Array<[string, Record<string, unknown>, string, string]> = [
+      ["jpom_pipeline_run", { id: "pipeline-1", remark: "nightly" }, "/pipeline/run", "id=pipeline-1&remark=nightly"],
+      ["jpom_pipeline_cancel", { id: "pipeline-1" }, "/pipeline/cancel", "id=pipeline-1"],
+      ["jpom_ssh_project_operate", { id: "ssh-project-1", opt: "restart" }, "/node/ssh-project/operate", "id=ssh-project-1&opt=restart"],
+      ["jpom_ssh_tunnel_operate", { id: "ssh-tunnel-1", opt: "stop" }, "/node/ssh-tunnel/operate", "id=ssh-tunnel-1&opt=stop"],
+    ];
+
+    for (const [name, args, path, body] of cases) {
+      harness.calls.length = 0;
+      const result = (await harness.client.callTool({ name, arguments: args })) as CallToolResult;
+      expect(result.isError, name).toBeFalsy();
+      expect(harness.calls, name).toHaveLength(1);
+      expect(harness.calls[0].url.pathname, name).toBe(path);
+      expect(harness.calls[0].init.method, name).toBe("POST");
+      expect(harness.calls[0].init.body, name).toBe(body);
+    }
   }, 30000);
 
   it("jpom_api_call refuses non-whitelisted POST in read-only mode without a request", async () => {

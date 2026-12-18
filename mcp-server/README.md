@@ -5,7 +5,7 @@ Jpom 的 [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) 服务
 （Jpom 主程序为 Java 8 / Spring Boot 2.7，MCP 侧独立发版）。
 
 - 包名：`jpom-mcp-server`
-- 版本：`0.1.1`（首个公开版本 0.1.0 的 CLI bin 修复版，见 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/dev/mcp-server/CHANGELOG.md)）
+- 版本：`0.2.0`（补齐流水线、SSH 项目/隧道、授权管理等新功能工具，见 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/dev/mcp-server/CHANGELOG.md)）
 - 运行环境：Node.js >= 18，ESM，Linux / macOS / Windows
 - 协议：MCP stdio（stdio transport），兼容 Claude Desktop、Cursor、VS Code、DeepSeek Harness 等客户端
 - 许可证：Mulan PSL v2
@@ -19,14 +19,18 @@ Jpom 的 [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) 服务
 | 节点 | 节点/节点分组、监控数据、进程列表、机器信息 | 只读 |
 | 项目 | 节点上的项目列表与项目详情（运行模式、路径、状态等） | 只读 |
 | 构建 | 构建配置、构建详情、构建历史、构建分组、仓库与分支 | 只读 |
+| 流水线 | 流水线配置/分组、运行记录、阶段与阶段日志 | 只读 |
+| SSH 项目 | SSH 项目列表/详情/状态/日志文件 | 只读 |
+| SSH 隧道 | 隧道列表/详情/状态/分组 | 只读 |
 | 脚本 | 服务端脚本/执行日志、节点脚本/执行日志 | 只读 |
 | 资产 | 机器、SSH、FTP、Docker 资产 | 只读 |
+| 授权管理 | 授权单列表、授权矩阵、SSH/FTP 通道 | 只读 |
 | 监控 | 项目监控配置 | 只读 |
 | 分发 | 分发任务记录与执行日志 | 只读 |
 | 系统 | 系统信息、版本检查、备份、集群、受管日志文件 | 只读 |
 | 用户审计 | 用户、权限组、登录日志、操作日志、最近操作 | 只读 |
 | 日志 | 系统/节点日志快照与有界 live 窗口、构建/脚本日志行游标 | 只读 |
-| 写操作闸门 | 触发/取消/重新发布构建、项目启停重启、结束进程、在线升级 | **默认禁用** |
+| 写操作闸门 | 触发/取消/重新发布构建、项目启停重启、结束进程、在线升级；流水线运行/取消、SSH 项目/隧道启停 | **默认禁用** |
 | 通用 REST | `jpom_api_call`（只读方法白名单 + 写操作二次确认） | 只读优先 |
 
 设计要点：
@@ -207,7 +211,7 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 
 ## 工具清单
 
-共 54 个工具：47 个只读工具、6 个受控写工具、1 个通用 REST 工具。工具通过 MCP `tools/list` 暴露，
+共 77 个工具：66 个只读工具、10 个受控写工具、1 个通用 REST 工具。工具通过 MCP `tools/list` 暴露，
 只读工具标记 `readOnlyHint: true`；写工具与 `jpom_api_call` 标记 `readOnlyHint: false`，写工具另有 `destructiveHint: true`。
 
 ### 工作空间（只读）
@@ -217,6 +221,7 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 | `jpom_workspaces` | 当前 token 用户可访问的工作空间 | — |
 | `jpom_workspace_list` | 全部工作空间（需系统级权限） | — |
 | `jpom_workspace_env` | 工作空间环境变量 | `page`、`limit` |
+| `jpom_workspace_env_all` | 工作空间环境变量全量（不分页，私密值由服务端置空） | — |
 
 ### 节点（只读）
 
@@ -256,6 +261,7 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 | `jpom_script_logs` | 服务端脚本执行日志（分页） | `page`、`limit` |
 | `jpom_node_scripts` | 节点脚本模板列表（分页） | `nodeId`、`page`、`limit` |
 | `jpom_node_script_logs` | 节点脚本执行日志（分页） | `nodeId`、`page`、`limit` |
+| `jpom_script_library` | 脚本库条目（分页） | `page`、`limit` |
 
 ### 资产（只读）
 
@@ -266,6 +272,43 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 | `jpom_ssh_assets` | SSH 资产 | `page`、`limit` |
 | `jpom_ftp_assets` | FTP 资产 | `page`、`limit` |
 | `jpom_docker_assets` | Docker 资产 | `page`、`limit` |
+
+### 流水线（只读）
+
+| 工具 | 说明 | 关键参数 |
+| --- | --- | --- |
+| `jpom_pipelines` | 流水线配置列表（分页） | `page`、`limit` |
+| `jpom_pipeline_get` | 单个流水线详情（来源、阶段、钩子、运行选项） | `id` |
+| `jpom_pipeline_groups` | 流水线分组名称 | — |
+| `jpom_pipeline_runs` | 流水线运行记录（分页，按运行编号倒序） | `pipelineId`、`page`、`limit` |
+| `jpom_pipeline_run_stages` | 运行阶段列表（状态、耗时、日志区间） | `runId` |
+| `jpom_pipeline_run_log` | 按阶段或字节游标读运行日志（有界） | `runId`、`stageId?`、`byte?`、`line?` |
+
+### SSH 项目（只读）
+
+| 工具 | 说明 | 关键参数 |
+| --- | --- | --- |
+| `jpom_ssh_projects` | SSH 项目列表（分页） | `page`、`limit` |
+| `jpom_ssh_project_get` | SSH 项目详情（SSH 资产、工作目录、生命周期 YAML） | `id` |
+| `jpom_ssh_project_status` | 刷新并返回实时状态（运行状态、pid、端口） | `id` |
+| `jpom_ssh_project_logs` | 可查看的日志文件列表（控制台日志 + YAML 声明的应用日志） | `id` |
+
+### SSH 隧道（只读）
+
+| 工具 | 说明 | 关键参数 |
+| --- | --- | --- |
+| `jpom_ssh_tunnels` | 隧道列表（分页） | `page`、`limit` |
+| `jpom_ssh_tunnel_get` | 隧道详情 | `id` |
+| `jpom_ssh_tunnel_status` | 隧道实时状态（运行状态、消息、监听端口） | `id` |
+| `jpom_ssh_tunnel_groups` | 隧道分组名称 | — |
+
+### 授权管理（只读）
+
+| 工具 | 说明 | 关键参数 |
+| --- | --- | --- |
+| `jpom_whitelist_grants` | 授权单列表（分页） | `workspaceId?`、`page`、`limit` |
+| `jpom_whitelist_matrix` | 授权矩阵（按用途/机器） | `workspaceId?` |
+| `jpom_whitelist_channels` | SSH/FTP 通道及生效授权 | `workspaceId?` |
 
 ### 监控与分发（只读）
 
@@ -317,6 +360,10 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 | `jpom_project_operate` | 项目启停重启（`opt`：start / stop / restart） | `nodeId`、`id`、`opt` |
 | `jpom_node_kill_pid` | 结束节点/机器上的进程（高危） | `nodeId`、`pid`、`machineId?` |
 | `jpom_system_upgrade` | 触发在线升级（最高风险，可能重启 Server） | `machineId?` |
+| `jpom_pipeline_run` | 运行流水线（返回运行记录 id） | `id`、`remark?` |
+| `jpom_pipeline_cancel` | 取消运行中的流水线 | `id` |
+| `jpom_ssh_project_operate` | SSH 项目启停重载（`opt`：start / stop / restart / reload） | `id`、`opt` |
+| `jpom_ssh_tunnel_operate` | SSH 隧道启停重启（`opt`：start / stop / restart） | `id`、`opt` |
 
 ### 通用 REST（只读优先）
 
@@ -397,7 +444,7 @@ node dist/index.js doctor   # 用真实 Jpom 自检连通性（需 JPOM_* 环境
 ## 兼容性与限制
 
 - 面向 Jpom 2.11.x 的 REST API；Jpom 主程序升级后若接口变化，以实际返回为准。
-- 0.1.x 仅支持 **stdio** 传输，暂不提供远程 HTTP/SSE transport；一个客户端进程对应一个 Jpom 连接配置。
+- 当前仅支持 **stdio** 传输，暂不提供远程 HTTP/SSE transport；一个客户端进程对应一个 Jpom 连接配置。
 - 不提供交互式终端、文件上传、脚本在线执行等 WebSocket/高风险管理面；这类操作请使用 Jpom Web UI。
 - 集群/多实例部署下，日志 tail 与部分实时数据依赖具体实例的内存状态，与 Jpom Web 端行为一致。
 

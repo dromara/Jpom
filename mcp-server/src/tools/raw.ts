@@ -14,9 +14,10 @@ import { errorResult, jsonResult, safeToolCall } from "../result.js";
 import type { ToolContext } from "./types.js";
 
 /**
- * POST endpoints that only read data, copied verbatim from
- * jpom-parent/skills/jpom-ops/scripts/jpom_api.py (READONLY_POST).
- * In read-only mode these POST calls are allowed; everything else needs JPOM_READ_ONLY=false.
+ * POST endpoints that only read data. Kept in sync with
+ * jpom-parent/skills/jpom-ops/scripts/jpom_api.py (READONLY_POST) so the MCP and skill paths
+ * expose the same read-only surface. In read-only mode these POST calls are allowed;
+ * everything else needs JPOM_READ_ONLY=false.
  */
 export const READONLY_POST: ReadonlySet<string> = new Set<string>([
   "/user/recent-log-data",
@@ -50,9 +51,44 @@ export const READONLY_POST: ReadonlySet<string> = new Set<string>([
   "/user/get_user_list",
   "/user-permission-group/get-list",
   "/system/workspace_env/list",
+  "/system/workspace_env/all",
   "/user/login-log/list-data",
   "/user/list-operate-log-data",
   "/log-read/list",
+  "/pipeline/list",
+  "/pipeline/get",
+  "/pipeline/ref_integrity",
+  "/pipeline/run/list",
+  "/pipeline/run/stage-list",
+  "/pipeline/run/log",
+  "/pipeline/run/version-list",
+  "/pipeline/run/retention-preview",
+  "/pipeline/yaml/load",
+  "/pipeline/yaml/dump",
+  "/pipeline/yaml/parse",
+  "/node/ssh-project/list",
+  "/node/ssh-project/item",
+  "/node/ssh-project/status",
+  "/node/ssh-project/port",
+  "/node/ssh-project/log-list",
+  "/node/ssh-project/log/list-backup",
+  "/node/ssh-project/version-capability",
+  "/node/ssh-project/version-list",
+  "/node/ssh-project/template-list",
+  "/node/ssh-project/template-render",
+  "/node/ssh-tunnel/list",
+  "/node/ssh-tunnel/item",
+  "/node/ssh-tunnel/status",
+  "/node/ssh-tunnel/list-group",
+  "/node/ssh-terminal-session/list",
+  "/system/assets/whitelist/list",
+  "/system/assets/whitelist/grouped",
+  "/system/assets/whitelist/resolve",
+  "/system/assets/whitelist/matrix",
+  "/system/assets/whitelist/channels",
+  "/system/assets/script-library/list-data",
+  "/node/manage/file/version-capability",
+  "/node/manage/file/version-list",
 ]);
 
 const MAX_PATH_LENGTH = 300;

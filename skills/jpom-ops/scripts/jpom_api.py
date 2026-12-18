@@ -81,13 +81,49 @@ READONLY_POST = {
     "/user/login-log/list-data",
     "/user/list-operate-log-data",
     "/log-read/list",
+    "/system/workspace_env/all",
+    "/pipeline/list",
+    "/pipeline/get",
+    "/pipeline/ref_integrity",
+    "/pipeline/run/list",
+    "/pipeline/run/stage-list",
+    "/pipeline/run/log",
+    "/pipeline/run/version-list",
+    "/pipeline/run/retention-preview",
+    "/pipeline/yaml/load",
+    "/pipeline/yaml/dump",
+    "/pipeline/yaml/parse",
+    "/node/ssh-project/list",
+    "/node/ssh-project/item",
+    "/node/ssh-project/status",
+    "/node/ssh-project/port",
+    "/node/ssh-project/log-list",
+    "/node/ssh-project/log/list-backup",
+    "/node/ssh-project/version-capability",
+    "/node/ssh-project/version-list",
+    "/node/ssh-project/template-list",
+    "/node/ssh-project/template-render",
+    "/node/ssh-tunnel/list",
+    "/node/ssh-tunnel/item",
+    "/node/ssh-tunnel/status",
+    "/node/ssh-tunnel/list-group",
+    "/node/ssh-terminal-session/list",
+    "/system/assets/whitelist/list",
+    "/system/assets/whitelist/grouped",
+    "/system/assets/whitelist/resolve",
+    "/system/assets/whitelist/matrix",
+    "/system/assets/whitelist/channels",
+    "/system/assets/script-library/list-data",
+    "/node/manage/file/version-capability",
+    "/node/manage/file/version-list",
 }
 
 CAPABILITIES = """jpom-ops 能力覆盖（Jpom 2.11.x REST）：
   已覆盖：工作空间、节点(含监控/进程/分组/机器信息)、项目(列表/详情)、
           构建(配置/详情/历史/日志/分组/仓库/分支)、服务端与节点脚本(列表/日志)、
           资产(机器/SSH/FTP/Docker)、项目监控、分发、系统备份、集群、
-          用户/权限组/登录日志/操作日志、工作空间环境变量、托管日志、系统信息与版本检查。
+          用户/权限组/登录日志/操作日志、工作空间环境变量、托管日志、系统信息与版本检查；
+          只读 raw 白名单含流水线/SSH 项目/隧道/授权管理/脚本库/文件版本等新端点。
   写操作（默认禁用，需 JPOM_OPS_ALLOW_WRITE=true + --confirm）：
           触发构建/取消/重建、项目启停重启、杀进程、在线升级。
   不在范围（WebSocket/交互式通道，无法用 REST 安全封装）：
