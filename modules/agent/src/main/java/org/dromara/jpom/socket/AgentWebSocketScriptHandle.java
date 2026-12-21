@@ -10,12 +10,14 @@
 package org.dromara.jpom.socket;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.system.SystemUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.configuration.AgentConfig;
 import org.dromara.jpom.model.data.NodeScriptModel;
+import org.dromara.jpom.script.CommandParam;
 import org.dromara.jpom.script.NodeScriptProcessBuilder;
 import org.dromara.jpom.service.script.NodeScriptServer;
 import org.dromara.jpom.util.SocketSessionUtil;
@@ -95,6 +97,14 @@ public class AgentWebSocketScriptHandle extends BaseAgentWebSocketHandle {
             switch (consoleCommandOp) {
                 case start: {
                     String args = json.getString("args");
+                    if (SystemUtil.getOsInfo().isWindows()) {
+                        try {
+                            CommandParam.checkWindowsShellArgs(CommandParam.toCommandList(args));
+                        } catch (IllegalArgumentException e) {
+                            SocketSessionUtil.send(session, e.getMessage());
+                            return;
+                        }
+                    }
                     String executeId = json.getString("executeId");
                     if (StrUtil.isEmpty(executeId)) {
                         SocketSessionUtil.send(session, I18nMessageUtil.get("i18n.no_execution_id.68dc"));

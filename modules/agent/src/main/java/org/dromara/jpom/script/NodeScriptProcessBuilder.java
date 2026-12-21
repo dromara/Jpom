@@ -17,6 +17,7 @@ import cn.hutool.core.map.SafeConcurrentHashMap;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
+import cn.hutool.system.SystemUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +71,10 @@ public class NodeScriptProcessBuilder extends BaseRunScript implements Runnable 
         String script = FileUtil.getAbsolutePath(scriptFile);
         processBuilder = new ProcessBuilder();
         List<String> command = CommandParam.toCommandList(args);
+        if (SystemUtil.getOsInfo().isWindows()) {
+            // Windows 下 .bat 由 JDK 经 cmd.exe 解析，必须拒绝会改变命令行语义的参数
+            CommandParam.checkWindowsShellArgs(command);
+        }
         command.add(0, script);
         CommandUtil.paddingPrefix(command);
         log.debug(CollUtil.join(command, StrUtil.SPACE));

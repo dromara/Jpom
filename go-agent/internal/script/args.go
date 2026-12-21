@@ -113,6 +113,29 @@ func ToCommandList(params string) []string {
 	}
 }
 
+// windowsUnsafeShellChars 是 cmd.exe 会解释的元字符：出现在脚本参数中会改变命令行语义。
+const windowsUnsafeShellChars = "&|<>^%!\"()"
+
+// IsWindowsShellSafeArg 判断单个脚本参数在 Windows cmd.exe 下是否安全。
+func IsWindowsShellSafeArg(arg string) bool {
+	for _, r := range arg {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(windowsUnsafeShellChars, r) {
+			return false
+		}
+	}
+	return true
+}
+
+// CheckWindowsShellArgs 校验脚本参数在 Windows cmd.exe 下是否安全，不安全时返回错误。
+func CheckWindowsShellArgs(args []string) error {
+	for _, arg := range args {
+		if !IsWindowsShellSafeArg(arg) {
+			return fmt.Errorf("%s", i18n.T(i18n.DefaultLang(), "i18n.script_args_unsafe_characters.7a3c"))
+		}
+	}
+	return nil
+}
+
 // ConvertLineStr splits legacy space separated arguments into CommandParam
 // entries (参数1, 参数2 ...).
 func ConvertLineStr(defArgs string) []CommandParam {

@@ -82,6 +82,9 @@ DEFAULT_TESTS=(
 	RepositoryControllerEditCredentialTest
 	# 文件中心 has-file 按工作空间收敛：跨空间 md5 只回「已存在」标记，不泄露元数据与触发器 token（2026-12-08 安全报告）
 	FileStorageControllerHasFileScopeTest
+	# 报告 #11 命令注入：systemFastDel 不得走 Shell 拼接；Windows 脚本参数拒绝 cmd 元字符
+	CommandUtilSystemFastDelTest
+	CommandParamWindowsShellArgsTest
 	# 节点/机器端点权限：机器级数据仅系统管理员、节点级按节点所属工作空间收敛（2026-12-09 审计 F3/N-02）
 	NodeWelcomeControllerAuthzTest
 	PermissionInterceptorNodeScopeTest
