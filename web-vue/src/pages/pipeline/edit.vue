@@ -886,12 +886,25 @@
             <a-divider orientation="left">{{ $t('i18n_pipeline_options_group_trigger') }}</a-divider>
             <a-row :gutter="16">
               <a-col :xs="24" :md="12">
-                <a-form-item :label="$t('i18n_pipeline_option_cron')" :help="$t('i18n_pipeline_option_cron_help')">
-                  <a-input
-                    v-model:value="options.autoBuildCron"
-                    :placeholder="'0 0 2 * * ?'"
-                    data-testid="pipeline-option-cron"
-                  />
+                <a-form-item
+                  :label="$t('i18n_pipeline_option_cron')"
+                  :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : $t('i18n_pipeline_option_cron_help')"
+                >
+                  <a-space>
+                    <a-input
+                      v-model:value="options.autoBuildCron"
+                      :placeholder="'0 0 2 * * ?'"
+                      :disabled="$canExecute() === false"
+                      data-testid="pipeline-option-cron"
+                    />
+                    <a-button
+                      v-if="$canExecute() === false && options.autoBuildCron"
+                      size="small"
+                      @click="() => (options.autoBuildCron = '')"
+                    >
+                      {{ $t('i18n_288f0c404c') }}
+                    </a-button>
+                  </a-space>
                 </a-form-item>
               </a-col>
               <a-col :xs="24" :md="12">

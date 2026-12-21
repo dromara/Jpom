@@ -35,7 +35,11 @@
           <a-menu v-model:selected-keys="menuKey" mode="horizontal" class="menu" @click="menuClick">
             <a-menu-item key="info"> <InfoOutlined /> {{ $t('i18n_224aef211c') }} </a-menu-item>
             <a-menu-item key="edit"> <EditOutlined /> {{ $t('i18n_e54c5ecb54') }} </a-menu-item>
-            <a-menu-item key="trigger"> <ApiOutlined /> {{ $t('i18n_4696724ed3') }} </a-menu-item>
+            <a-menu-item key="trigger" :disabled="$canExecute() === false">
+              <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+                <span><ApiOutlined /> {{ $t('i18n_4696724ed3') }}</span>
+              </a-tooltip>
+            </a-menu-item>
             <a-menu-item key="environment"><UnorderedListOutlined />{{ $t('i18n_3867e350eb') }}</a-menu-item>
           </a-menu>
         </template>

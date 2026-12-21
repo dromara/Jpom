@@ -162,14 +162,28 @@
             </a-radio-group>
           </a-form-item> -->
 
-        <a-form-item :label="$t('i18n_67e7f9e541')" name="execCron">
-          <a-auto-complete
-            v-model:value="temp.execCron"
-            :placeholder="$t('i18n_5dff0d31d0')"
-            :options="CRON_DATA_SOURCE"
-          >
-            <template #option="item"> {{ item.title }} {{ item.value }} </template>
-          </a-auto-complete>
+        <a-form-item
+          :label="$t('i18n_67e7f9e541')"
+          name="execCron"
+          :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
+        >
+          <a-space>
+            <a-auto-complete
+              v-model:value="temp.execCron"
+              :placeholder="$t('i18n_5dff0d31d0')"
+              :options="CRON_DATA_SOURCE"
+              :disabled="$canExecute() === false"
+            >
+              <template #option="item"> {{ item.title }} {{ item.value }} </template>
+            </a-auto-complete>
+            <a-button
+              v-if="$canExecute() === false && temp.execCron"
+              size="small"
+              @click="() => (temp.execCron = '')"
+            >
+              {{ $t('i18n_288f0c404c') }}
+            </a-button>
+          </a-space>
         </a-form-item>
         <a-form-item :label="$t('i18n_0e55a594fd')" name="projects">
           <a-select

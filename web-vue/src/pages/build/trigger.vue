@@ -11,8 +11,9 @@
 -->
 <template>
   <div>
+    <a-alert v-if="$canExecute() === false" type="warning" :message="$t('i18n_bbed944a9f')" show-icon />
     <TriggerUrlDialog
-      v-if="id"
+      v-else-if="id"
       :id="id"
       :api="triggerApi"
       :links="links"

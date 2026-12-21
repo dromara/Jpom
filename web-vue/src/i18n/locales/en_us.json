@@ -3628,5 +3628,8 @@
   "i18n_asset_assign_kind_ftp": "FTP project",
   "i18n_asset_assign_swarm_mixed": "Some selected assets are not in a cluster, or not in the same cluster, so Docker Swarm cannot be assigned in bulk.",
   "i18n_asset_assign_unbind_elsewhere": "Unbinding is not offered on the asset side: delete it in the target workspace's SSH/FTP project (or node) management, where dependency checks run.",
-  "i18n_asset_assign_selected_assets": "Selected assets"
+  "i18n_asset_assign_selected_assets": "Selected assets",
+  "i18n_64e45f7cc4": "The current account lacks the \"Execute\" permission in this workspace and cannot enable or modify scheduled execution. Please ask an administrator to grant the \"Execute\" permission. To disable an existing schedule, clear the expression and save.",
+  "i18n_bbed944a9f": "The current account lacks the \"Execute\" permission in this workspace and cannot get or reset trigger URLs. Please ask an administrator to grant the \"Execute\" permission.",
+  "i18n_81d2badac2": "Only system administrators can get or reset the system backup trigger URL."
 }

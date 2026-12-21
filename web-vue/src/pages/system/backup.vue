@@ -53,7 +53,11 @@
           </a-tooltip>
           <a-button type="primary" @click="handleAdd">{{ $t('i18n_a4006e5c1e') }}</a-button>
           <a-button type="primary" @click="handleSqlUpload">{{ $t('i18n_90c0458a4c') }}</a-button>
-          <a-button type="primary" @click="handleTrigger()">{{ $t('i18n_4696724ed3') }}</a-button>
+          <a-tooltip :title="$isSystemAdmin() === false ? $t('i18n_81d2badac2') : ''">
+            <a-button type="primary" :disabled="$isSystemAdmin() === false" @click="handleTrigger()">{{
+              $t('i18n_4696724ed3')
+            }}</a-button>
+          </a-tooltip>
         </a-space>
       </template>
       <template #bodyCell="{ column, text, record }">

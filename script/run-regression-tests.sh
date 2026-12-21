@@ -85,6 +85,9 @@ DEFAULT_TESTS=(
 	# 报告 #11 命令注入：systemFastDel 不得走 Shell 拼接；Windows 脚本参数拒绝 cmd 元字符
 	CommandUtilSystemFastDelTest
 	CommandParamWindowsShellArgsTest
+	# 能力下发：user-basic-info.capabilities 按工作空间返回方法能力，前端据此禁用定时/触发器入口
+	UserBindWorkspaceCapabilityTest
+	UserBasicInfoCapabilityTest
 	# 节点/机器端点权限：机器级数据仅系统管理员、节点级按节点所属工作空间收敛（2026-12-09 审计 F3/N-02）
 	NodeWelcomeControllerAuthzTest
 	PermissionInterceptorNodeScopeTest

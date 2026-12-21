@@ -1256,14 +1256,28 @@
               </template>
               <a-input v-model:value="temp.webhook" :placeholder="$t('i18n_7561bc005e')" />
             </a-form-item>
-            <a-form-item :label="$t('i18n_db9296212a')" name="autoBuildCron">
-              <a-auto-complete
-                v-model:value="temp.autoBuildCron"
-                :placeholder="$t('i18n_8ffded102f')"
-                :options="CRON_DATA_SOURCE"
-              >
-                <template #option="item"> {{ item.title }} {{ item.value }} </template>
-              </a-auto-complete>
+            <a-form-item
+              :label="$t('i18n_db9296212a')"
+              name="autoBuildCron"
+              :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
+            >
+              <a-space>
+                <a-auto-complete
+                  v-model:value="temp.autoBuildCron"
+                  :placeholder="$t('i18n_8ffded102f')"
+                  :options="CRON_DATA_SOURCE"
+                  :disabled="$canExecute() === false"
+                >
+                  <template #option="item"> {{ item.title }} {{ item.value }} </template>
+                </a-auto-complete>
+                <a-button
+                  v-if="$canExecute() === false && temp.autoBuildCron"
+                  size="small"
+                  @click="() => (temp.autoBuildCron = '')"
+                >
+                  {{ $t('i18n_288f0c404c') }}
+                </a-button>
+              </a-space>
             </a-form-item>
             <a-form-item name="noticeScriptId">
               <template #label>

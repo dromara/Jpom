@@ -122,9 +122,15 @@
                 <template #overlay>
                   <a-menu>
                     <a-menu-item>
-                      <a-button size="small" type="primary" @click="handleTrigger(record)">{{
-                        $t('i18n_4696724ed3')
-                      }}</a-button>
+                      <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+                        <a-button
+                          size="small"
+                          type="primary"
+                          :disabled="$canExecute() === false"
+                          @click="handleTrigger(record)"
+                          >{{ $t('i18n_4696724ed3') }}</a-button
+                        >
+                      </a-tooltip>
                     </a-menu-item>
 
                     <a-menu-item>
@@ -219,14 +225,28 @@
 
           <a-button type="primary" @click="() => commandParams.push({})">{{ $t('i18n_4c0eead6ff') }}</a-button>
         </a-form-item>
-        <a-form-item :label="$t('i18n_6b2e348a2b')" name="autoExecCron">
-          <a-auto-complete
-            v-model:value="temp.autoExecCron"
-            :placeholder="$t('i18n_5dff0d31d0')"
-            :options="CRON_DATA_SOURCE"
-          >
-            <template #option="item"> {{ item.title }} {{ item.value }} </template>
-          </a-auto-complete>
+        <a-form-item
+          :label="$t('i18n_6b2e348a2b')"
+          name="autoExecCron"
+          :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
+        >
+          <a-space>
+            <a-auto-complete
+              v-model:value="temp.autoExecCron"
+              :placeholder="$t('i18n_5dff0d31d0')"
+              :options="CRON_DATA_SOURCE"
+              :disabled="$canExecute() === false"
+            >
+              <template #option="item"> {{ item.title }} {{ item.value }} </template>
+            </a-auto-complete>
+            <a-button
+              v-if="$canExecute() === false && temp.autoExecCron"
+              size="small"
+              @click="() => (temp.autoExecCron = '')"
+            >
+              {{ $t('i18n_288f0c404c') }}
+            </a-button>
+          </a-space>
         </a-form-item>
         <a-form-item :label="$t('i18n_3bdd08adab')" name="description">
           <a-textarea
