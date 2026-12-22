@@ -299,7 +299,12 @@ func (e *Executor) newExecution(item map[string]any, executeID, args string, par
 	}
 	environment.PutStr(params)
 	environment.PutStr(scriptExecMark())
-	command := buildCommand(scriptPath, args)
+	command, err := buildCommand(scriptPath, args)
+	if err != nil {
+		_ = log.Close()
+		_ = os.Remove(scriptPath)
+		return nil, err
+	}
 	execution := &Execution{
 		ID:         executeID,
 		ScriptID:   scriptID,
@@ -331,8 +336,13 @@ func (e *Executor) newExecution(item map[string]any, executeID, args string, par
 
 // buildCommand builds the process command line: the script path followed by the
 // parsed arguments, executed with bash on unix (CommandUtil.paddingPrefix).
-func buildCommand(scriptPath, args string) []string {
+func buildCommand(scriptPath, args string) ([]string, error) {
 	arguments := ToCommandList(args)
+	if runtime.GOOS == "windows" {
+		if err := CheckWindowsShellArgs(arguments); err != nil {
+			return nil, err
+		}
+	}
 	command := make([]string, 0, len(arguments)+2)
 	if runtime.GOOS == "windows" {
 		command = append(command, "cmd", "/c", scriptPath)
@@ -340,7 +350,7 @@ func buildCommand(scriptPath, args string) []string {
 		command = append(command, "bash", scriptPath)
 	}
 	command = append(command, arguments...)
-	return command
+	return command, nil
 }
 
 // mergeEnvironment overlays values on top of the inherited process environment.
@@ -438,7 +448,7 @@ func (e *Executor) finish(execution *Execution) {
 
 // BuildCommand is the exported form of buildCommand, shared with the DSL and
 // free-script runners.
-func BuildCommand(scriptPath, args string) []string { return buildCommand(scriptPath, args) }
+func BuildCommand(scriptPath, args string) ([]string, error) { return buildCommand(scriptPath, args) }
 
 // MergeEnvironment is the exported form of mergeEnvironment.
 func MergeEnvironment(values map[string]string) []string { return mergeEnvironment(values) }

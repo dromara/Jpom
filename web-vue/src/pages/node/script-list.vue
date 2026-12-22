@@ -121,7 +121,15 @@
           <a-space>
             <a-button size="small" type="primary" @click="handleExec(record)">{{ $t('i18n_1a6aa24e76') }}</a-button>
             <a-button size="small" type="primary" @click="handleLog(record)">{{ $t('i18n_456d29ef8b') }}</a-button>
-            <a-button size="small" type="primary" @click="handleTrigger(record)">{{ $t('i18n_4696724ed3') }}</a-button>
+            <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+              <a-button
+                size="small"
+                type="primary"
+                :disabled="$canExecute() === false"
+                @click="handleTrigger(record)"
+                >{{ $t('i18n_4696724ed3') }}</a-button
+              >
+            </a-tooltip>
 
             <a-dropdown>
               <a @click="(e) => e.preventDefault()">

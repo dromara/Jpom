@@ -32,6 +32,11 @@ import java.util.stream.Collectors;
 @EqualsAndHashCode(callSuper = true)
 public class CommandParam extends BaseJsonModel {
     /**
+     * Windows cmd.exe 会解释的元字符：脚本参数中出现这些字符会改变命令行语义
+     */
+    private static final String WINDOWS_UNSAFE_SHELL_CHARS = "&|<>^%!\"()";
+
+    /**
      * 参数值
      */
     private String value;
@@ -80,6 +85,41 @@ public class CommandParam extends BaseJsonModel {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList()))
             .orElse(Collections.emptyList());
+    }
+
+    /**
+     * 判断单个参数在 Windows cmd.exe 下是否安全（不含会改变命令行语义的元字符）
+     *
+     * @param arg 参数值
+     * @return true 安全
+     */
+    public static boolean isWindowsShellSafeArg(String arg) {
+        if (arg == null) {
+            return true;
+        }
+        for (int i = 0; i < arg.length(); i++) {
+            char c = arg.charAt(i);
+            if (c < 0x20 || c == 0x7f || WINDOWS_UNSAFE_SHELL_CHARS.indexOf(c) >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 校验脚本执行参数在 Windows cmd.exe 下是否安全，不安全时抛出异常
+     *
+     * @param args 解析后的参数列表
+     */
+    public static void checkWindowsShellArgs(List<String> args) {
+        if (args == null) {
+            return;
+        }
+        for (String arg : args) {
+            if (!isWindowsShellSafeArg(arg)) {
+                throw new IllegalArgumentException(I18nMessageUtil.get("i18n.script_args_unsafe_characters.7a3c"));
+            }
+        }
     }
 
     public static List<CommandParam> params(String defParams) {

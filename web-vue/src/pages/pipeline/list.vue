@@ -136,9 +136,17 @@
             <a-button size="small" type="primary" data-testid="pipeline-list-runs" @click="handleRuns(record)">
               {{ $t('i18n_pipeline_run_record') }}
             </a-button>
-            <a-button size="small" type="primary" data-testid="pipeline-list-trigger" @click="handleTrigger(record)">
-              {{ $t('i18n_4696724ed3') }}
-            </a-button>
+            <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+              <a-button
+                size="small"
+                type="primary"
+                data-testid="pipeline-list-trigger"
+                :disabled="$canExecute() === false"
+                @click="handleTrigger(record)"
+              >
+                {{ $t('i18n_4696724ed3') }}
+              </a-button>
+            </a-tooltip>
             <a-dropdown>
               <a class="ant-dropdown-link" @click.prevent>
                 {{ $t('i18n_pipeline_more') }}

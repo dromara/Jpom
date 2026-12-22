@@ -22,6 +22,10 @@ import { registerUserTools } from "./user.js";
 import { registerLogTools } from "./logs.js";
 import { registerWriteTools } from "./write.js";
 import { registerRawTools } from "./raw.js";
+import { registerPipelineTools } from "./pipeline.js";
+import { registerSshProjectTools } from "./sshproject.js";
+import { registerSshTunnelTools } from "./sshtunnel.js";
+import { registerWhitelistTools } from "./whitelist.js";
 
 export function registerAllTools(server: McpServer, ctx: ToolContext): void {
   registerWorkspaceTools(server, ctx);
@@ -35,6 +39,10 @@ export function registerAllTools(server: McpServer, ctx: ToolContext): void {
   registerSystemTools(server, ctx);
   registerUserTools(server, ctx);
   registerLogTools(server, ctx);
+  registerPipelineTools(server, ctx);
+  registerSshProjectTools(server, ctx);
+  registerSshTunnelTools(server, ctx);
+  registerWhitelistTools(server, ctx);
   registerWriteTools(server, ctx);
   registerRawTools(server, ctx);
 }

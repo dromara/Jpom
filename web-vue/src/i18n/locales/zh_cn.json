@@ -3628,5 +3628,8 @@
   "i18n_asset_assign_kind_ftp": "FTP 项目",
   "i18n_asset_assign_swarm_mixed": "所选资产里有的未加入集群、或不在同一集群，不能批量分配到 Docker Swarm。",
   "i18n_asset_assign_unbind_elsewhere": "资产侧不提供取消关联：请在目标工作空间的 SSH/FTP 项目管理（或节点管理）里删除，那里会校验构建/流水线/节点/隧道等依赖。",
-  "i18n_asset_assign_selected_assets": "已选资产"
+  "i18n_asset_assign_selected_assets": "已选资产",
+  "i18n_64e45f7cc4": "当前账号在该工作空间缺少「执行」权限，无法开启或修改定时执行；请联系管理员分配「执行」权限。如需关闭已有定时，清空表达式后保存即可",
+  "i18n_bbed944a9f": "当前账号在该工作空间缺少「执行」权限，无法获取或重置触发器地址；请联系管理员分配「执行」权限",
+  "i18n_81d2badac2": "仅系统管理员可以获取或重置系统备份触发器地址"
 }

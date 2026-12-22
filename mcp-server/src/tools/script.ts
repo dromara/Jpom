@@ -103,4 +103,23 @@ export function registerScriptTools(server: McpServer, ctx: ToolContext): void {
         return jsonResult(response.data, { maxChars: ctx.maxChars });
       }),
   );
+
+  server.registerTool(
+    "jpom_script_library",
+    {
+      title: "Jpom script library",
+      description:
+        "List script library entries of the current workspace (shared scripts with name, group and content summary), paginated.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: { ...pageSchema },
+    },
+    async (args) =>
+      safeToolCall(async () => {
+        const response = await ctx.client.postForm(
+          "/system/assets/script-library/list-data",
+          paging(args.page, args.limit),
+        );
+        return jsonResult(response.data, { maxChars: ctx.maxChars });
+      }),
+  );
 }

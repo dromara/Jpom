@@ -186,14 +186,26 @@ func EmptyLogFile(path string) string {
 }
 
 // SystemFastDel 快速删除文件或目录（等价 Java CommandUtil.systemFastDel）。
-// 返回值 true 表示文件仍然存在（删除失败）。
+// 直接使用 os.RemoveAll，不经过 Shell 拼接，路径中的引号/元字符只作为文件名；
+// 不跟随符号链接（删除链接本身）。返回值 true 表示文件仍然存在（删除失败）。
 func SystemFastDel(path string) bool {
-	if runtime.GOOS == "windows" {
-		Exec("", nil, "rd /s/q "+ShellQuote(path))
-	} else {
-		Exec("", nil, "rm -rf "+ShellQuote(path))
+	if path == "" {
+		return false
+	}
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return false
 	}
 	_ = os.RemoveAll(path)
+	if _, err := os.Lstat(path); err == nil {
+		// 只读文件/目录导致失败时，去掉只读属性后再尝试一次
+		_ = filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
+			if err == nil && info != nil {
+				_ = os.Chmod(p, info.Mode()|0200)
+			}
+			return nil
+		})
+		_ = os.RemoveAll(path)
+	}
 	_, err := os.Lstat(path)
 	return err == nil
 }

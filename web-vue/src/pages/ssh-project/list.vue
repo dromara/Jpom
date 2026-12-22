@@ -128,9 +128,15 @@
                     }}</a-button>
                   </a-menu-item>
                   <a-menu-item>
-                    <a-button type="primary" size="small" @click="handleTrigger(record)">{{
-                      $t('i18n_4696724ed3')
-                    }}</a-button>
+                    <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+                      <a-button
+                        type="primary"
+                        size="small"
+                        :disabled="$canExecute() === false"
+                        @click="handleTrigger(record)"
+                        >{{ $t('i18n_4696724ed3') }}</a-button
+                      >
+                    </a-tooltip>
                   </a-menu-item>
                   <a-menu-item>
                     <a-button type="primary" size="small" @click="handleEdit(record)">{{

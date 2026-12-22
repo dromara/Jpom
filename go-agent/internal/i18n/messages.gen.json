@@ -8477,6 +8477,12 @@
 "zh-HK": "定時任務異常 {}",
 "zh-TW": "定時任務異常 {}"
 },
+"i18n.script_args_unsafe_characters.7a3c": {
+"en-US": "Script execution parameters contain unsafe characters and cannot be executed",
+"zh-CN": "脚本执行参数包含不安全字符，无法执行",
+"zh-HK": "腳本執行參數包含不安全字元，無法執行",
+"zh-TW": "腳本執行參數包含不安全字元，無法執行"
+},
 "i18n.script_cannot_be_empty.f566": {
 "en-US": "Script cannot be empty",
 "zh-CN": "脚本不能为空",

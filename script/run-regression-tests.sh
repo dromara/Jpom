@@ -74,12 +74,20 @@ DEFAULT_TESTS=(
 	RemoteBuildSessionTest
 	# 构建「获取分支」必须用 fill=false 取仓库凭证（2.11.13 起仓库密码/私钥被脱敏导致 git 认证失败的守卫）
 	BuildInfoControllerBranchListTest
+	# 容器安装的服务端不能使用本地构建：默认值/接口直传均不得绕过服务端校验，存量本地构建保留兼容
+	BuildInfoControllerDockerLocalBuildTest
 	# 构建扩展数据解析：空/非法 extraData 不得变成 500 空指针（#126 复测发现）
 	BuildExtraDataUtilTest
 	# 仓库编辑凭据回填必须走 scoped 查询：跨工作空间仓库 id 不得把别的仓库密码交给调用者的 gitUrl（2026-11-19 安全报告）
 	RepositoryControllerEditCredentialTest
 	# 文件中心 has-file 按工作空间收敛：跨空间 md5 只回「已存在」标记，不泄露元数据与触发器 token（2026-12-08 安全报告）
 	FileStorageControllerHasFileScopeTest
+	# 报告 #11 命令注入：systemFastDel 不得走 Shell 拼接；Windows 脚本参数拒绝 cmd 元字符
+	CommandUtilSystemFastDelTest
+	CommandParamWindowsShellArgsTest
+	# 能力下发：user-basic-info.capabilities 按工作空间返回方法能力，前端据此禁用定时/触发器入口
+	UserBindWorkspaceCapabilityTest
+	UserBasicInfoCapabilityTest
 	# 节点/机器端点权限：机器级数据仅系统管理员、节点级按节点所属工作空间收敛（2026-12-09 审计 F3/N-02）
 	NodeWelcomeControllerAuthzTest
 	PermissionInterceptorNodeScopeTest

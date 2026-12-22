@@ -193,6 +193,15 @@ public class JpomManifest {
     }
 
     /**
+     * 当前进程是否以容器方式部署（官方镜像在构建时写入 {@code JPOM_PKG} 环境变量）
+     *
+     * @return true 表示容器部署
+     */
+    public static boolean isInDocker() {
+        return StrUtil.isNotEmpty(SystemUtil.get("JPOM_PKG"));
+    }
+
+    /**
      * 单利模式获取Jpom 信息
      *
      * @return this

@@ -401,7 +401,10 @@ func (e *Engine) environment(original map[string]any, resolved *Resolved, logFil
 
 // execute runs the resolved script and returns the formatted output lines.
 func (e *Engine) execute(resolved *Resolved, environment *script.EnvBuilder, op string) syncResult {
-	command := script.BuildCommand(resolved.Path, resolved.Args)
+	command, err := script.BuildCommand(resolved.Path, resolved.Args)
+	if err != nil {
+		return syncResult{exitCode: -100, err: err}
+	}
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = workingDirectory(resolved, environment)
 	cmd.Env = script.MergeEnvironment(environment.Environment())

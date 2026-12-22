@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### 新增
+
+- 流水线只读工具：`jpom_pipelines`、`jpom_pipeline_get`、`jpom_pipeline_groups`、`jpom_pipeline_runs`、`jpom_pipeline_run_stages`、`jpom_pipeline_run_log`。
+- SSH 项目只读工具：`jpom_ssh_projects`、`jpom_ssh_project_get`、`jpom_ssh_project_status`、`jpom_ssh_project_logs`。
+- SSH 隧道只读工具：`jpom_ssh_tunnels`、`jpom_ssh_tunnel_get`、`jpom_ssh_tunnel_status`、`jpom_ssh_tunnel_groups`。
+- 授权管理只读工具：`jpom_whitelist_grants`、`jpom_whitelist_matrix`、`jpom_whitelist_channels`。
+- 脚本库与全量环境变量只读工具：`jpom_script_library`、`jpom_workspace_env_all`。
+- 受控写工具：`jpom_pipeline_run`、`jpom_pipeline_cancel`、`jpom_ssh_project_operate`、`jpom_ssh_tunnel_operate`（仍受 `JPOM_READ_ONLY=false` 闸门）。
+- `jpom_api_call` 只读白名单补入流水线、SSH 项目/隧道、授权管理、脚本库、文件版本等新增只读 POST 端点。
+
 ## [0.1.1] - 2026-11-10
 
 ### 修复

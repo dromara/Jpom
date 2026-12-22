@@ -291,9 +291,15 @@
                 <a-menu>
                   <a-menu-item>
                     <template v-if="noFileModes.includes(record.runMode)">
-                      <a-button size="small" type="primary" @click="handleTrigger(record)">{{
-                        $t('i18n_4696724ed3')
-                      }}</a-button>
+                      <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+                        <a-button
+                          size="small"
+                          type="primary"
+                          :disabled="$canExecute() === false"
+                          @click="handleTrigger(record)"
+                          >{{ $t('i18n_4696724ed3') }}</a-button
+                        >
+                      </a-tooltip>
                     </template>
                     <template v-else>
                       <a-tooltip :title="$t('i18n_4e54369108')">

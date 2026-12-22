@@ -28,6 +28,13 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -360,29 +367,69 @@ public class CommandUtil {
     }
 
     /**
-     * 执行系统命令 快速删除.
-     * 执行删除后再检查文件是否存在
+     * 递归删除文件或文件夹.
+     * <p>
+     * 使用 Java NIO 直接删除，不经过 Shell 拼接命令，避免路径中的引号/元字符被 Shell 解释；
+     * 不跟随符号链接（删除链接本身）。只读或占用导致的删除失败会沿用原逻辑用 {@link FileUtil#del} 再尝试一次。
      *
      * @param file 文件或者文件夹
      * @return true 文件还存在
      */
     public static boolean systemFastDel(File file) {
-        String path = FileUtil.getAbsolutePath(file);
-        String command;
-        if (SystemUtil.getOsInfo().isWindows()) {
-            // Windows
-            command = StrUtil.format("rd /s/q \"{}\"", path);
-        } else {
-            // Linux MacOS
-            command = StrUtil.format("rm -rf '{}'", path);
+        if (file == null) {
+            return false;
         }
-        CommandUtil.execSystemCommand(command);
-        // 再次尝试
-        boolean del = FileUtil.del(file);
-        if (!del) {
-            FileUtil.del(file.toPath());
+        Path path = file.toPath();
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try {
+            Files.walkFileTree(path, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path visitFile, BasicFileAttributes attrs) throws IOException {
+                    deletePath(visitFile);
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path visitFile, IOException exc) throws IOException {
+                    // 读取属性失败（如无权限）时仍尝试直接删除
+                    deletePath(visitFile);
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+                    if (exc != null) {
+                        throw exc;
+                    }
+                    deletePath(dir);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            log.warn("递归删除失败，尝试兜底删除：{}", path, e);
+        }
+        // 兜底：只读、被占用等场景再尝试一次
+        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+            boolean del = FileUtil.del(file);
+            if (!del) {
+                FileUtil.del(file.toPath());
+            }
         }
         return FileUtil.exist(file);
+    }
+
+    private static void deletePath(Path path) throws IOException {
+        try {
+            Files.deleteIfExists(path);
+        } catch (AccessDeniedException e) {
+            // Windows 只读文件：去掉只读属性后再删
+            if (!path.toFile().setWritable(true)) {
+                throw e;
+            }
+            Files.deleteIfExists(path);
+        }
     }
 
     private static boolean checkContainsDelItem(String script) {

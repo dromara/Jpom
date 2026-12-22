@@ -122,6 +122,10 @@ public class UserBasicInfoController extends BaseServerController {
         boolean bindMfa = userService.hasBindMfa(userModel.getId());
         map.put("bindMfa", bindMfa);
         map.put("forceMfa", userConfig.isForceMfa());
+        // 能力下发：各工作空间当前用户持有的方法列表，前端据此禁用无权限的操作（服务端仍实时校验）
+        Map<String, Object> capabilities = new HashMap<>(2);
+        capabilities.put("workspaces", userBindWorkspaceService.capabilities(userModel));
+        map.put("capabilities", capabilities);
         return JsonMessage.success("", map);
     }
 

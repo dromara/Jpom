@@ -11,6 +11,7 @@ package org.dromara.jpom.socket.handler;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
+import cn.hutool.system.SystemUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
 import org.dromara.jpom.common.BaseServerController;
@@ -22,6 +23,7 @@ import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
+import org.dromara.jpom.script.CommandParam;
 import org.dromara.jpom.service.script.ScriptExecuteLogServer;
 import org.dromara.jpom.service.script.ScriptServer;
 import org.dromara.jpom.socket.BaseProxyHandler;
@@ -75,6 +77,14 @@ public class ServerScriptHandler extends BaseProxyHandler {
             case start: {
 
                 String args = json.getString("args");
+                if (SystemUtil.getOsInfo().isWindows()) {
+                    try {
+                        CommandParam.checkWindowsShellArgs(CommandParam.toCommandList(args));
+                    } catch (IllegalArgumentException e) {
+                        this.sendMsg(session, e.getMessage());
+                        break;
+                    }
+                }
                 String executeId = this.createLog(attributes, scriptModel);
                 json.put(Const.SOCKET_MSG_TAG, Const.SOCKET_MSG_TAG);
                 json.put("executeId", executeId);
