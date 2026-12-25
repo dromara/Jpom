@@ -63,6 +63,8 @@ DEFAULT_TESTS=(
 	WhitelistRulesTest
 	# 索引 DDL 列名必须加反引号：usage 是 MySQL 保留字，裸奔会让数据库初始化中断、升级后服务起不来
 	SqlViewIndexReservedWordTest
+	# 达梦方言保留字：CONTEXT 必须加双引号（SERVER_SCRIPT_INFO.context；PR #298）
+	DialectUtilDamengTest
 	RepositoryControllerWorkspaceTest
 	# 节点被构建配置当作构建节点时删节点必须拦住（2026-12-08 群反馈：删节点后构建配置悬空、下拉为空换不了）
 	BuildNodeReferenceGuardTest
