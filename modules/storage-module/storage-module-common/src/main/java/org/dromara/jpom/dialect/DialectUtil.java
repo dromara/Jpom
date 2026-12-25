@@ -56,7 +56,7 @@ public class DialectUtil {
                 "USER", "ORDER", "GROUP", "LEVEL", "MODE", "TABLE", "SELECT", "INDEX",
                 "COLUMN", "VALUES", "WHERE", "FROM", "UPDATE", "DELETE", "INSERT",
                 "CREATE", "ALTER", "DROP", "PRIMARY", "KEY", "VIEW", "TRIGGER", "SEQUENCE",
-                "SESSION", "ONLINE", "PASSWORD", "DEFAULT", "GRANT", "OPTION"
+                "SESSION", "ONLINE", "PASSWORD", "DEFAULT", "GRANT", "OPTION", "CONTEXT"
             ).collect(Collectors.toSet());
 
             final char DAMENG_QUOTE_CHAR = '"'; // 达梦的引用字符
