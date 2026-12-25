@@ -853,15 +853,15 @@ export default {
           ellipsis: true
         },
         {
-          title: this.$t('i18n_7dfcab648d'),
-          dataIndex: 'resultDirFile',
+          title: this.$t('i18n_db9296212a'),
+          dataIndex: 'autoBuildCron',
           width: 100,
           ellipsis: true,
           tooltip: true
         },
         {
-          title: this.$t('i18n_db9296212a'),
-          dataIndex: 'autoBuildCron',
+          title: this.$t('i18n_7dfcab648d'),
+          dataIndex: 'resultDirFile',
           width: 100,
           ellipsis: true,
           tooltip: true
