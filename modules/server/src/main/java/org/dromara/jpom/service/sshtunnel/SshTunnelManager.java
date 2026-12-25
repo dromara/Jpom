@@ -62,6 +62,8 @@ public class SshTunnelManager {
      * @return 运行实例
      */
     public synchronized SshTunnelRuntime start(SshTunnelModel model) {
+        // 启动前复校：自动拉起与历史数据不经过保存接口，必须再校验一次（回环监听/反向目标限制）
+        SshTunnelChecks.assertValid(model);
         String tunnelId = model.getId();
         SshTunnelRuntime exists = this.runtime(tunnelId);
         if (exists != null) {

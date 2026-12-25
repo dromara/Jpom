@@ -87,6 +87,11 @@ public final class SshTunnelChecks {
             model.setTargetHost(targetHost);
             Assert.notNull(model.getTargetPort(), StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_target_port_invalid.e2de"), MIN_PORT, MAX_PORT));
             Assert.isTrue(isPort(model.getTargetPort()), StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_target_port_invalid.e2de"), MIN_PORT, MAX_PORT));
+            // 反向转发（-R）的目标连接由 Jpom 服务端发起：禁止回环/链路本地/CGNAT 等服务端敏感地址
+            if (type == SshTunnelType.REMOTE) {
+                Assert.isTrue(isRemoteTargetAllowed(targetHost),
+                    StrUtil.format(I18nMessageUtil.get("i18n.ssh_tunnel_target_forbidden.6d2a"), targetHost));
+            }
         } else {
             model.setTargetHost(StrUtil.EMPTY);
             model.setTargetPort(null);
@@ -125,12 +130,58 @@ public final class SshTunnelChecks {
         try {
             InetAddress inetAddress = InetAddress.getByName(address);
             if (ipv4Literal) {
-                return inetAddress instanceof Inet4Address;
+                if (!(inetAddress instanceof Inet4Address)) {
+                    return false;
+                }
+            } else if (!(inetAddress instanceof Inet6Address)) {
+                return false;
             }
-            return inetAddress instanceof Inet6Address;
+            // 只允许回环地址：SOCKS5 无认证、本地转发同样不应暴露到服务端其它网卡
+            return inetAddress.isLoopbackAddress();
         } catch (UnknownHostException e) {
             return false;
         }
+    }
+
+    /**
+     * 反向转发目标是否允许（目标连接由 Jpom 服务端发起）
+     * <p>
+     * 拒绝回环、链路本地（含 169.254.169.254）、未指定、组播与 CGNAT（100.64.0.0/10）；
+     * 主机名在服务端解析后逐个地址检查，解析失败也拒绝。
+     *
+     * @param targetHost 目标主机
+     * @return true 允许
+     */
+    public static boolean isRemoteTargetAllowed(String targetHost) {
+        if (StrUtil.isBlank(targetHost)) {
+            return false;
+        }
+        InetAddress[] addresses;
+        try {
+            addresses = InetAddress.getAllByName(targetHost);
+        } catch (UnknownHostException e) {
+            return false;
+        }
+        for (InetAddress address : addresses) {
+            if (isForbiddenRemoteTarget(address)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isForbiddenRemoteTarget(InetAddress address) {
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress() || address.isMulticastAddress()) {
+            return true;
+        }
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 4) {
+            int first = bytes[0] & 0xff;
+            int second = bytes[1] & 0xff;
+            // 100.64.0.0/10（CGNAT）
+            return first == 100 && (second & 0xc0) == 64;
+        }
+        return false;
     }
 
     /**

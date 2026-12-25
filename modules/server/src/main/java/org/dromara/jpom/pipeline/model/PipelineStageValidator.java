@@ -12,6 +12,7 @@ package org.dromara.jpom.pipeline.model;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.util.StrUtil;
+import org.dromara.jpom.build.DockerYmlDsl;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -49,6 +50,10 @@ public final class PipelineStageValidator {
      * 容器构建缺少镜像
      */
     public static final String KEY_IMAGE_REQUIRED = "i18n.pipeline_stage_image_required.4f24";
+    /**
+     * 容器构建镜像名不合法（白名单之外，含换行/空格等）
+     */
+    public static final String KEY_IMAGE_INVALID = "i18n.pipeline_stage_image_invalid.4f28";
     /**
      * 发布阶段没有目标
      */
@@ -103,14 +108,23 @@ public final class PipelineStageValidator {
             throw new PipelineValidateException(KEY_COMMAND_REQUIRED, label(stage));
         }
         String executor = StrUtil.emptyToDefault(str(config.get("executor")), "local");
-        if (StrUtil.equals(executor, "node")) {
+        // 与 BuildStageExecutor 的运行期分派保持一致（大小写不敏感），避免大小写变体绕过保存期校验
+        if (StrUtil.equalsIgnoreCase(executor, "node")) {
             // 节点构建必须有节点与仓库：缺一个都跑不起来，不能在运行期才发现
             if (StrUtil.isBlank(str(config.get("nodeId"))) || StrUtil.isBlank(str(config.get("repoId")))) {
                 throw new PipelineValidateException(KEY_NODE_REQUIRED, label(stage));
             }
-        } else if (StrUtil.equals(executor, "container")) {
-            if (StrUtil.isBlank(str(config.get("image")))) {
+        } else if (StrUtil.equalsIgnoreCase(executor, "container")) {
+            String image = str(config.get("image"));
+            if (StrUtil.isBlank(image)) {
                 throw new PipelineValidateException(KEY_IMAGE_REQUIRED, label(stage));
+            }
+            // image 会被用来查询/匹配 docker 镜像 tag：与在线构建 fromTag 同一白名单，
+            // 禁止换行、空白、引号等字符（否则会被拼进 Docker 构建 DSL 注入任意顶层字段）
+            try {
+                DockerYmlDsl.validateFromTag(image);
+            } catch (Exception e) {
+                throw new PipelineValidateException(KEY_IMAGE_INVALID, label(stage));
             }
         }
     }

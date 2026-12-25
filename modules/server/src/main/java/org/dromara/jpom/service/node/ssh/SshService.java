@@ -225,6 +225,23 @@ public class SshService extends BaseWorkspaceService<SshModel> {
         return this.exists(where);
     }
 
+    /**
+     * 按工作空间查询绑定了指定机器 SSH 资产的 SSH 记录
+     *
+     * @param workspaceId  工作空间
+     * @param machineSshId 机器 SSH 资产 id
+     * @return SSH 记录；未分配给该工作空间时返回 null
+     */
+    public SshModel getByMachine(String workspaceId, String machineSshId) {
+        if (StrUtil.hasEmpty(workspaceId, machineSshId)) {
+            return null;
+        }
+        SshModel where = new SshModel();
+        where.setWorkspaceId(workspaceId);
+        where.setMachineSshId(machineSshId);
+        return this.queryByBean(where);
+    }
+
     public void insert(MachineSshModel machineSshModel, String workspaceId) {
         SshModel data = new SshModel();
         data.setWorkspaceId(workspaceId);

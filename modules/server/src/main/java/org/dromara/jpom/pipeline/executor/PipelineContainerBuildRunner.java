@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -69,14 +70,8 @@ public class PipelineContainerBuildRunner {
     public int run(String workspaceId, String image, File workDir, String run, File artifactDir,
                    Map<String, String> env, Consumer<String> logSink,
                    PipelineContext context) throws Exception {
-        // 用与在线构建相同的 DSL 表达，避免两套参数
-        StringBuilder dslBuilder = new StringBuilder("runsOn: ubuntu-latest\nfromTag: ").append(image)
-            .append("\nsteps:\n  - run: |\n");
-        for (String line : StrUtil.split(run, '\n')) {
-            dslBuilder.append("      ").append(line).append('\n');
-        }
-        String dsl = dslBuilder.toString();
-        DockerYmlDsl dockerYmlDsl = DockerYmlDsl.build(dsl);
+        // 直接构造 DSL 对象，不再把用户输入拼成 YAML 文本再解析（避免换行注入 hostConfig/binds/copy 等顶层字段）
+        DockerYmlDsl dockerYmlDsl = buildDsl(image, run);
         List<DockerInfoModel> dockerInfoModels = dockerInfoService.queryByTag(workspaceId, dockerYmlDsl.getFromTag());
         Map<String, Object> map = machineDockerServer.dockerParameter(dockerInfoModels);
         if (map == null) {
@@ -126,5 +121,25 @@ public class PipelineContainerBuildRunner {
                 context.setStageCancel(null);
             }
         }
+    }
+
+    /**
+     * 构造容器构建 DSL（结构化赋值，不经过 YAML 文本拼接）
+     *
+     * @param image 基础镜像 tag（必须满足 fromTag 白名单）
+     * @param run   容器内命令（多行即脚本）
+     * @return DSL
+     */
+    static DockerYmlDsl buildDsl(String image, String run) {
+        DockerYmlDsl.validateFromTag(image);
+        DockerYmlDsl dockerYmlDsl = new DockerYmlDsl();
+        dockerYmlDsl.setRunsOn("ubuntu-latest");
+        dockerYmlDsl.setFromTag(image);
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("run", StrUtil.nullToEmpty(run));
+        List<Map<String, Object>> steps = new ArrayList<>();
+        steps.add(step);
+        dockerYmlDsl.setSteps(steps);
+        return dockerYmlDsl;
     }
 }

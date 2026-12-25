@@ -174,4 +174,37 @@ public class PipelineStageValidatorTest {
             () -> PipelineStageValidator.check(stage));
         Assertions.assertTrue(error.getDetail().contains("e2e-notify"), "错误信息必须能定位到阶段：" + error.getDetail());
     }
+
+    @Test
+    public void containerBuildRejectsImageInjection() {
+        PipelineStageDef stage = stage("build", PipelineStageType.BUILD);
+        stage.getConfig().put("run", "mvn package");
+        stage.getConfig().put("executor", "container");
+        stage.getConfig().put("image", "maven:3.9\nhostConfig:\n  privileged: true");
+        assertKey(PipelineStageValidator.KEY_IMAGE_INVALID, () -> PipelineStageValidator.check(stage));
+        stage.getConfig().put("image", "maven:3.9\n  binds:\n    - /etc:/host");
+        assertKey(PipelineStageValidator.KEY_IMAGE_INVALID, () -> PipelineStageValidator.check(stage));
+        stage.getConfig().put("image", "maven:3.9 image");
+        assertKey(PipelineStageValidator.KEY_IMAGE_INVALID, () -> PipelineStageValidator.check(stage));
+    }
+
+    @Test
+    public void containerBuildRejectsInjectionWithMixedCaseExecutor() {
+        PipelineStageDef stage = stage("build", PipelineStageType.BUILD);
+        stage.getConfig().put("run", "mvn package");
+        stage.getConfig().put("executor", "Container");
+        stage.getConfig().put("image", "maven:3.9\nhostConfig:\n  privileged: true");
+        assertKey(PipelineStageValidator.KEY_IMAGE_INVALID, () -> PipelineStageValidator.check(stage));
+    }
+
+    @Test
+    public void containerBuildAcceptsValidImageReferences() {
+        PipelineStageDef stage = stage("build", PipelineStageType.BUILD);
+        stage.getConfig().put("run", "mvn package");
+        stage.getConfig().put("executor", "container");
+        for (String image : Arrays.asList("maven:3.9-eclipse-temurin-8", "registry.example.com:5000/library/maven:3.9", "my.Tag_v1")) {
+            stage.getConfig().put("image", image);
+            PipelineStageValidator.check(stage);
+        }
+    }
 }

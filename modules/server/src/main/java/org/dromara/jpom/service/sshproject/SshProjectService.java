@@ -66,19 +66,22 @@ public class SshProjectService extends BaseWorkspaceService<SshProjectModel> imp
     private final MachineSshServer machineSshServer;
     private final SshService sshService;
     private final ConnectFailureGuard connectFailureGuard;
+    private final SshProjectMachineResolver machineResolver;
 
     public SshProjectService(SshProjectExecutor sshProjectExecutor,
                              SshProjectExecLogService sshProjectExecLogService,
                              BuildInfoService buildInfoService,
                              MachineSshServer machineSshServer,
                              SshService sshService,
-                             ConnectFailureGuard connectFailureGuard) {
+                             ConnectFailureGuard connectFailureGuard,
+                             SshProjectMachineResolver machineResolver) {
         this.sshProjectExecutor = sshProjectExecutor;
         this.sshProjectExecLogService = sshProjectExecLogService;
         this.buildInfoService = buildInfoService;
         this.machineSshServer = machineSshServer;
         this.sshService = sshService;
         this.connectFailureGuard = connectFailureGuard;
+        this.machineResolver = machineResolver;
     }
 
     /**
@@ -120,18 +123,18 @@ public class SshProjectService extends BaseWorkspaceService<SshProjectModel> imp
         // 只允许安全字符：否则 id 里的 $()、../ 会在目标机上被解释（命令注入 / 路径穿越）
         String checkId = StrUtil.trimToEmpty(model.getId());
         Assert.state(checkId.isEmpty() || SAFE_ID_PATTERN.matcher(checkId).matches(), I18nMessageUtil.get("i18n.ssh_project_id_invalid.b7c1"));
-        // SSH 资产归属校验：sshId 走当前工作空间，machineSshId 走系统级机器 SSH 资产，
-        // 避免保存成功但运行期报「SSH 不存在」，或跨空间绑定他人的 SSH 记录。
-        // 注意前端在「只有机器 SSH 资产」时会用资产 id 回填 sshId（edit.vue），
-        // 这种组合要按资产校验并清掉 sshId，否则运行期 resolver 会拿资产 id 去查 SSH 记录而失败。
-        if (StrUtil.isNotEmpty(model.getSshId()) && sshService.getByKey(model.getSshId(), request) != null) {
-            model.setMachineSshId(null);
-        } else if (StrUtil.isNotEmpty(model.getMachineSshId())) {
-            Assert.notNull(machineSshServer.getByKey(model.getMachineSshId()), I18nMessageUtil.get("i18n.asset_ssh_not_exist.cd43"));
-            model.setSshId(null);
-        } else {
-            throw new IllegalArgumentException(I18nMessageUtil.get("i18n.ssh_does_not_exist.88d7"));
-        }
+        // SSH 归属校验：只允许绑定当前工作空间的 SSH 记录；machineSshId 由服务端从记录派生，客户端传值一律忽略。
+        // 只传 machineSshId 的旧调用只在该资产已分配给当前工作空间（存在对应 SSH 记录）时接受。
+        String workspaceId = this.getCheckUserWorkspace(request);
+        SshModel sshModel = machineResolver.resolveWorkspaceSsh(workspaceId, model.getSshId(), model.getMachineSshId());
+        Assert.hasText(sshModel.getMachineSshId(), I18nMessageUtil.get("i18n.asset_ssh_not_exist.cd43"));
+        Assert.notNull(machineSshServer.getByKey(sshModel.getMachineSshId()), I18nMessageUtil.get("i18n.asset_ssh_not_exist.cd43"));
+        model.setSshId(sshModel.getId());
+        model.setMachineSshId(sshModel.getMachineSshId());
+        // 项目路径必须在绑定 SSH 记录的授权目录内（授权条目优先，迁移未完成回退历史字段）
+        machineResolver.assertPathAuthorized(workspaceId, sshModel, path);
+        // 工作空间以请求上下文为准，忽略客户端传入的 workspaceId，避免「项目落他人空间、绑定自己空间 SSH」的脏数据
+        model.setWorkspaceId(workspaceId);
         model.setPath(path);
         model.setDslContent(dslContent);
         model.setName(StrUtil.trim(model.getName()));
