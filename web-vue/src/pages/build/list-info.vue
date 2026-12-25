@@ -738,6 +738,7 @@ import {
   getBranchList,
   deleteatchBuild
 } from '@/api/build-info'
+import { getRepositoryInfo } from '@/api/repository'
 import { getDispatchProject } from '@/api/dispatch'
 
 import {
@@ -789,6 +790,7 @@ export default {
       statusColor,
       branchTagList: [],
       branchList: [],
+      branchRequestId: 0,
       temp: {},
       // 页面控制变量
       editBuildVisible: 0,
@@ -1028,18 +1030,24 @@ export default {
       this.editSteps = 2
       this.temp = { id: record.id, buildEnvParameter: record.buildEnvParameter }
     },
-    loadBranchListById(id) {
+    async loadBranchListById(id, checkRepoType = false) {
+      const requestId = ++this.branchRequestId
       this.branchList = []
       this.branchTagList = []
-      const params = {
-        repositoryId: id
-      }
-      getBranchList(params).then((res) => {
-        if (res.code === 200) {
+      if (!id) return
+      try {
+        if (checkRepoType) {
+          const repo = await getRepositoryInfo({ id })
+          if (requestId !== this.branchRequestId || repo.code !== 200 || repo.data?.repoType !== 0) return
+        }
+        const res = await getBranchList({ repositoryId: id })
+        if (requestId === this.branchRequestId && res.code === 200) {
           this.branchList = res.data?.branch || []
           this.branchTagList = res.data?.tags || []
         }
-      })
+      } catch {
+        // 请求失败由拦截器提示，保留当前选择，允许手动刷新
+      }
     },
     // 删除
     handleDelete(record) {
@@ -1130,9 +1138,8 @@ export default {
     showBuildConfirm(record) {
       this.temp = Object.assign({}, record)
       this.buildConfirmVisible = true
-      this.branchList = []
-      this.branchTagList = []
-      //
+      // SVN 构建固定使用 trunk，Git 也可能存在同名分支
+      this.loadBranchListById(record.repositoryId, record.branchName === 'trunk')
       try {
         const extraData = JSON.parse(record.extraData) || {}
         this.temp = {
