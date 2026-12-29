@@ -74,6 +74,8 @@ const EXPECTED_TOOLS = [
   "jpom_system_backups",
   "jpom_clusters",
   "jpom_log_read_list",
+  "jpom_ip_region_status",
+  "jpom_ip_region_lookup",
   "jpom_users",
   "jpom_permission_groups",
   "jpom_login_logs",
@@ -96,6 +98,8 @@ const EXPECTED_TOOLS = [
   "jpom_pipeline_cancel",
   "jpom_ssh_project_operate",
   "jpom_ssh_tunnel_operate",
+  "jpom_ip_region_save_config",
+  "jpom_ip_region_update_now",
   "jpom_api_call",
 ];
 
@@ -110,6 +114,8 @@ const WRITE_TOOLS = [
   "jpom_pipeline_cancel",
   "jpom_ssh_project_operate",
   "jpom_ssh_tunnel_operate",
+  "jpom_ip_region_save_config",
+  "jpom_ip_region_update_now",
 ];
 
 const WRITE_CALLS: Record<string, Record<string, unknown>> = {
@@ -123,6 +129,8 @@ const WRITE_CALLS: Record<string, Record<string, unknown>> = {
   jpom_pipeline_cancel: { id: "pipeline-1" },
   jpom_ssh_project_operate: { id: "ssh-project-1", opt: "restart" },
   jpom_ssh_tunnel_operate: { id: "ssh-tunnel-1", opt: "restart" },
+  jpom_ip_region_save_config: { autoUpdate: true, updateIntervalDays: 7 },
+  jpom_ip_region_update_now: {},
 };
 
 interface RecordedCall {

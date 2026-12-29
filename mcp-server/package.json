@@ -1,6 +1,6 @@
 {
   "name": "jpom-mcp-server",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server for Jpom: manage Jpom (projects, builds, pipelines, SSH projects/tunnels, nodes, scripts, assets, monitoring, logs) via the Model Context Protocol.",
   "keywords": [
     "mcp",

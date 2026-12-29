@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### 新增
+
+- IP 归属地数据库工具：只读 `jpom_ip_region_status`、`jpom_ip_region_lookup`，受控写 `jpom_ip_region_save_config`、`jpom_ip_region_update_now`（仍受 `JPOM_READ_ONLY=false` 闸门）。
+- `jpom_api_call` 只读白名单补入 `/system/ip-region/status`、`/system/ip-region/lookup`（与 `skills/jpom-ops` 的 `jpom_api.py` 保持一致）。
+
 ## [0.2.0] - 2026-12-22
 
 ### 新增

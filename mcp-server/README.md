@@ -5,7 +5,7 @@ Jpom 的 [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) 服务
 （Jpom 主程序为 Java 8 / Spring Boot 2.7，MCP 侧独立发版）。
 
 - 包名：`jpom-mcp-server`
-- 版本：`0.2.0`（补齐流水线、SSH 项目/隧道、授权管理等新功能工具，见 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/dev/mcp-server/CHANGELOG.md)）
+- 版本：`0.3.0`（新增 IP 归属地数据库工具，见 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/dev/mcp-server/CHANGELOG.md)）
 - 运行环境：Node.js >= 18，ESM，Linux / macOS / Windows
 - 协议：MCP stdio（stdio transport），兼容 Claude Desktop、Cursor、VS Code、DeepSeek Harness 等客户端
 - 许可证：Mulan PSL v2
@@ -211,7 +211,7 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 
 ## 工具清单
 
-共 77 个工具：66 个只读工具、10 个受控写工具、1 个通用 REST 工具。工具通过 MCP `tools/list` 暴露，
+共 81 个工具：68 个只读工具、12 个受控写工具、1 个通用 REST 工具。工具通过 MCP `tools/list` 暴露，
 只读工具标记 `readOnlyHint: true`；写工具与 `jpom_api_call` 标记 `readOnlyHint: false`，写工具另有 `destructiveHint: true`。
 
 ### 工作空间（只读）
@@ -327,6 +327,8 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 | `jpom_system_backups` | 系统备份文件（分页） | `page`、`limit` |
 | `jpom_clusters` | 服务端集群（分页） | `page`、`limit` |
 | `jpom_log_read_list` | 受管日志文件清单（分页） | `page`、`limit` |
+| `jpom_ip_region_status` | IP 归属地数据库状态与自动更新配置（已加载库文件、大小与时间、最近一次更新结果） | — |
+| `jpom_ip_region_lookup` | 测试查询 IP 归属地（数据库未加载时返回空） | `ip` |
 
 ### 用户与审计（只读）
 
@@ -364,6 +366,8 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 | `jpom_pipeline_cancel` | 取消运行中的流水线 | `id` |
 | `jpom_ssh_project_operate` | SSH 项目启停重载（`opt`：start / stop / restart / reload） | `id`、`opt` |
 | `jpom_ssh_tunnel_operate` | SSH 隧道启停重启（`opt`：start / stop / restart） | `id`、`opt` |
+| `jpom_ip_region_save_config` | 保存 IP 归属地数据库自动更新配置（开关/周期/下载地址） | `autoUpdate?`、`updateIntervalDays?`、`v4Url?`、`v6Url?` |
+| `jpom_ip_region_update_now` | 立即下载并替换 IP 归属地数据库 | — |
 
 ### 通用 REST（只读优先）
 

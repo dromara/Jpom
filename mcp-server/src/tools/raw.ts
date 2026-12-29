@@ -89,6 +89,8 @@ export const READONLY_POST: ReadonlySet<string> = new Set<string>([
   "/system/assets/script-library/list-data",
   "/node/manage/file/version-capability",
   "/node/manage/file/version-list",
+  "/system/ip-region/status",
+  "/system/ip-region/lookup",
 ]);
 
 const MAX_PATH_LENGTH = 300;

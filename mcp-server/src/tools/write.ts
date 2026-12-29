@@ -292,4 +292,68 @@ export function registerWriteTools(server: McpServer, ctx: ToolContext): void {
       });
     },
   );
+
+  server.registerTool(
+    "jpom_ip_region_save_config",
+    {
+      title: "Save IP geolocation database configuration",
+      description:
+        "Save the IP geolocation database auto-update configuration (enable/disable, interval in days, IPv4/IPv6 download URLs). " +
+        "WRITE operation: refused unless JPOM_READ_ONLY=false. Omitted fields keep their current values.",
+      annotations: WRITE_ANNOTATIONS,
+      inputSchema: {
+        autoUpdate: z.boolean().optional().describe("Whether to update the database automatically."),
+        updateIntervalDays: z
+          .number()
+          .int()
+          .min(1)
+          .max(365)
+          .optional()
+          .describe("Update interval in days (1-365)."),
+        v4Url: z.string().optional().describe("Download URL of the IPv4 database; empty string clears it."),
+        v6Url: z.string().optional().describe("Download URL of the IPv6 database; empty string clears it."),
+      },
+    },
+    async (args) => {
+      if (ctx.config.readOnly) return writeDisabled("jpom_ip_region_save_config", "ip-region.save-config");
+      return safeToolCall(async () => {
+        const form = pickDefined(
+          {
+            autoUpdate: args.autoUpdate,
+            updateIntervalDays: args.updateIntervalDays,
+            v4Url: args.v4Url,
+            v6Url: args.v6Url,
+          },
+          ["autoUpdate", "updateIntervalDays", "v4Url", "v6Url"],
+        );
+        const response = await ctx.client.postForm("/system/ip-region/save-config", form);
+        return jsonResult(
+          { ok: true, action: "ip-region.save-config", target: form, response: response.data },
+          { maxChars: ctx.maxChars },
+        );
+      });
+    },
+  );
+
+  server.registerTool(
+    "jpom_ip_region_update_now",
+    {
+      title: "Update the IP geolocation database now",
+      description:
+        "Start downloading and replacing the IP geolocation database files from the configured URLs immediately. " +
+        "WRITE operation: refused unless JPOM_READ_ONLY=false.",
+      annotations: WRITE_ANNOTATIONS,
+      inputSchema: {},
+    },
+    async () => {
+      if (ctx.config.readOnly) return writeDisabled("jpom_ip_region_update_now", "ip-region.update-now");
+      return safeToolCall(async () => {
+        const response = await ctx.client.postForm("/system/ip-region/update-now", {});
+        return jsonResult(
+          { ok: true, action: "ip-region.update-now", response: response.data },
+          { maxChars: ctx.maxChars },
+        );
+      });
+    },
+  );
 }
