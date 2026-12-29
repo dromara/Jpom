@@ -110,6 +110,7 @@
                 <a-space>
                   <a-tag> {{ operateCodeMap[item.operateCode] || $t('i18n_1622dc9b6b') }}</a-tag>
                   <span> IP:{{ item.ip }}</span>
+                  <a-tag v-if="item.ipRegion">{{ item.ipRegion }}</a-tag>
                 </a-space>
               </a-space>
             </a-timeline-item>
@@ -137,6 +138,10 @@
                 <a-space>
                   <a-tag>{{ classFeatureMap[item.classFeature] }}</a-tag>
                   <a-tag>{{ methodFeatureMap[item.methodFeature] }}</a-tag>
+                </a-space>
+                <a-space>
+                  <span> IP:{{ item.ip }}</span>
+                  <a-tag v-if="item.ipRegion">{{ item.ipRegion }}</a-tag>
                 </a-space>
               </a-space>
             </a-timeline-item>
