@@ -32,6 +32,11 @@ public class UserLoginLogModel extends BaseUserModifyDbModel {
     private String ip;
 
     /**
+     * IP 归属地
+     */
+    private String ipRegion;
+
+    /**
      * 用户名称
      */
     private String username;

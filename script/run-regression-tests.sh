@@ -288,6 +288,8 @@ DEFAULT_TESTS=(
 	WorkspaceEnvVarControllerNodeScopeTest
 	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
 	NodeUpgradeChannelTest
+	# IP 归属地：xdb 校验/原子替换/无库降级/更新失败保留旧库（2026-12-29）
+	IpRegionServiceTest
 )
 
 MVN_BIN=${MVN:-mvn}

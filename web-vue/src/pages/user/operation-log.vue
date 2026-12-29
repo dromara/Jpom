@@ -218,6 +218,13 @@ export default {
         },
         { title: 'IP', dataIndex: 'ip' /*width: 130*/ },
         {
+          title: this.$t('i18n_33b97febc8'),
+          dataIndex: 'ipRegion',
+          ellipsis: true,
+          tooltip: true,
+          width: 160
+        },
+        {
           title: this.$t('i18n_3bf3c0a8d6'),
           dataIndex: 'nodeId',
           width: 120,

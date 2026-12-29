@@ -175,6 +175,84 @@
         </a-form>
       </a-row>
     </a-tab-pane>
+
+    <!-- IP 归属地数据库 -->
+    <a-tab-pane key="7">
+      <template #tab>
+        <span>
+          <GlobalOutlined />
+          {{ $t('i18n_6b49e5b44b') }}
+        </span>
+      </template>
+      <a-alert :message="$t('i18n_d69d8e67c1')" style="margin-top: 10px; margin-bottom: 20px" banner />
+      <a-form :model="ipRegionTemp" :label-col="{ span: 4 }" :wrapper-col="{ span: 16 }">
+        <a-form-item :label="$t('i18n_6697e4f93d')">
+          <a-switch v-model:checked="ipRegionTemp.autoUpdate" />
+        </a-form-item>
+        <a-form-item :label="$t('i18n_4602f91232')">
+          <a-input-number v-model:value="ipRegionTemp.updateIntervalDays" :min="1" :max="365" />
+        </a-form-item>
+        <a-form-item :label="$t('i18n_6e2c43642e')">
+          <a-input v-model:value="ipRegionTemp.v4Url" :placeholder="$t('i18n_f85dbba40c')" />
+        </a-form-item>
+        <a-form-item :label="$t('i18n_178de31883')">
+          <a-input v-model:value="ipRegionTemp.v6Url" :placeholder="$t('i18n_f85dbba40c')" />
+        </a-form-item>
+        <a-form-item :wrapper-col="{ offset: 4, span: 16 }">
+          <a-space>
+            <a-button type="primary" @click="saveIpRegionConfigHandler">{{ $t('i18n_be5fbbe34c') }}</a-button>
+            <a-button :loading="ipRegionStatus.updating" @click="updateIpRegionNowHandler">
+              {{ $t('i18n_2541ca4876') }}
+            </a-button>
+          </a-space>
+        </a-form-item>
+      </a-form>
+      <a-descriptions bordered size="small" :column="2" style="margin-bottom: 20px">
+        <a-descriptions-item :label="$t('i18n_6416724292')">
+          <template v-if="ipRegionStatus.v4 && ipRegionStatus.v4.exists">
+            {{ formatIpRegionSize(ipRegionStatus.v4.size) }} / {{ parseTime(ipRegionStatus.v4.lastModified) }}
+            <a-tag v-if="!ipRegionStatus.v4.valid" color="red">{{ $t('i18n_467b3e0314') }}</a-tag>
+          </template>
+          <template v-else>{{ $t('i18n_467b3e0314') }}</template>
+        </a-descriptions-item>
+        <a-descriptions-item :label="$t('i18n_146495d841')">
+          <template v-if="ipRegionStatus.v6 && ipRegionStatus.v6.exists">
+            {{ formatIpRegionSize(ipRegionStatus.v6.size) }} / {{ parseTime(ipRegionStatus.v6.lastModified) }}
+            <a-tag v-if="!ipRegionStatus.v6.valid" color="red">{{ $t('i18n_467b3e0314') }}</a-tag>
+          </template>
+          <template v-else>{{ $t('i18n_467b3e0314') }}</template>
+        </a-descriptions-item>
+        <a-descriptions-item :label="$t('i18n_06dc9b387c')" :span="2">
+          <template v-if="ipRegionStatus.lastUpdateTime">
+            {{ parseTime(ipRegionStatus.lastUpdateTime) }}
+            <a-tag :color="ipRegionStatus.lastUpdateSuccess ? 'green' : 'red'">
+              {{ ipRegionStatus.lastUpdateSuccess ? $t('i18n_55aa6366c0') : $t('i18n_930442e2f4') }}
+            </a-tag>
+            <span>{{ ipRegionStatus.lastUpdateMessage }}</span>
+          </template>
+          <template v-else>-</template>
+        </a-descriptions-item>
+      </a-descriptions>
+      <a-space style="margin-bottom: 20px">
+        <a-upload :file-list="[]" accept=".xdb" :before-upload="(file) => beforeIpRegionUpload(file, 'v4')">
+          <a-button>{{ $t('i18n_921d064a6a') }} (IPv4)</a-button>
+        </a-upload>
+        <a-upload :file-list="[]" accept=".xdb" :before-upload="(file) => beforeIpRegionUpload(file, 'v6')">
+          <a-button>{{ $t('i18n_921d064a6a') }} (IPv6)</a-button>
+        </a-upload>
+      </a-space>
+      <a-form :model="ipRegionTest" :label-col="{ span: 4 }" :wrapper-col="{ span: 16 }">
+        <a-form-item :label="$t('i18n_b6cbe6d3b7')">
+          <a-space>
+            <a-input v-model:value="ipRegionTest.ip" :placeholder="$t('i18n_9ec8646f06')" style="width: 260px" />
+            <a-button @click="lookupIpRegionHandler">{{ $t('i18n_b6cbe6d3b7') }}</a-button>
+          </a-space>
+        </a-form-item>
+        <a-form-item :label="$t('i18n_963b852b7d')">
+          <span>{{ ipRegionTest.region }}</span>
+        </a-form-item>
+      </a-form>
+    </a-tab-pane>
   </a-tabs>
 </template>
 <script>
@@ -184,11 +262,16 @@ import {
   getConfigData,
   getIpConfigData,
   getProxyConfig,
+  getIpRegionStatus,
+  lookupIpRegion,
+  saveIpRegionConfig,
   saveProxyConfig,
-  systemInfo
+  systemInfo,
+  updateIpRegionNow,
+  uploadIpRegionDatabase
 } from '@/api/system'
 import codeEditor from '@/components/codeEditor'
-import { RESTART_UPGRADE_WAIT_TIME_COUNT } from '@/utils/const'
+import { parseTime, RESTART_UPGRADE_WAIT_TIME_COUNT } from '@/utils/const'
 
 export default {
   components: {
@@ -213,6 +296,21 @@ export default {
             proxyType: 'HTTP'
           }
         ]
+      },
+
+      ipRegionStatus: {
+        v4: {},
+        v6: {}
+      },
+      ipRegionTemp: {
+        autoUpdate: true,
+        updateIntervalDays: 7,
+        v4Url: '',
+        v6Url: ''
+      },
+      ipRegionTest: {
+        ip: '',
+        region: ''
       }
     }
   },
@@ -220,6 +318,7 @@ export default {
     this.tabChange('1')
   },
   methods: {
+    parseTime,
     // load data
     loadConfitData() {
       getConfigData().then((res) => {
@@ -356,6 +455,85 @@ export default {
         }
       })
     },
+    // 加载 IP 归属地数据库状态
+    loadIpRegionStatus() {
+      getIpRegionStatus().then((res) => {
+        if (res.code === 200) {
+          this.ipRegionStatus = res.data
+          this.ipRegionTemp = {
+            autoUpdate: res.data.autoUpdate,
+            updateIntervalDays: res.data.updateIntervalDays,
+            v4Url: res.data.v4Url,
+            v6Url: res.data.v6Url
+          }
+          if (res.data.updating) {
+            setTimeout(() => {
+              this.loadIpRegionStatus()
+            }, 2000)
+          }
+        }
+      })
+    },
+    // 保存 IP 归属地数据库配置
+    saveIpRegionConfigHandler() {
+      saveIpRegionConfig(this.ipRegionTemp).then((res) => {
+        if (res.code === 200) {
+          $notification.success({
+            message: res.msg
+          })
+          this.loadIpRegionStatus()
+        }
+      })
+    },
+    // 立即更新 IP 归属地数据库
+    updateIpRegionNowHandler() {
+      updateIpRegionNow().then((res) => {
+        if (res.code === 200) {
+          $notification.info({
+            message: res.msg
+          })
+          this.ipRegionStatus.updating = true
+          setTimeout(() => {
+            this.loadIpRegionStatus()
+          }, 2000)
+        }
+      })
+    },
+    // 手动上传 IP 归属地数据库
+    beforeIpRegionUpload(file, version) {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('version', version)
+      uploadIpRegionDatabase(formData).then((res) => {
+        if (res.code === 200) {
+          $notification.success({
+            message: res.msg
+          })
+          this.loadIpRegionStatus()
+        }
+      })
+      return false
+    },
+    // 测试查询 IP 归属地
+    lookupIpRegionHandler() {
+      lookupIpRegion({ ip: this.ipRegionTest.ip }).then((res) => {
+        if (res.code === 200) {
+          this.ipRegionTest.region = res.data.region
+        }
+      })
+    },
+    formatIpRegionSize(size) {
+      if (!size) {
+        return '0 B'
+      }
+      if (size < 1024) {
+        return size + ' B'
+      }
+      if (size < 1024 * 1024) {
+        return (size / 1024).toFixed(1) + ' KB'
+      }
+      return (size / 1024 / 1024).toFixed(1) + ' MB'
+    },
     // 切换
     tabChange(activeKey) {
       if (activeKey === '1') {
@@ -365,6 +543,8 @@ export default {
       } else if (activeKey === '6') {
         //
         this.loadProxyConfig()
+      } else if (activeKey === '7') {
+        this.loadIpRegionStatus()
       }
     }
   }
