@@ -92,6 +92,11 @@ public class SshProjectExecutor {
                 return SshProjectStatus.stopped(resolve.getMessage());
             }
             script = resolve.getOutput();
+            try {
+                machineResolver.assertScriptAllowed(project, script);
+            } catch (IllegalArgumentException e) {
+                return SshProjectStatus.stopped(e.getMessage());
+            }
         } else {
             script = this.pidFileStatusScript();
         }
@@ -128,6 +133,12 @@ public class SshProjectExecutor {
         SshProjectExecuteResult resolve = scriptResolver.resolve(project, process, op);
         if (!resolve.isSuccess()) {
             return resolve;
+        }
+        // 生命周期用户脚本必须通过授权条目的禁止命令校验（与 SSH 终端/构建发布同规则）
+        try {
+            machineResolver.assertScriptAllowed(project, resolve.getOutput());
+        } catch (IllegalArgumentException e) {
+            return SshProjectExecuteResult.fail(e.getMessage());
         }
         SshProjectExecuteResult result = this.run(project, dsl, op, resolve.getOutput(), StrUtil.nullToEmpty(process.getScriptArgs()));
         if (handler != null && StrUtil.isNotEmpty(result.getOutput())) {

@@ -99,9 +99,13 @@ class SshTunnelChecksTest {
         Assertions.assertFalse(SshTunnelChecks.isListenAddress("example.com"));
         Assertions.assertFalse(SshTunnelChecks.isListenAddress(""));
         Assertions.assertTrue(SshTunnelChecks.isListenAddress("127.0.0.1"));
-        Assertions.assertTrue(SshTunnelChecks.isListenAddress("0.0.0.0"));
+        Assertions.assertTrue(SshTunnelChecks.isListenAddress("127.0.0.2"));
         Assertions.assertTrue(SshTunnelChecks.isListenAddress("localhost"));
         Assertions.assertTrue(SshTunnelChecks.isListenAddress("::1"));
+        // 只允许回环：通配地址与非回环 IP 一律拒绝
+        Assertions.assertFalse(SshTunnelChecks.isListenAddress("0.0.0.0"));
+        Assertions.assertFalse(SshTunnelChecks.isListenAddress("::"));
+        Assertions.assertFalse(SshTunnelChecks.isListenAddress("10.0.0.1"));
 
         SshTunnelModel model = this.localModel();
         model.setListenAddress("example.com");
@@ -122,10 +126,51 @@ class SshTunnelChecksTest {
     void remoteTunnelIgnoresListenAddress() {
         SshTunnelModel model = this.localModel();
         model.setType("REMOTE");
+        model.setTargetHost("10.0.0.5");
         model.setListenAddress("0.0.0.0");
         SshTunnelChecks.assertValid(model);
         // 反向转发的监听地址由目标机 sshd 的 GatewayPorts 决定
         Assertions.assertEquals("", model.getListenAddress());
+    }
+
+    @Test
+    void wildcardListenAddressRejected() {
+        SshTunnelModel local = this.localModel();
+        local.setListenAddress("0.0.0.0");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> SshTunnelChecks.assertValid(local));
+
+        SshTunnelModel dynamic = this.localModel();
+        dynamic.setType("DYNAMIC");
+        dynamic.setListenAddress("::");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> SshTunnelChecks.assertValid(dynamic));
+    }
+
+    @Test
+    void remoteTargetRestricted() {
+        for (String target : new String[]{"127.0.0.1", "localhost", "::1", "169.254.169.254", "100.64.1.2", "0.0.0.0"}) {
+            SshTunnelModel model = this.localModel();
+            model.setType("REMOTE");
+            model.setTargetHost(target);
+            Assertions.assertThrows(IllegalArgumentException.class, () -> SshTunnelChecks.assertValid(model), target);
+        }
+        for (String target : new String[]{"10.0.0.5", "192.168.1.10", "8.8.8.8", "100.128.0.1"}) {
+            SshTunnelModel model = this.localModel();
+            model.setType("REMOTE");
+            model.setTargetHost(target);
+            Assertions.assertDoesNotThrow(() -> SshTunnelChecks.assertValid(model), target);
+        }
+        Assertions.assertFalse(SshTunnelChecks.isRemoteTargetAllowed("unresolvable.invalid"));
+    }
+
+    @Test
+    void localTargetIsNotRestricted() {
+        // LOCAL 的目标由目标机 sshd 发起连接，目标机回环是合法用法
+        SshTunnelModel loopback = this.localModel();
+        loopback.setTargetHost("127.0.0.1");
+        Assertions.assertDoesNotThrow(() -> SshTunnelChecks.assertValid(loopback));
+        SshTunnelModel metadata = this.localModel();
+        metadata.setTargetHost("169.254.169.254");
+        Assertions.assertDoesNotThrow(() -> SshTunnelChecks.assertValid(metadata));
     }
 
     @Test

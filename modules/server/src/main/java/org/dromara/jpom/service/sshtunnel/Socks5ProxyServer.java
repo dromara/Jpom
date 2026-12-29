@@ -82,6 +82,11 @@ public class Socks5ProxyServer {
         InetAddress inetAddress = StrUtil.equalsIgnoreCase("localhost", this.bindAddress)
             ? InetAddress.getLoopbackAddress()
             : InetAddress.getByName(this.bindAddress);
+        if (!inetAddress.isLoopbackAddress()) {
+            // 无认证 SOCKS5 代理只允许绑定回环地址，避免暴露到服务端其它网卡
+            socket.close();
+            throw new IOException("SOCKS5 proxy only allows loopback bind address: " + this.bindAddress);
+        }
         socket.bind(new InetSocketAddress(inetAddress, this.port), 128);
         this.serverSocket = socket;
         this.running.set(true);

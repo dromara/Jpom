@@ -30,6 +30,10 @@ public class UserOperateLogV1 extends BaseWorkspaceModel {
      */
     private String ip;
     /**
+     * IP 归属地
+     */
+    private String ipRegion;
+    /**
      * 用户ip
      */
     private String userId;

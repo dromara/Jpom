@@ -109,6 +109,11 @@ public class NodeForward {
             .ifPresent(exits -> {
                 String password = Opt.ofBlankAble(machineNodeModel.getJpomPassword()).orElse(exits.getJpomPassword());
                 machineNodeModel.setJpomPassword(password);
+                // 读取路径的脱敏填充会同时清空 authorizeToken；反向隧道自动注册的机器只持有该摘要（无明文密码），
+                // 内部转发前需从库中补回，否则会按空密码计算摘要被插件端 900 拒绝
+                if (StrUtil.isEmpty(machineNodeModel.getAuthorizeToken())) {
+                    machineNodeModel.setAuthorizeToken(exits.getAuthorizeToken());
+                }
             });
         return machineNodeModel;
     }

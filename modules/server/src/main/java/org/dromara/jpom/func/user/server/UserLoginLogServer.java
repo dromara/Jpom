@@ -10,9 +10,11 @@
 package org.dromara.jpom.func.user.server;
 
 import cn.hutool.core.util.CharsetUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.ServletUtil;
 import cn.hutool.http.Header;
 import org.dromara.jpom.common.ClientIpUtil;
+import org.dromara.jpom.func.ipregion.IpRegionService;
 import org.dromara.jpom.func.user.model.UserLoginLogModel;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.user.UserModel;
@@ -20,6 +22,7 @@ import org.dromara.jpom.service.h2db.BaseDbService;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -29,6 +32,18 @@ import java.util.Map;
 @Service
 public class UserLoginLogServer extends BaseDbService<UserLoginLogModel> {
 
+    private final IpRegionService ipRegionService;
+
+    public UserLoginLogServer(IpRegionService ipRegionService) {
+        this.ipRegionService = ipRegionService;
+    }
+
+    @Override
+    public PageResultDto<UserLoginLogModel> listPage(HttpServletRequest request) {
+        PageResultDto<UserLoginLogModel> page = super.listPage(request);
+        this.fillIpRegion(page);
+        return page;
+    }
 
     /**
      * 查询指定用户的登录日志
@@ -41,7 +56,38 @@ public class UserLoginLogServer extends BaseDbService<UserLoginLogModel> {
         Map<String, String> paramMap = ServletUtil.getParamMap(request);
         // 与操作日志同口径：强制过滤，客户端不能用 modifyUser:in / %modifyUser% 叠加同字段条件
         putForcedFilter(paramMap, "modifyUser", userId);
-        return super.listPage(paramMap);
+        PageResultDto<UserLoginLogModel> page = super.listPage(paramMap);
+        this.fillIpRegion(page);
+        return page;
+    }
+
+    private void fillIpRegion(PageResultDto<UserLoginLogModel> page) {
+        if (page == null) {
+            return;
+        }
+        page.each(this::fillIpRegion);
+    }
+
+    private void fillIpRegion(UserLoginLogModel item) {
+        if (item == null || StrUtil.isBlank(item.getIp())) {
+            return;
+        }
+        if (StrUtil.isBlank(item.getIpRegion()) || "Reserved".equals(item.getIpRegion())) {
+            String region = ipRegionService.search(item.getIp());
+            if (StrUtil.isNotBlank(region)) {
+                item.setIpRegion(region);
+            }
+        }
+    }
+
+    /**
+     * 补全历史记录的 IP 归属地（不写库）
+     */
+    public void fillIpRegionList(List<UserLoginLogModel> list) {
+        if (list == null) {
+            return;
+        }
+        list.forEach(this::fillIpRegion);
     }
 
     /**
@@ -59,7 +105,9 @@ public class UserLoginLogServer extends BaseDbService<UserLoginLogModel> {
         userLoginLogModel.setSuccess(success);
         userLoginLogModel.setUseMfa(useMfa);
         userLoginLogModel.setOperateCode(operateCode);
-        userLoginLogModel.setIp(ClientIpUtil.resolve(request));
+        String ip = ClientIpUtil.resolve(request);
+        userLoginLogModel.setIp(ip);
+        userLoginLogModel.setIpRegion(ipRegionService.search(ip));
         userLoginLogModel.setUserAgent(ServletUtil.getHeader(request, Header.USER_AGENT.getValue(), CharsetUtil.CHARSET_UTF_8));
         this.insert(userLoginLogModel);
     }

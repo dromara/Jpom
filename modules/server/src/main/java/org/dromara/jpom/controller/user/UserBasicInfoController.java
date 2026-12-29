@@ -293,12 +293,14 @@ public class UserBasicInfoController extends BaseServerController {
             Entity entity = Entity.create();
             entity.set("userId", user.getId());
             List<UserOperateLogV1> operateLog = dbUserOperateLogService.queryList(entity, 10, new Order("createTimeMillis", Direction.DESC));
+            dbUserOperateLogService.fillIpRegionList(operateLog);
             jsonObject.put("operateLog", operateLog);
         }
         {
             Entity entity = Entity.create();
             entity.set("modifyUser", user.getId());
             List<UserLoginLogModel> loginLog = userLoginLogServer.queryList(entity, 10, new Order("createTimeMillis", Direction.DESC));
+            userLoginLogServer.fillIpRegionList(loginLog);
 
             jsonObject.put("loginLog", loginLog);
         }

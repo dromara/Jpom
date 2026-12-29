@@ -63,6 +63,10 @@ DEFAULT_TESTS=(
 	WhitelistRulesTest
 	# 索引 DDL 列名必须加反引号：usage 是 MySQL 保留字，裸奔会让数据库初始化中断、升级后服务起不来
 	SqlViewIndexReservedWordTest
+	# 达梦方言保留字：CONTEXT 必须加双引号（SERVER_SCRIPT_INFO.context；PR #298）
+	DialectUtilDamengTest
+	# 隧道本机 HTTP 转发：逐跳头匹配不得依赖 JVM 默认 Locale（PR #127 土耳其语 I 小写化）
+	LocalHttpTunnelHandlerLocaleTest
 	RepositoryControllerWorkspaceTest
 	# 节点被构建配置当作构建节点时删节点必须拦住（2026-12-08 群反馈：删节点后构建配置悬空、下拉为空换不了）
 	BuildNodeReferenceGuardTest
@@ -74,6 +78,8 @@ DEFAULT_TESTS=(
 	RemoteBuildSessionTest
 	# 构建「获取分支」必须用 fill=false 取仓库凭证（2.11.13 起仓库密码/私钥被脱敏导致 git 认证失败的守卫）
 	BuildInfoControllerBranchListTest
+	# 机器资产读取脱敏后 coverNodeInfo 必须补回隧道 authorizeToken（2.11.14.6 起自动注册节点状态误报授权信息错误）
+	NodeForwardCoverNodeInfoTest
 	# 容器安装的服务端不能使用本地构建：默认值/接口直传均不得绕过服务端校验，存量本地构建保留兼容
 	BuildInfoControllerDockerLocalBuildTest
 	# 构建扩展数据解析：空/非法 extraData 不得变成 500 空指针（#126 复测发现）
@@ -215,10 +221,16 @@ DEFAULT_TESTS=(
 	# SSH 项目（无插件端）接口契约 + 版本快照远端解析/过滤（构建历史快速回滚，2026-11-20）
 	SshProjectControllerTest
 	SshProjectVersionServiceTest
+	# SSH 项目归属与授权收口：跨工作空间 machineSshId 绑定、目录授权、生命周期脚本禁止命令（安全修复）
+	SshProjectServiceSaveTest
+	SshProjectMachineResolverTest
 	# 流水线事件钩子（脚本/webhook）与运行状态机（2.11.16）：事件匹配、单条失败不影响其它、终态不可被改写
 	PipelineHookDispatchTest
 	PipelineRunStateTest
 	PipelineEngineListenerTest
+	# 流水线容器构建 image 换行注入 YAML：阶段校验 + DSL 结构化构造（安全修复）
+	PipelineStageValidatorTest
+	PipelineContainerBuildRunnerSecurityTest
 	ScriptHookHandlerTest
 	# SSH 终端会话录制（asciicast v2 写入、OSC 133/633 命令标记解析）：开关关闭零产物、标记跨包解析、写入异常不影响会话
 	AsciicastTerminalRecorderTest
@@ -242,6 +254,8 @@ DEFAULT_TESTS=(
 	PipelineLogReaderRangeTest
 	# SSH 隧道（端口转发）：参数校验/端口探测、SOCKS5 报文、保存时的资产归属覆盖与端口冲突（2026-11-30）
 	SshTunnelChecksTest
+	# SSH 隧道启动入口复校 + SOCKS5 只允许回环绑定（安全修复）
+	SshTunnelManagerSecurityTest
 	Socks5ProtocolTest
 	SshTunnelModelTest
 	SshTunnelServiceSaveTest
@@ -274,6 +288,8 @@ DEFAULT_TESTS=(
 	WorkspaceEnvVarControllerNodeScopeTest
 	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
 	NodeUpgradeChannelTest
+	# IP 归属地：xdb 校验/原子替换/无库降级/更新失败保留旧库（2026-12-29）
+	IpRegionServiceTest
 )
 
 MVN_BIN=${MVN:-mvn}

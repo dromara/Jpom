@@ -11,6 +11,8 @@
 -->
 <template>
   <div class="pipeline-canvas">
+    <!-- 空白处按住拖动平移画布：放大后节点超出可视区能拖回来；节点本身仍可拖拽排序。
+         滚轮保持不缩放（避免劫持页面滚动），Ctrl+滚轮由 vue-flow 的缩放激活键处理 -->
     <VueFlow
       :id="flowId"
       v-model:nodes="nodes"
@@ -19,7 +21,7 @@
       :min-zoom="0.3"
       :max-zoom="1.6"
       :nodes-draggable="true"
-      :pan-on-drag="false"
+      :pan-on-drag="true"
       :zoom-on-scroll="false"
       :node-drag-threshold="1"
       :nodes-connectable="false"

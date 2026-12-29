@@ -131,6 +131,7 @@ declare module 'vue' {
     FilterBar: typeof import('./../components/filterBar/index.vue')['default']
     FolderAddOutlined: typeof import('@ant-design/icons-vue')['FolderAddOutlined']
     FullscreenOutlined: typeof import('@ant-design/icons-vue')['FullscreenOutlined']
+    GlobalOutlined: typeof import('@ant-design/icons-vue')['GlobalOutlined']
     HighlightOutlined: typeof import('@ant-design/icons-vue')['HighlightOutlined']
     HolderOutlined: typeof import('@ant-design/icons-vue')['HolderOutlined']
     HomeOutlined: typeof import('@ant-design/icons-vue')['HomeOutlined']
