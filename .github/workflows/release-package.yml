@@ -46,6 +46,44 @@ name: release-package
 # 安全：R2 凭据只从 secrets 注入，绝不落盘/打印；POC 用 target_prefix=ci-test（不写正式目录）。
 
 on:
+  # 被 release.yml 编排直接调用（单一 run、不产生重复构建/重复上传）；也可手工 workflow_dispatch 单独触发。
+  workflow_call:
+    inputs:
+      channel:
+        description: '发布渠道：release | beta（auto 兼容，按 ref 推导）'
+        type: string
+        required: false
+        default: auto
+      version:
+        description: '版本号（建议显式传；空则按 ref/tag 文件推导）'
+        type: string
+        required: false
+        default: ''
+      ref:
+        description: '构建的 git ref（release 传 tag，beta 传 beta 分支；空=调用方 ref）'
+        type: string
+        required: false
+        default: ''
+      target_prefix:
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        type: boolean
+        required: false
+        default: false
+      deep_verify:
+        type: boolean
+        required: false
+        default: false
+      legacy_zip:
+        type: boolean
+        required: false
+        default: false
+      publish:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       channel:
@@ -97,7 +135,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-package-${{ github.ref_name }}-${{ inputs.version || 'auto' }}
+  # 组键按版本归一：tag push（ref_name=vX）、workflow_dispatch（inputs.version=X）与 workflow_call 必须同一组，
+  # 否则会并发写同一 R2 目录导致回验大小/sha1 不一致（2.11.17 发版实测）。
+  group: release-package-${{ github.ref_type == 'tag' && github.ref_name || (inputs.version && format('v{0}', inputs.version)) || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -120,6 +160,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       - name: 解析发布元数据
         id: meta
@@ -133,7 +175,7 @@ jobs:
           # 过渡期双产物默认值：workflow_dispatch 显式输入优先，push 事件回退仓库变量（默认 true）。
           # 注意：JPOM_LEGACY_ZIP 只传给 meta 脚本，不要设为 workflow 级 env——否则会被 r2-upload-ci.sh 当作
           #       隐式开关，导致 legacy_zip=false 时仍上传 zip。
-          INPUT_LEGACY_ZIP: ${{ github.event_name == 'workflow_dispatch' && (inputs.legacy_zip && 'true' || 'false') || '' }}
+          INPUT_LEGACY_ZIP: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && (inputs.legacy_zip && 'true' || 'false') || '' }}
           JPOM_LEGACY_ZIP: ${{ vars.JPOM_LEGACY_ZIP || 'false' }}
         run: bash script/release-ci-meta.sh
 
@@ -439,6 +481,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       - name: 下载构建产物
         uses: actions/download-artifact@v4

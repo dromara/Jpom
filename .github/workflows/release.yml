@@ -1,0 +1,589 @@
+# Copyright (c) 2019 Of Him Code Technology Studio
+# Jpom is licensed under Mulan PSL v2.
+# You can use this software according to the terms and conditions of the Mulan PSL v2.
+# You may obtain a copy of Mulan PSL v2 at:
+# 			 http://license.coscl.org.cn/MulanPSL2
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+# See the Mulan PSL v2 for more details.
+name: release
+
+# 一键发版（workflow_dispatch）：Jpom 稳定版 / beta 全流程编排（在 GitHub Actions 完成，本机不需要）。
+#
+# 阶段：
+#   prepare     校验版本号 / CHANGELOG 段（含 ------ 分隔）/ tag 不存在，输出 version/tag/渠道
+#   bump        合并 dev→master（beta：dev→beta）→ 补 CHANGELOG 日期 → replaceVersion.sh
+#               → 回归单测 + Go 门禁 → commit（commit release|beta <version>）→（release 才打 tag）
+#               → 先 Gitee 后 GitHub 双推并逐仓校验 SHA
+#   package     调用 release-package.yml（workflow_call：构建+校验+冒烟+上传 R2；release 传 publish=true）
+#   docs        更新文档站版本/更新日志/下载页（DOCS_TOKEN；缺失时跳过并提示）
+#   gitee-release  Gitee Release + 附件（GITEE_TOKEN；仅 release）
+#   backmerge   master→beta→dev（beta：beta→dev）并双推
+#   verify      R2 产物 200 / 文档站含版本（轮询）/ Release 存在
+#
+# 发版前置（人工准备，workflow 不生成）：
+#   release：先在 master 提交 `## <version>-release (YYYY-MM-DD)` 的 CHANGELOG.md 段；
+#   beta   ：先在 dev 提交 `## <version>-beta` 的 CHANGELOG-BETA.md 段；
+#   两个分支都需与远端同步（本 workflow 只做合并与提交，不拉取本地变更）。
+# 说明：推送用 GITHUB_TOKEN（不会触发其他 workflow），package 用 workflow_call 在同一个 run 里完成，
+#       避免 tag push 与 dispatch 并发写 R2（2.11.17 发版踩过；release-package 的并发组已按版本归一）。
+# 相关：本机兜底 script/release.sh；打包上传见 release-package.yml。
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: '发布渠道：release（稳定版）| beta（预发布）'
+        type: choice
+        options: [release, beta]
+        default: release
+      version:
+        description: '目标版本（留空按 tag.*.txt 推导：release=patch+1；beta=当前稳定版.下一个序号）'
+        type: string
+        required: false
+      dry_run:
+        description: '只校验并打印计划，不合并/不提交/不推送/不构建'
+        type: boolean
+        default: false
+      publish_docs:
+        description: '发布后更新文档站（需要 DOCS_TOKEN secret；缺失时跳过并提示）'
+        type: boolean
+        default: true
+      skip_tests:
+        description: '跳过回归单测与 Go 门禁（仅紧急兜底用，默认不勾选）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release-${{ inputs.channel }}-${{ inputs.version || 'auto' }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '18'
+  JAVA_VERSION: '8'
+  JPOM_DOWNLOAD_BASE: ${{ vars.JPOM_DOWNLOAD_BASE || 'https://pub-a46506c7e8ff43fabc4c1ce8e5faffcb.r2.dev' }}
+  GITEE_REPO: dromara/Jpom
+  GH_REPO: dromara/Jpom
+
+jobs:
+  prepare:
+    name: 校验版本与 CHANGELOG
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      channel: ${{ steps.meta.outputs.channel }}
+      target_branch: ${{ steps.meta.outputs.target_branch }}
+      source_branch: ${{ steps.meta.outputs.source_branch }}
+      suffix: ${{ steps.meta.outputs.suffix }}
+      changelog_file: ${{ steps.meta.outputs.changelog_file }}
+      package_ref: ${{ steps.meta.outputs.package_ref }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 计算版本并校验 CHANGELOG 段
+        id: meta
+        shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          channel="${INPUT_CHANNEL}"
+          version="${INPUT_VERSION:-}"
+          dry_run="${INPUT_DRY_RUN:-false}"
+          git fetch origin --tags --quiet \
+            +refs/heads/dev:refs/remotes/origin/dev \
+            +refs/heads/beta:refs/remotes/origin/beta \
+            +refs/heads/master:refs/remotes/origin/master
+          if [ "${channel}" = "release" ]; then
+            old=$(git show origin/master:script/tag.release.txt | tr -d ' \r\n')
+            IFS=. read -r maj min pat <<<"${old}"
+            expected="${maj}.${min}.$((pat + 1))"
+            version="${version:-${expected}}"
+            if [ "${version}" != "${expected}" ]; then
+              echo "::error::release 版本号应为 ${expected}（当前稳定版 ${old} 的下一个 patch），收到 ${version}；跳版请走本机 release.sh --force-version"
+              exit 1
+            fi
+            target=master; source=dev; suffix=release; changelog=CHANGELOG.md; changelog_ref=origin/master
+            tag="v${version}"
+            package_ref="${tag}"
+            if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+              echo "::error::GitHub 上已存在 tag ${tag}，拒绝重复发布"
+              exit 1
+            fi
+          else
+            old_stable=$(git show origin/beta:script/tag.release.txt | tr -d ' \r\n')
+            old_beta=$(git show origin/beta:script/tag.beta.txt | tr -d ' \r\n')
+            seq=0
+            case "${old_beta}" in "${old_stable}".*) seq="${old_beta#"${old_stable}".}" ;; esac
+            [[ "${seq}" =~ ^[0-9]+$ ]] || seq=0
+            expected="${old_stable}.$((seq + 1))"
+            version="${version:-${expected}}"
+            if ! [[ "${version}" =~ ^${old_stable}\.[0-9]+$ ]]; then
+              echo "::error::beta 版本号应为 ${old_stable}.N，收到 ${version}"
+              exit 1
+            fi
+            new_seq="${version#"${old_stable}".}"
+            if [ "${new_seq}" -le "${seq}" ]; then
+              echo "::error::beta 序号必须大于当前 ${old_beta}，收到 ${version}"
+              exit 1
+            fi
+            target=beta; source=dev; suffix=beta; changelog=CHANGELOG-BETA.md; changelog_ref=origin/dev
+            tag=""
+            package_ref=beta
+          fi
+          cl="${RUNNER_TEMP}/changelog-check.md"
+          git show "${changelog_ref}:${changelog}" > "${cl}"
+          if ! grep -qE "^## ${version}-${suffix}([[:space:]]|$)" "${cl}"; then
+            echo "::error::${changelog_ref}:${changelog} 缺少 \"## ${version}-${suffix}\" 段；release 段需人工整理并提交到 master，beta 段需在 dev 提交"
+            exit 1
+          fi
+          python3 - "${cl}" "${version}" "${suffix}" <<'PY'
+          import re, sys
+          text = open(sys.argv[1], encoding='utf-8').read()
+          ver, suf = sys.argv[2:4]
+          m = re.search(r'^## %s-%s([ \t]|$)' % (re.escape(ver), re.escape(suf)), text, re.M)
+          if not m:
+              sys.exit('找不到段落：## %s-%s' % (ver, suf))
+          rest = text[m.end():]
+          nxt = re.search(r'^## ', rest, re.M)
+          body = rest[:nxt.start()] if nxt else rest
+          if not re.search(r'^------[ \t]*$', body, re.M):
+              sys.exit('CHANGELOG 段 "## %s-%s" 未以 "------" 分隔（docs 同步依赖该行截断）' % (ver, suf))
+          PY
+          {
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "channel=${channel}"
+            echo "target_branch=${target}"
+            echo "source_branch=${source}"
+            echo "suffix=${suffix}"
+            echo "changelog_file=${changelog}"
+            echo "package_ref=${package_ref}"
+            echo "dry_run=${dry_run}"
+          } >>"$GITHUB_OUTPUT"
+          echo "渠道=${channel} 版本=${version} tag=${tag:-无} 目标=${target} 源=${source}"
+          if [ "${dry_run}" = "true" ]; then
+            {
+              echo "## [dry-run] 发版计划"
+              echo "- 渠道：${channel}"
+              echo "- 版本：${version}（tag：${tag:-无}）"
+              echo "- 合并：${source} → ${target}"
+              echo "- CHANGELOG：${changelog}（已校验段落）"
+              echo "- 后续步骤（bump/package/docs/gitee-release/backmerge/verify）将被跳过"
+            } >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  bump:
+    name: 合并 + 版本 + 提交 + 双推
+    needs: prepare
+    if: ${{ needs.prepare.outputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - name: 检出代码（目标分支）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.target_branch }}
+
+      - name: 合并源分支
+        shell: bash
+        env:
+          SOURCE: ${{ needs.prepare.outputs.source_branch }}
+          TARGET: ${{ needs.prepare.outputs.target_branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin "+refs/heads/${SOURCE}:refs/remotes/origin/${SOURCE}"
+          git checkout -B "${TARGET}" "origin/${TARGET}"
+          if ! git merge --no-ff -m "Merge branch '${SOURCE}'" "origin/${SOURCE}"; then
+            echo "::error::合并 ${SOURCE} → ${TARGET} 存在冲突，请在本机解决后重试（或走本机 script/release.sh）"
+            git merge --abort || true
+            exit 1
+          fi
+          echo "合并完成：$(git log -1 --pretty='%h %s')"
+
+      - name: 补 CHANGELOG 日期
+        shell: bash
+        env:
+          CHANGELOG_FILE: ${{ needs.prepare.outputs.changelog_file }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SUFFIX: ${{ needs.prepare.outputs.suffix }}
+        run: |
+          set -euo pipefail
+          python3 - "${CHANGELOG_FILE}" "${VERSION}" "${SUFFIX}" <<'PY'
+          import datetime, re, sys, zoneinfo
+          path, ver, suf = sys.argv[1:4]
+          today = datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d')
+          text = open(path, encoding='utf-8').read()
+          pat = re.compile(r'^(## %s-%s)(?:\s*\([0-9-]+\))?\s*$' % (re.escape(ver), re.escape(suf)), re.M)
+          if not pat.search(text):
+              sys.exit('找不到段落 ## %s-%s' % (ver, suf))
+          text = pat.sub(lambda m: '%s (%s)' % (m.group(1), today), text, count=1)
+          open(path, 'w', encoding='utf-8').write(text)
+          print('CHANGELOG 日期已更新：', today)
+          PY
+
+      - name: 设置 JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: '**/pom.xml'
+
+      - name: 替换版本号
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+        run: |
+          set -euo pipefail
+          bash script/replaceVersion.sh "${VERSION}" "${CHANNEL}"
+          find . -type f \( -name '*.bak' -o -name 'pom.xml.versionsBackup' \) -print -delete
+
+      - name: 回归单元测试
+        if: ${{ inputs.skip_tests != true }}
+        shell: bash
+        run: bash script/run-regression-tests.sh
+
+      - name: 设置 Go
+        if: ${{ inputs.skip_tests != true }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go-agent/go.sum
+
+      - name: Go 门禁（build/vet/test/gofmt）
+        if: ${{ inputs.skip_tests != true }}
+        working-directory: go-agent
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build ./...
+          go vet ./...
+          go test ./...
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "以下文件未 gofmt："
+            gofmt -l .
+            exit 1
+          fi
+
+      - name: 提交并打 tag
+        id: commit
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git add -A
+          if git diff --cached --quiet; then
+            echo "::error::没有可提交的变更（版本替换未产生变化？）"
+            exit 1
+          fi
+          git commit -m "commit ${CHANNEL} ${VERSION}"
+          if [ -n "${TAG}" ]; then
+            git tag "${TAG}"
+          fi
+          echo "commit=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+          echo "提交完成：$(git log -1 --pretty='%h %s')"
+
+      - name: 双推（先 Gitee 后 GitHub）并逐仓校验
+        shell: bash
+        env:
+          TARGET: ${{ needs.prepare.outputs.target_branch }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::error::缺少 GITEE_TOKEN secret，无法双推 Gitee"
+            exit 1
+          fi
+          commit=$(git rev-parse HEAD)
+          cat > "${RUNNER_TEMP}/askpass.sh" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *sername*) printf '%s\n' "${GITEE_USERNAME:-}" ;;
+            *) printf '%s\n' "${GITEE_TOKEN:-}" ;;
+          esac
+          EOF
+          chmod +x "${RUNNER_TEMP}/askpass.sh"
+          gitee_url="https://gitee.com/${GITEE_REPO}.git"
+          GIT_ASKPASS="${RUNNER_TEMP}/askpass.sh" GIT_TERMINAL_PROMPT=0 git push "${gitee_url}" "HEAD:refs/heads/${TARGET}"
+          if [ -n "${TAG}" ]; then
+            GIT_ASKPASS="${RUNNER_TEMP}/askpass.sh" GIT_TERMINAL_PROMPT=0 git push "${gitee_url}" "refs/tags/${TAG}"
+          fi
+          got=$(GIT_ASKPASS="${RUNNER_TEMP}/askpass.sh" GIT_TERMINAL_PROMPT=0 git ls-remote "${gitee_url}" "refs/heads/${TARGET}" | awk '{print $1}' | head -1)
+          if [ "${got}" != "${commit}" ]; then
+            echo "::error::Gitee ${TARGET} SHA=${got}，期望 ${commit}"
+            exit 1
+          fi
+          if [ -n "${TAG}" ]; then
+            got_tag=$(GIT_ASKPASS="${RUNNER_TEMP}/askpass.sh" GIT_TERMINAL_PROMPT=0 git ls-remote "${gitee_url}" "refs/tags/${TAG}" | awk '{print $1}' | head -1)
+            if [ "${got_tag}" != "${commit}" ]; then
+              echo "::error::Gitee tag ${TAG} SHA=${got_tag}，期望 ${commit}"
+              exit 1
+            fi
+          fi
+          git push origin "HEAD:refs/heads/${TARGET}"
+          if [ -n "${TAG}" ]; then
+            git push origin "refs/tags/${TAG}"
+          fi
+          gh_sha=$(git ls-remote origin "refs/heads/${TARGET}" | awk '{print $1}' | head -1)
+          if [ "${gh_sha}" != "${commit}" ]; then
+            echo "::error::GitHub ${TARGET} SHA=${gh_sha}，期望 ${commit}"
+            exit 1
+          fi
+          echo "双推校验通过：${TARGET}${TAG:+ + tag ${TAG}} = ${commit}"
+
+  package:
+    name: 构建 + 校验 + 冒烟 + 上传 R2
+    needs: [prepare, bump]
+    if: ${{ needs.prepare.outputs.dry_run != 'true' }}
+    uses: ./.github/workflows/release-package.yml
+    with:
+      channel: ${{ needs.prepare.outputs.channel }}
+      version: ${{ needs.prepare.outputs.version }}
+      ref: ${{ needs.prepare.outputs.package_ref }}
+      legacy_zip: false
+      deep_verify: false
+      publish: ${{ needs.prepare.outputs.channel == 'release' }}
+    secrets: inherit
+
+  docs:
+    name: 更新文档站
+    needs: [prepare, package]
+    if: ${{ needs.prepare.outputs.dry_run != 'true' && inputs.publish_docs }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      updated: ${{ steps.docs.outputs.updated }}
+    steps:
+      - name: 更新文档站（DOCS_TOKEN + docs 仓 release-docs-ci.sh）
+        id: docs
+        shell: bash
+        env:
+          DOCS_TOKEN: ${{ secrets.DOCS_TOKEN }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DOCS_TOKEN:-}" ]; then
+            echo "::warning::未配置 DOCS_TOKEN secret，跳过 docs 更新（不阻塞发布）"
+            echo "updated=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docs_dir="${RUNNER_TEMP}/jpom-docs"
+          rm -rf "${docs_dir}"
+          if ! git clone --depth 1 --branch main \
+            "https://${DOCS_TOKEN}@github.com/bwcx-jzy/jpom-docs.git" "${docs_dir}"; then
+            echo "::warning::clone jpom-docs 失败（检查 DOCS_TOKEN 权限），跳过 docs 更新（不阻塞发布）"
+            echo "updated=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ ! -f "${docs_dir}/script/release-docs-ci.sh" ]; then
+            echo "::notice::docs 仓尚无 script/release-docs-ci.sh，跳过 docs 更新"
+            echo "updated=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changelog_file="${RUNNER_TEMP}/release-changelog.md"
+          if [ "${CHANNEL}" = "release" ]; then
+            curl -fsSL --retry 3 --retry-delay 2 -o "${changelog_file}" \
+              "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/v${VERSION}/CHANGELOG.md" || true
+          else
+            curl -fsSL --retry 3 --retry-delay 2 -o "${changelog_file}" \
+              "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/beta/CHANGELOG-BETA.md" || true
+          fi
+          git -C "${docs_dir}" config user.name "github-actions[bot]"
+          git -C "${docs_dir}" config user.email "github-actions[bot]@users.noreply.github.com"
+          (
+            cd "${docs_dir}"
+            args=(--channel "${CHANNEL}" --version "${VERSION}" --no-legacy-zip --online-ext tar.gz)
+            [ -s "${changelog_file}" ] && args+=(--changelog-file "${changelog_file}")
+            bash script/release-docs-ci.sh "${args[@]}"
+          )
+          git -C "${docs_dir}" add -A
+          if git -C "${docs_dir}" diff --cached --quiet; then
+            echo "::notice::docs 无变更（该版本可能已更新过）"
+            echo "updated=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git -C "${docs_dir}" commit -m "commit ${VERSION} update docs pages"
+          git -C "${docs_dir}" push origin main
+          echo "updated=true" >>"$GITHUB_OUTPUT"
+          echo "::notice::docs 已推送 main，GitHub Pages 将自动构建发布"
+
+  gitee-release:
+    name: Gitee Release
+    needs: [prepare, package]
+    if: ${{ needs.prepare.outputs.dry_run != 'true' && needs.prepare.outputs.channel == 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码（tag）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: 创建/更新 Gitee Release 并上传附件
+        shell: bash
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          JPOM_DOWNLOAD_BASE: ${{ env.JPOM_DOWNLOAD_BASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::error::缺少 GITEE_TOKEN secret"
+            exit 1
+          fi
+          bash script/release-gitee-ci.sh --version "${VERSION}" --repo "${GITEE_REPO}" --public-base "${JPOM_DOWNLOAD_BASE}"
+
+  backmerge:
+    name: 回合并（master→beta→dev）
+    needs: [prepare, bump, package, docs, gitee-release]
+    if: ${{ always() && needs.prepare.outputs.dry_run != 'true' && needs.bump.result == 'success' && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码（目标分支）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.target_branch }}
+
+      - name: 合并回下游并双推
+        shell: bash
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          GITEE_USERNAME: ${{ secrets.GITEE_USERNAME }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin --tags --quiet \
+            +refs/heads/dev:refs/remotes/origin/dev \
+            +refs/heads/beta:refs/remotes/origin/beta \
+            +refs/heads/master:refs/remotes/origin/master
+          cat > "${RUNNER_TEMP}/askpass.sh" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *sername*) printf '%s\n' "${GITEE_USERNAME:-}" ;;
+            *) printf '%s\n' "${GITEE_TOKEN:-}" ;;
+          esac
+          EOF
+          chmod +x "${RUNNER_TEMP}/askpass.sh"
+          gitee_url="https://gitee.com/${GITEE_REPO}.git"
+          push_both() {
+            local branch="$1"
+            local commit
+            commit=$(git rev-parse HEAD)
+            GIT_ASKPASS="${RUNNER_TEMP}/askpass.sh" GIT_TERMINAL_PROMPT=0 git push "${gitee_url}" "HEAD:refs/heads/${branch}"
+            git push origin "HEAD:refs/heads/${branch}"
+            local got_gh
+            got_gh=$(git ls-remote origin "refs/heads/${branch}" | awk '{print $1}' | head -1)
+            if [ "${got_gh}" != "${commit}" ]; then
+              echo "::error::GitHub ${branch} SHA=${got_gh}，期望 ${commit}"
+              exit 1
+            fi
+            local got_gitee
+            got_gitee=$(GIT_ASKPASS="${RUNNER_TEMP}/askpass.sh" GIT_TERMINAL_PROMPT=0 git ls-remote "${gitee_url}" "refs/heads/${branch}" | awk '{print $1}' | head -1)
+            if [ "${got_gitee}" != "${commit}" ]; then
+              echo "::error::Gitee ${branch} SHA=${got_gitee}，期望 ${commit}"
+              exit 1
+            fi
+            echo "回合并双推通过：${branch} = ${commit}"
+          }
+          if [ "${CHANNEL}" = "release" ]; then
+            git checkout -B beta origin/beta
+            git merge --ff-only origin/master
+            push_both beta
+            git checkout -B dev origin/dev
+            git merge --ff-only beta
+            push_both dev
+          else
+            git checkout -B dev origin/dev
+            git merge --ff-only origin/beta
+            push_both dev
+          fi
+
+  verify:
+    name: 发布后校验
+    needs: [prepare, package, docs, gitee-release, backmerge]
+    if: ${{ always() && needs.prepare.outputs.dry_run != 'true' && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: R2 产物可访问（200）
+        shell: bash
+        env:
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          for f in "server-${VERSION}-release.tar.gz" "server-${VERSION}-release.tar.gz.sha1" "agent-${VERSION}-release.tar.gz" "agent-${VERSION}-release.tar.gz.sha1"; do
+            url="${JPOM_DOWNLOAD_BASE}/${CHANNEL}/${VERSION}/${f}"
+            code=$(curl -s -o /dev/null -w '%{http_code}' -I --max-time 20 "${url}")
+            echo "R2 ${f}: HTTP ${code}"
+            if [ "${code}" != "200" ]; then
+              echo "::error::R2 产物不可访问：${url}"
+              exit 1
+            fi
+          done
+
+      - name: 文档站含版本（轮询，最长约 5 分钟）
+        if: ${{ inputs.publish_docs && needs.docs.outputs.updated == 'true' }}
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          ok=0
+          for i in $(seq 1 15); do
+            c1=$(curl -fsSL --max-time 20 https://jpom.top/pages/changelog/new/ 2>/dev/null || true)
+            c2=$(curl -fsSL --max-time 20 https://jpom.top/pages/all-downloads/ 2>/dev/null || true)
+            if printf '%s' "${c1}" | grep -q "${VERSION}" && printf '%s' "${c2}" | grep -q "${VERSION}"; then ok=1; break; fi
+            sleep 20
+          done
+          if [ "${ok}" != "1" ]; then
+            echo "::error::文档站尚未包含 ${VERSION}（更新日志页或下载页）"
+            exit 1
+          fi
+          echo "文档站已包含 ${VERSION}"
+
+      - name: Release 存在（release 渠道）
+        if: ${{ needs.prepare.outputs.channel == 'release' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release view "v${VERSION}" --repo "${GH_REPO}" >/dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://gitee.com/api/v5/repos/${GITEE_REPO}/releases/tags/v${VERSION}")
+          echo "Gitee Release API HTTP ${code}"
+          if [ "${code}" != "200" ]; then
+            echo "::error::Gitee Release v${VERSION} 不存在（HTTP ${code}）"
+            exit 1
+          fi
+          echo "GitHub Release 与 Gitee Release 均存在"
