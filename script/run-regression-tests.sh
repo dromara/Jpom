@@ -286,8 +286,12 @@ DEFAULT_TESTS=(
 	AgentIsolationDiagnosticsTest
 	# 脚本模板同步的节点归属：nodeIds 批量入口必须按当前工作空间解析节点，跨空间节点在落库/转发前拒绝，删除时跳过脏数据（VC-CVD-02496）
 	ScriptControllerNodeSyncScopeTest
+	# 脚本模板悬空绑定：节点已不存在时编辑弹窗保持可编辑（nodeMissing），跨空间节点仍只读
+	ScriptControllerMissingNodeTest
 	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
 	WorkspaceEnvVarControllerNodeScopeTest
+	# 节点「解绑」与「删除」共用引用校验：存在脚本模板/项目缓存时不可解绑，否则留下悬空 nodeIds
+	NodeEditControllerUnbindRefGuardTest
 	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
 	NodeUpgradeChannelTest
 	# IP 归属地：xdb 校验/原子替换/无库降级/更新失败保留旧库（2026-12-29）

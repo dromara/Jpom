@@ -293,7 +293,7 @@
             :placeholder="$t('i18n_a03ea1e864')"
             mode="multiple"
           >
-            <a-select-option v-for="item in nodeList" :key="item.id" :value="item.id">
+            <a-select-option v-for="item in selectNodeList" :key="item.id" :value="item.id">
               {{ item.name }}
             </a-select-option>
           </a-select>
@@ -568,6 +568,8 @@ export default {
       list: [],
       temp: {},
       nodeList: [],
+      // 脚本里绑定了但节点记录已不存在的失效绑定（接口 nodeMissing），作为可移除选项并进下拉
+      missingNodes: [],
       editScriptVisible: false,
       drawerTitle: '',
       drawerConsoleVisible: false,
@@ -688,6 +690,12 @@ export default {
     activePage() {
       return this.$attrs.routerUrl === this.$route.path
     },
+    selectNodeList() {
+      // 已选中的失效绑定（节点已不存在）保留为可移除标签；移除后不再出现在下拉里
+      const chosen = (this.temp && this.temp.chooseNode) || []
+      const missing = this.missingNodes.filter((item) => chosen.includes(item.id))
+      return missing.length ? [...missing, ...this.nodeList] : this.nodeList
+    },
 
     rowSelection() {
       return {
@@ -751,6 +759,7 @@ export default {
     createScript() {
       this.temp = {}
       this.commandParams = []
+      this.missingNodes = []
       this.editScriptVisible = true
       this.getAllNodeList()
     },
@@ -773,6 +782,10 @@ export default {
             global: data.workspaceId === 'GLOBAL',
             workspaceId: ''
           }
+          // 失效绑定（节点已不存在）以接口给的名字出现，用户可以在下拉里移除它后保存
+          this.missingNodes = (res.data.nodeList || [])
+            .filter((item) => item.nodeMissing)
+            .map((item) => ({ id: item.nodeId, name: item.nodeName }))
           this.editScriptVisible = true
           this.getAllNodeList()
         }
