@@ -32,7 +32,7 @@
         <template v-if="column.dataIndex === 'versionId'">
           <a-space>
             <span>{{ record.versionId }}</span>
-            <a-tag v-if="isCurrent(record)" color="#52c41a">{{ $t('i18n_34601006f4') }}</a-tag>
+            <a-tag v-if="isCurrent(record)" color="green">{{ $t('i18n_34601006f4') }}</a-tag>
             <a-tag v-if="record.exist === false" color="red">{{ $t('i18n_9a4c8b7e51') }}</a-tag>
           </a-space>
         </template>

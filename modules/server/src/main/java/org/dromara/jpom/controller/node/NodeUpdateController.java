@@ -25,6 +25,7 @@ import org.dromara.jpom.common.*;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.version.RemoteVersions;
 import org.dromara.jpom.common.update.AgentEngine;
+import org.dromara.jpom.common.update.AgentPackageFormat;
 import org.dromara.jpom.common.update.AgentPackageInfo;
 import org.dromara.jpom.common.update.AgentPackageResolver;
 import org.dromara.jpom.common.update.AgentUpgradeOverview;
@@ -186,7 +187,9 @@ public class NodeUpdateController extends BaseServerController {
     @Feature(method = MethodFeature.UPLOAD)
     public IJsonMessage<String> uploadAgent(String sliceId,
                                             Integer totalSlice,
-                                            String fileSumMd5) throws IOException {
+                                            String fileSumMd5,
+                                            String engine,
+                                            String platform) throws IOException {
         File agentPath = serverConfig.getAgentPath();
 
         File userTempPath = serverConfig.getUserTempPath();
@@ -194,30 +197,52 @@ public class NodeUpdateController extends BaseServerController {
         FileUtil.move(successFile, agentPath, true);
         //
         String path = FileUtil.file(agentPath, successFile.getName()).getAbsolutePath();
-        // 解析压缩包
-        File file = JpomManifest.zipFileFind(path, Type.Agent, agentPath.getAbsolutePath());
-        path = FileUtil.getAbsolutePath(file);
-        // Go 升级容器：按容器结构校验（旧 Server 的 checkJpomJar 要求 Main-Class 可从 jar 根加载，
-        // 容器空壳 class 位于 BOOT-INF/classes 时无法加载，这里不依赖该检查）
-        if (AgentPackageResolver.isGoContainer(file)) {
+        // Go 插件端包：新格式是 tar.gz 发布包（按包布局 + 二进制 trailer 校验），旧格式是升级容器
+        // （容器内 go-agent/agent.json；旧 Server 的 checkJpomJar 要求 Main-Class 可从 jar 根加载，
+        // 容器空壳 class 位于 BOOT-INF/classes 时无法加载，这里不依赖该检查）。载体按文件头判定，
+        // 不看扩展名：改名后的包不会因为后缀被静默存进另一个槽位。
+        // 注意：这一步必须早于 JpomManifest.zipFileFind——后者按 Java 发布包布局找 lib/agent*.jar，
+        // Go 发布包（tar.gz）里没有该结构，先 zipFileFind 会把合法的 Go 包当成「不是安装包」拒掉
+        AgentPackageFormat format = AgentPackageFormat.detect(FileUtil.file(path));
+        if (format == AgentPackageFormat.TAR_GZ || AgentPackageResolver.isGoContainer(FileUtil.file(path))) {
+            File file = FileUtil.file(path);
+            String invalidKey = format == AgentPackageFormat.TAR_GZ
+                ? "i18n.invalid_go_agent_upgrade_package.9c3e"
+                : "i18n.invalid_go_agent_upgrade_container.0755";
             AgentPackageInfo packageInfo;
             try {
                 packageInfo = AgentPackageResolver.inspectPackage(file);
             } catch (IOException e) {
                 FileUtil.del(path);
-                return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_container.0755"), e.getMessage()));
+                return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get(invalidKey), e.getMessage()));
             }
-            // 升级容器必须声明平台且存在对应平台的可执行文件；旧容器（未声明 platform）保持旧结构校验
+            // 平台来自包内容（trailer / agent.json）；旧容器（未声明 platform）保持旧结构校验
             String expectedPlatform = AgentPackageResolver.normalizePlatform(packageInfo.getPlatform());
-            String containerError = AgentPackageResolver.validateGoContainer(file, expectedPlatform);
-            if (containerError != null) {
+            // 用户显式选择了目标类型/平台时先校验：避免「选 Go 包却上传了 Java 包」被静默存到别的槽位
+            IJsonMessage<String> declareError = this.checkDeclaredPackage(engine, platform, AgentEngine.GO, expectedPlatform);
+            if (declareError != null) {
                 FileUtil.del(path);
-                return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.invalid_go_agent_upgrade_container.0755"), containerError));
+                return declareError;
+            }
+            String packageError = packageInfo.isGoPackage()
+                ? AgentPackageResolver.validateGoPackage(file, expectedPlatform)
+                : AgentPackageResolver.validateGoContainer(file, expectedPlatform);
+            if (packageError != null) {
+                FileUtil.del(path);
+                return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get(invalidKey), packageError));
             }
             agentPackageService.save(AgentEngine.GO, file, packageInfo.getVersion(), packageInfo.getTimeStamp(), expectedPlatform);
             return JsonMessage.success(I18nMessageUtil.get("i18n.upload_success.a769"));
         }
+        // 解析压缩包（Java 插件端发布包：zip 里找 lib/agent*.jar，jar 直接用）
+        File file = JpomManifest.zipFileFind(path, Type.Agent, agentPath.getAbsolutePath());
+        path = FileUtil.getAbsolutePath(file);
         // Java 插件端升级包：保持原有 checkJpomJar 校验与保存行为
+        IJsonMessage<String> declaredError = this.checkDeclaredPackage(engine, platform, AgentEngine.JAVA, null);
+        if (declaredError != null) {
+            FileUtil.del(path);
+            return declaredError;
+        }
         JsonMessage<Tuple> error = JpomManifest.checkJpomJar(path, Type.Agent, false);
         if (!error.success()) {
             FileUtil.del(path);
@@ -228,6 +253,41 @@ public class NodeUpdateController extends BaseServerController {
         return JsonMessage.success(I18nMessageUtil.get("i18n.upload_success.a769"));
     }
 
+    /**
+     * 校验用户声明的升级包类型/平台与实际识别结果是否一致
+     *
+     * <p>用户在前端选定「Java 升级包 / Go 升级容器（平台）」再上传时，服务端按包内容识别类型；
+     * 两者不一致说明选错了入口，此时拒绝保存，避免把包静默写入另一个槽位（Go 每平台只保留一份，
+     * 写错平台会顶掉原平台的包）。未声明（自动识别）时保持原有行为。</p>
+     *
+     * @param declaredEngine 用户声明的引擎（java/go，可空）
+     * @param declaredPlatform 用户声明的平台（可空）
+     * @param actualEngine 实际识别出的引擎
+     * @param actualPlatform 实际识别出的平台（Java 为 null）
+     * @return 不一致时返回错误响应，一致/未声明返回 null
+     */
+    private IJsonMessage<String> checkDeclaredPackage(String declaredEngine, String declaredPlatform,
+                                                      AgentEngine actualEngine, String actualPlatform) {
+        if (StrUtil.isBlank(declaredEngine)) {
+            return null;
+        }
+        AgentEngine declare = StrUtil.equalsIgnoreCase(declaredEngine, AgentEngine.GO.name()) ? AgentEngine.GO : AgentEngine.JAVA;
+        if (declare != actualEngine) {
+            return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.upload_agent_engine_mismatch.e7e8"),
+                declare.getDisplay(), actualEngine.getDisplay()));
+        }
+        if (declare != AgentEngine.GO || StrUtil.isBlank(declaredPlatform)) {
+            return null;
+        }
+        String expected = AgentPackageResolver.normalizePlatform(declaredPlatform);
+        String actual = AgentPackageResolver.normalizePlatform(actualPlatform);
+        if (!StrUtil.equals(expected, actual)) {
+            return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.upload_agent_platform_mismatch.dbb8"),
+                expected, StrUtil.blankToDefault(actual, "-")));
+        }
+        return null;
+    }
+
     private void saveAgentFile(Tuple data) {
         File file = data.get(3);
         AgentPackageInfo packageInfo = null;
@@ -236,8 +296,9 @@ public class NodeUpdateController extends BaseServerController {
         } catch (IOException e) {
             log.warn(I18nMessageUtil.get("i18n.parse_jar.a26e"), e);
         }
-        if (packageInfo != null && packageInfo.isGoContainer()) {
-            // Go 升级容器（兼容旧数据：历史上传可能未做分类）：与 Java 升级包分开保存，记录平台
+        if (packageInfo != null && packageInfo.isGoAgentPackage()) {
+            // Go 插件端包（tar.gz 发布包或旧容器；兼容旧数据：历史上传可能未做分类）：
+            // 与 Java 升级包分开保存，记录平台
             agentPackageService.save(AgentEngine.GO, file, packageInfo.getVersion(), packageInfo.getTimeStamp(),
                 AgentPackageResolver.normalizePlatform(packageInfo.getPlatform()));
             return;

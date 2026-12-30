@@ -104,6 +104,22 @@ func dslHasProcess(config map[string]any, op string) bool {
 	return dslProcess(config, op) != nil
 }
 
+// dslScriptID 读取指定流程的 scriptId。
+func dslScriptID(config map[string]any, op string) string {
+	return GetString(dslProcess(config, op), "scriptId")
+}
+
+// dslScriptContent 读取指定流程的内联 script 正文。
+func dslScriptContent(config map[string]any, op string) string {
+	return GetString(dslProcess(config, op), "script")
+}
+
+// dslHasScriptSource 判断流程是否配置了脚本来源：内联 script 或 scriptId 任意一个非空
+// （等价 DslYmlDto.BaseProcess#hasScriptSource，保存校验与运行解析共用）。
+func dslHasScriptSource(config map[string]any, op string) bool {
+	return strings.TrimSpace(dslScriptContent(config, op)) != "" || strings.TrimSpace(dslScriptID(config, op)) != ""
+}
+
 // dslExecPath 读取 run.execPath。
 func dslExecPath(config map[string]any) string {
 	run := yamlMap(config["run"])
@@ -128,6 +144,33 @@ func dslAutoBackToFile(config map[string]any) (bool, bool) {
 	return GetBool(cfg, "autoBackToFile"), true
 }
 
+// scriptTagDelimiters 是标记两侧可能出现的括号/引号（Java 与 Go 插件端共用同一组字符）。
+const scriptTagDelimiters = "()[]{}<>\"'‘’“”（）［］【】"
+
+// NormalizeScriptTag 归一化脚本库标记：去掉 G@ 前缀与两侧的括号/引号。
+func NormalizeScriptTag(scriptID string) string {
+	tag := strings.TrimSpace(scriptID)
+	if len(tag) >= 2 && strings.HasPrefix(strings.ToUpper(tag), "G@") {
+		tag = strings.TrimSpace(tag[2:])
+	}
+	for {
+		r := []rune(tag)
+		changed := false
+		if len(r) > 0 && strings.ContainsRune(scriptTagDelimiters, r[0]) {
+			r = r[1:]
+			changed = true
+		}
+		if len(r) > 0 && strings.ContainsRune(scriptTagDelimiters, r[len(r)-1]) {
+			r = r[:len(r)-1]
+			changed = true
+		}
+		tag = strings.TrimSpace(string(r))
+		if !changed {
+			return tag
+		}
+	}
+}
+
 // resolvedDslScript 解析后的流程脚本。
 type resolvedDslScript struct {
 	Kind string // file/script/library
@@ -138,7 +181,7 @@ type resolvedDslScript struct {
 // resolveDslScript 解析流程脚本（等价 DslScriptServer.resolveProcessScript）。
 //
 // 返回值：响应 JSON（status/msg/type/scriptId）、脚本内容、错误消息。
-func (r *Runtime) resolveDslScript(info map[string]any, process map[string]any) (map[string]any, resolvedDslScript, error) {
+func (r *Runtime) resolveDslScript(info map[string]any, process map[string]any, op string) (map[string]any, resolvedDslScript, error) {
 	lang := r.Lang()
 	result := map[string]any{"status": false}
 	if process == nil {
@@ -147,15 +190,24 @@ func (r *Runtime) resolveDslScript(info map[string]any, process map[string]any) 
 		result["msg"] = msg
 		return result, resolvedDslScript{}, err
 	}
-	scriptID := GetString(process, "scriptId")
+	// 内联脚本：非空即用，优先于 scriptId（与 internal/dsl 执行链同一顺序）。
+	// 判定用 TrimSpace（只含空白视为未填），落盘用原文（与 Java 插件端逐字一致）。
+	if inline := GetString(process, "script"); strings.TrimSpace(inline) != "" {
+		result["status"] = true
+		result["type"] = "inline"
+		return result, resolvedDslScript{Kind: "inline", Data: inline}, nil
+	}
+	scriptID := strings.TrimSpace(GetString(process, "scriptId"))
 	if scriptID == "" {
-		err := ValidationKey(keyScriptTemplateIDNeeded)
+		// 与插件端 DSL 执行一致：点名是哪个流程没填
+		err := ValidationKey(keyDslProcessScriptIDMissing, op)
 		_, msg := LocalizeError(lang, err)
 		result["msg"] = msg
 		return result, resolvedDslScript{}, err
 	}
 	if strings.HasPrefix(strings.ToLower(scriptID), "g@") {
-		libraryID := scriptID[2:]
+		// 与执行路径共用同一套归一化：括号/引号不是标记的一部分
+		libraryID := NormalizeScriptTag(scriptID)
 		content, err := os.ReadFile(filepath.Join(r.Options.BaseDir, "data", "global-script", libraryID+".json"))
 		if err == nil {
 			var library map[string]any
@@ -166,7 +218,7 @@ func (r *Runtime) resolveDslScript(info map[string]any, process map[string]any) 
 				return result, resolvedDslScript{Kind: "library", Data: GetString(library, "script")}, nil
 			}
 		}
-		scriptErr := ValidationKeySuffix(keyScriptLibraryNotExist, libraryID)
+		scriptErr := ValidationKey(keyScriptLibraryNotExist, libraryID)
 		_, msg := LocalizeError(lang, scriptErr)
 		result["msg"] = msg
 		return result, resolvedDslScript{}, scriptErr
@@ -225,7 +277,7 @@ func (r *Runtime) DslProcessInfo(info map[string]any) (bool, []map[string]any, e
 	canReload := dslHasProcess(config, OpReload)
 	list := make([]map[string]any, 0, 4)
 	for _, op := range []string{OpStart, OpStop, OpRestart, OpReload} {
-		result, _, _ := r.resolveDslScript(info, dslProcess(config, op))
+		result, _, _ := r.resolveDslScript(info, dslProcess(config, op), op)
 		result["process"] = op
 		list = append(list, result)
 	}
@@ -301,7 +353,7 @@ func (r *Runtime) dslExecute(info, original map[string]any, op string, writeLog 
 	if process == nil {
 		return -1, nil, ValidationKey(keyDslNotConfigured, op)
 	}
-	result, script, resolveErr := r.resolveDslScript(info, process)
+	result, script, resolveErr := r.resolveDslScript(info, process, op)
 	if resolveErr != nil {
 		return -1, nil, resolveErr
 	}

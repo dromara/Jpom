@@ -156,7 +156,7 @@ func (m *Manager) ReferenceReplace(context string) (string, error) {
 				return "", err
 			}
 			if !exists {
-				return "", fmt.Errorf("%s%s", i18n.T(i18n.DefaultLang(), "i18n.missing_script_library_message.be9a"), tag)
+				return "", fmt.Errorf("%s", i18n.T(i18n.DefaultLang(), "i18n.missing_script_library_message.be9a", tag))
 			}
 			script = stringField(item, "script")
 			cache[tag] = script

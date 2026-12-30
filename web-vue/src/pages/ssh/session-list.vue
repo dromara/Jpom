@@ -31,7 +31,7 @@
       @refresh="getSessionList"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="getSessionList" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%machineSshName%']"
             :placeholder="$t('i18n_2638c0984b')"
@@ -69,18 +69,17 @@
           >
             <a-select-option v-for="(val, key) in statusMap" :key="key">{{ val }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="getSessionList">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button
-            type="primary"
-            danger
-            :disabled="!tableSelections || tableSelections.length <= 0"
-            @click="handleBatchDelete"
-          >
-            {{ $t('i18n_7fb62b3011') }}
-          </a-button>
-        </a-space>
+          <template #actions>
+            <a-button
+              type="primary"
+              danger
+              :disabled="!tableSelections || tableSelections.length <= 0"
+              @click="handleBatchDelete"
+            >
+              {{ $t('i18n_7fb62b3011') }}
+            </a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'machineSshName'">
@@ -232,6 +231,11 @@ export default {
     this.getSessionList()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getSessionList()
+    },
     // 获取会话录制列表
     getSessionList(pointerEvent) {
       this.listQuery.page = pointerEvent?.altKey || pointerEvent?.ctrlKey ? 1 : this.listQuery.page

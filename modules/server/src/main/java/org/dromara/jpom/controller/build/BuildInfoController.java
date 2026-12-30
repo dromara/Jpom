@@ -31,6 +31,7 @@ import org.dromara.jpom.build.BuildUtil;
 import org.dromara.jpom.build.DockerYmlDsl;
 import org.dromara.jpom.build.ResultDirFileAction;
 import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.common.JpomManifest;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.update.AgentEngine;
@@ -48,6 +49,8 @@ import org.dromara.jpom.model.data.BuildInfoModel;
 import org.dromara.jpom.model.data.FtpModel;
 import org.dromara.jpom.model.data.NodeModel;
 import org.dromara.jpom.model.data.RepositoryModel;
+import org.dromara.jpom.func.whitelist.WhitelistChannelMigration;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.data.SshProjectModel;
 import org.dromara.jpom.model.enums.BuildMode;
@@ -109,6 +112,7 @@ public class BuildInfoController extends BaseServerController {
     private final MachineNodeServer machineNodeServer;
     private final SshProjectService sshProjectService;
     private final RepositoryAccessService repositoryAccessService;
+    private final WhitelistChannelService whitelistChannelService;
 
     public BuildInfoController(DbBuildHistoryLogService dbBuildHistoryLogService,
                                SshService sshService, FtpService ftpService,
@@ -122,7 +126,8 @@ public class BuildInfoController extends BaseServerController {
                                NodeService nodeService,
                                MachineNodeServer machineNodeServer,
                                SshProjectService sshProjectService,
-                               RepositoryAccessService repositoryAccessService) {
+                               RepositoryAccessService repositoryAccessService,
+                               WhitelistChannelService whitelistChannelService) {
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.sshService = sshService;
         this.ftpService = ftpService;
@@ -137,6 +142,7 @@ public class BuildInfoController extends BaseServerController {
         this.machineNodeServer = machineNodeServer;
         this.sshProjectService = sshProjectService;
         this.repositoryAccessService = repositoryAccessService;
+        this.whitelistChannelService = whitelistChannelService;
     }
 
     /**
@@ -305,7 +311,10 @@ public class BuildInfoController extends BaseServerController {
                 log.warn("query build node info failed: {}", nodeModel.getId(), e);
             }
             item.put("engine", engine);
+            // online 为历史字段：语义一直是「能否承担构建」，与节点是否在线无关，保留给老前端
             item.put("online", supportBuild);
+            // buildable 为新字段，明确表达「能否承担构建」，前端优先读它（只增不改，兼容老客户端）
+            item.put("buildable", supportBuild);
             result.add(item);
         }
         return JsonMessage.success("", result);
@@ -409,10 +418,19 @@ public class BuildInfoController extends BaseServerController {
             Assert.notNull(buildInfoModel, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
         }
         buildInfoModel = ObjectUtil.defaultIfNull(buildInfoModel, new BuildInfoModel());
+        // 容器安装的服务端不能使用本地构建：前端只在向导里把选项置灰，默认值和接口直传仍可能带 Local。
+        // 新建或从其它方式切到本地构建一律拒绝；存量本地构建（历史上已保存）保持可编辑、可执行，避免破坏既有配置。
+        if (buildMode == BuildMode.Local.getCode() && this.inDocker()) {
+            boolean existingLocal = StrUtil.isNotEmpty(id)
+                && BuildMode.normalize(buildInfoModel.getBuildMode(), buildInfoModel.getBuildNodeId()) == BuildMode.Local.getCode();
+            Assert.state(existingLocal, I18nMessageUtil.get("i18n.container_local_build_unsupported.7c1e"));
+        }
         // 设置参数
         Opt.ofBlankAble(webhook).ifPresent(s -> Validator.validateMatchRegex(RegexPool.URL_HTTP, s, I18nMessageUtil.get("i18n.invalid_webhooks_address.d836")));
         Opt.ofBlankAble(aliasCode).ifPresent(s -> Validator.validateGeneral(s, I18nMessageUtil.get("i18n.alias_code_validation.8b99")));
         //
+        // 构建定时执行会在服务端主机跑构建脚本：表达式变更要求执行权限
+        this.requireExecuteForScheduledExecution(request, autoBuildCron, buildInfoModel.getAutoBuildCron());
         buildInfoModel.setAutoBuildCron(this.checkCron(autoBuildCron));
         buildInfoModel.setWebhook(webhook);
         buildInfoModel.setRepositoryId(repositoryId);
@@ -483,6 +501,14 @@ public class BuildInfoController extends BaseServerController {
         return JsonMessage.success(I18nMessageUtil.get("i18n.modify_success.69be"), buildInfoModel.getId());
     }
 
+    /**
+     * 当前服务端是否以容器方式安装（官方镜像带 JPOM_PKG 环境变量）
+     * <p>独立方法便于单测覆盖；判定口径与 check-system 的 inDocker 一致。</p>
+     */
+    protected boolean inDocker() {
+        return JpomManifest.isInDocker();
+    }
+
     private void checkDocker(String script, HttpServletRequest request) {
         String workspaceId = buildInfoService.getCheckUserWorkspace(request);
         DockerYmlDsl build = DockerYmlDsl.build(script);
@@ -518,9 +544,11 @@ public class BuildInfoController extends BaseServerController {
             SshModel sshServiceItem = sshService.getByKey(releaseMethodDataIdItem, request);
             Assert.notNull(sshServiceItem, I18nMessageUtil.get("i18n.no_corresponding_ssh_item.2deb"));
             //
+            WhitelistChannelService channelService = this.whitelistChannelService;
             if (releasePath.startsWith(StrUtil.SLASH)) {
-                // 以根路径开始
-                List<String> fileDirs = sshServiceItem.fileDirs();
+                // 以根路径开始（目录来自授权条目，历史字段只在迁移未完成时兜底）
+                List<String> fileDirs = channelService.sshDirs(sshServiceItem.getWorkspaceId(), sshServiceItem.getMachineSshId(),
+                    sshServiceItem::fileDirs);
                 Assert.notEmpty(fileDirs, sshServiceItem.getName() + I18nMessageUtil.get("i18n.ssh_unauthorized_directory.df78"));
 
                 boolean find = false;
@@ -538,8 +566,10 @@ public class BuildInfoController extends BaseServerController {
                 //return JsonMessage.getString(405, "请输入发布命令");
                 String[] commands = StrUtil.splitToArray(releaseCommand, StrUtil.LF);
 
+                List<String> deniedCommands = channelService.sshDenyCommands(sshServiceItem.getWorkspaceId(), sshServiceItem.getMachineSshId(),
+                    () -> WhitelistChannelMigration.splitCommands(sshServiceItem.getNotAllowedCommand()));
                 for (String commandItem : commands) {
-                    boolean checkInputItem = SshModel.checkInputItem(sshServiceItem, commandItem);
+                    boolean checkInputItem = SshModel.checkInputItem(deniedCommands, commandItem);
                     Assert.state(checkInputItem, sshServiceItem.getName() + I18nMessageUtil.get("i18n.publish_command_contains_forbidden_command.097d"));
                 }
             }
@@ -570,8 +600,9 @@ public class BuildInfoController extends BaseServerController {
             Assert.notNull(ftpServiceItem, I18nMessageUtil.get("i18n.no_ftp_item.8e39"));
             //
             if (releasePath.startsWith(StrUtil.SLASH)) {
-                // 以根路径开始
-                List<String> fileDirs = ftpServiceItem.fileDirs();
+                // 以根路径开始（目录来自授权条目，历史字段只在迁移未完成时兜底）
+                List<String> fileDirs = this.whitelistChannelService.ftpDirs(ftpServiceItem.getWorkspaceId(),
+                    ftpServiceItem.getMachineFtpId(), ftpServiceItem::fileDirs);
                 Assert.notEmpty(fileDirs, ftpServiceItem.getName() + I18nMessageUtil.get("i18n.ftp_unauthorized_directory.df73"));
 
                 boolean find = false;

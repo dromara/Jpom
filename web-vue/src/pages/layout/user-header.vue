@@ -977,7 +977,7 @@ export default {
       // 检验表单
       this.$refs['userForm'].validate().then(() => {
         const tempData = Object.assign({}, this.temp)
-        delete tempData.token, delete tempData.md5Token
+        ;(delete tempData.token, delete tempData.md5Token)
         this.confirmLoading = true
         editUserInfo(tempData)
           .then((res) => {

@@ -64,7 +64,8 @@
       "
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <!-- 筛选项走 FilterBar：查询(default)/重置(text)/主操作(primary) 三层，primary 只留给「新增」 -->
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             allow-clear
@@ -136,45 +137,27 @@
             :placeholder="$t('i18n_c972010694')"
             @press-enter="loadData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <template v-if="tableSelections && tableSelections.length">
-            <a-dropdown>
-              <template #overlay>
-                <a-menu>
-                  <a-menu-item key="1" @click="batchBuild"> {{ $t('i18n_67e3d3e09c') }} </a-menu-item>
-                  <a-menu-item key="2" @click="batchCancel"> {{ $t('i18n_32112950da') }} </a-menu-item>
-                  <a-menu-item key="3" @click="handleBatchDelete">
-                    {{ $t('i18n_7fb62b3011') }}
-                  </a-menu-item>
-                </a-menu>
-              </template>
-              <a-button type="primary"> {{ $t('i18n_7f7c624a84') }}<DownOutlined /> </a-button>
-            </a-dropdown>
-          </template>
-          <a-tooltip v-else :title="$t('i18n_98357846a2')">
-            <a-button :disabled="true" type="primary"> {{ $t('i18n_7f7c624a84') }} <DownOutlined /> </a-button>
-          </a-tooltip>
-
-          <!-- <a-button v-if="!layout" type="primary" @click="changeLayout">
-            <template #icon>
-              <LayoutOutlined v-if="layoutType === 'card'" />
-              <TableOutlined v-else />
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <template v-if="tableSelections && tableSelections.length">
+              <a-dropdown>
+                <template #overlay>
+                  <a-menu>
+                    <a-menu-item key="1" @click="batchBuild"> {{ $t('i18n_67e3d3e09c') }} </a-menu-item>
+                    <a-menu-item key="2" @click="batchCancel"> {{ $t('i18n_32112950da') }} </a-menu-item>
+                    <a-menu-item key="3" @click="handleBatchDelete">
+                      {{ $t('i18n_7fb62b3011') }}
+                    </a-menu-item>
+                  </a-menu>
+                </template>
+                <a-button> {{ $t('i18n_7f7c624a84') }}<DownOutlined /> </a-button>
+              </a-dropdown>
             </template>
-            {{ layoutType === 'card' ? '卡片' : '表格' }}
-          </a-button>
-
-          <a-statistic-countdown
-            v-if="!choose"
-            format=" s 秒"
-            title="刷新倒计时"
-            :value="countdownTime"
-            @finish="silenceLoadData"
-          />
-          -->
-        </a-space>
+            <a-tooltip v-else :title="$t('i18n_98357846a2')">
+              <a-button :disabled="true"> {{ $t('i18n_7f7c624a84') }} <DownOutlined /> </a-button>
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #cardBodyCell="{ item }">
         <a-card :head-style="{ padding: '0 6px' }" :body-style="{ padding: '10px' }">
@@ -231,7 +214,7 @@
             <a-col :span="6" class="title text-overflow-hidden">{{ $t('i18n_b5d0091ae3') }}:</a-col>
             <a-col :span="18" class="content text-overflow-hidden">
               <a-tag v-if="item.buildId <= 0">-</a-tag>
-              <a-tag v-else color="#108ee9" @click="handleBuildLog(item)">#{{ item.buildId }}</a-tag>
+              <a-tag v-else color="blue" @click="handleBuildLog(item)">#{{ item.buildId }}</a-tag>
             </a-col>
           </a-row>
 
@@ -400,7 +383,7 @@
         <template v-else-if="column.dataIndex === 'buildId'">
           <a-tooltip placement="topLeft" :title="text + ` ( ${$t('i18n_aac62bc255')} ) `">
             <span v-if="record.buildId <= 0"></span>
-            <a-tag v-else color="#108ee9" @click="handleBuildLog(record)">#{{ text }}</a-tag>
+            <a-tag v-else color="blue" @click="handleBuildLog(record)">#{{ text }}</a-tag>
           </a-tooltip>
         </template>
         <template v-else-if="column.tooltip">
@@ -755,6 +738,7 @@ import {
   getBranchList,
   deleteatchBuild
 } from '@/api/build-info'
+import { getRepositoryInfo } from '@/api/repository'
 import { getDispatchProject } from '@/api/dispatch'
 
 import {
@@ -806,6 +790,7 @@ export default {
       statusColor,
       branchTagList: [],
       branchList: [],
+      branchRequestId: 0,
       temp: {},
       // 页面控制变量
       editBuildVisible: 0,
@@ -870,15 +855,15 @@ export default {
           ellipsis: true
         },
         {
-          title: this.$t('i18n_7dfcab648d'),
-          dataIndex: 'resultDirFile',
+          title: this.$t('i18n_db9296212a'),
+          dataIndex: 'autoBuildCron',
           width: 100,
           ellipsis: true,
           tooltip: true
         },
         {
-          title: this.$t('i18n_db9296212a'),
-          dataIndex: 'autoBuildCron',
+          title: this.$t('i18n_7dfcab648d'),
+          dataIndex: 'resultDirFile',
           width: 100,
           ellipsis: true,
           tooltip: true
@@ -962,6 +947,12 @@ export default {
   methods: {
     CHANGE_PAGE,
 
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
+
     // PAGE_DEFAULT_SHOW_TOTAL,
     // getCachePageLimit,
     // 分组数据
@@ -1039,18 +1030,24 @@ export default {
       this.editSteps = 2
       this.temp = { id: record.id, buildEnvParameter: record.buildEnvParameter }
     },
-    loadBranchListById(id) {
+    async loadBranchListById(id, checkRepoType = false) {
+      const requestId = ++this.branchRequestId
       this.branchList = []
       this.branchTagList = []
-      const params = {
-        repositoryId: id
-      }
-      getBranchList(params).then((res) => {
-        if (res.code === 200) {
+      if (!id) return
+      try {
+        if (checkRepoType) {
+          const repo = await getRepositoryInfo({ id })
+          if (requestId !== this.branchRequestId || repo.code !== 200 || repo.data?.repoType !== 0) return
+        }
+        const res = await getBranchList({ repositoryId: id })
+        if (requestId === this.branchRequestId && res.code === 200) {
           this.branchList = res.data?.branch || []
           this.branchTagList = res.data?.tags || []
         }
-      })
+      } catch {
+        // 请求失败由拦截器提示，保留当前选择，允许手动刷新
+      }
     },
     // 删除
     handleDelete(record) {
@@ -1141,9 +1138,8 @@ export default {
     showBuildConfirm(record) {
       this.temp = Object.assign({}, record)
       this.buildConfirmVisible = true
-      this.branchList = []
-      this.branchTagList = []
-      //
+      // SVN 构建固定使用 trunk，Git 也可能存在同名分支
+      this.loadBranchListById(record.repositoryId, record.branchName === 'trunk')
       try {
         const extraData = JSON.parse(record.extraData) || {}
         this.temp = {

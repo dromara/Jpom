@@ -41,7 +41,7 @@ public class FtpControllerDeleteGuardTest {
     }
 
     private FtpController controller(BuildInfoService buildInfoService, FtpService ftpService) {
-        return new FtpController(ftpService, mock(MachineFtpServer.class), buildInfoService);
+        return new FtpController(ftpService, mock(MachineFtpServer.class), buildInfoService, null);
     }
 
     @Test

@@ -43,7 +43,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -69,18 +69,16 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-
-          <a-button
-            type="primary"
-            :disabled="!tableSelections || !tableSelections.length"
-            @click="syncToWorkspaceShow"
-            >{{ $t('i18n_398ce396cd') }}</a-button
-          >
-          <a-button type="primary" @click="toSshTabs">{{ $t('i18n_848c07af9b') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button
+              type="primary"
+              :disabled="!tableSelections || !tableSelections.length"
+              @click="syncToWorkspaceShow"
+              >{{ $t('i18n_398ce396cd') }}</a-button
+            >
+            <a-button type="primary" @click="toSshTabs">{{ $t('i18n_848c07af9b') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -229,7 +227,7 @@
                 </a-menu>
               </template>
             </a-dropdown>
-            <template v-if="record.fileDirs">
+            <template v-if="hasChannelFileDirs(record)">
               <a-button size="small" type="primary" @click="handleFile(record)">{{ $t('i18n_2a0c4740f1') }}</a-button>
             </template>
             <template v-else>
@@ -237,6 +235,8 @@
                 <a-button size="small" type="primary" :disabled="true">{{ $t('i18n_2a0c4740f1') }}</a-button>
               </a-tooltip>
             </template>
+            <!-- 授权只有「配置管理 → 授权管理 → SSH/FTP 通道」一个写入口，这里做直达（只读视图 + 去维护） -->
+            <a-button size="small" type="link" @click="goChannelGrant">{{ $t('i18n_wl_ssh_grant') }}</a-button>
 
             <a-dropdown>
               <a @click="(e) => e.preventDefault()">
@@ -430,6 +430,7 @@ import {
   formatPercent
 } from '@/utils/const'
 import { getWorkSpaceListAll } from '@/api/workspace'
+import { openGrantManage } from '@/utils/grant-link'
 
 import { mapState } from 'pinia'
 import { useUserStore } from '@/stores/user'
@@ -607,6 +608,22 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    // 通道授权目录（响应字段，来源为授权条目；旧字段仅兼容历史响应）
+    hasChannelFileDirs(record) {
+      const dirs = (record && (record.channelFileDirs || record.fileDirs)) || []
+      return Array.isArray(dirs) ? dirs.length > 0 : String(dirs).length > 2
+    },
+
+    // 授权直达：目录/后缀/禁止命令统一在「配置管理 → 授权管理 → SSH/FTP 通道」维护（单一写入口）
+    goChannelGrant() {
+      openGrantManage(this.$router, { usage: 'SSH_FILE_DIR' })
+    },
+
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     formatPercent2Number,
     renderSize,
     formatPercent,

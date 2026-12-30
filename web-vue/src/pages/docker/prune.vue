@@ -40,7 +40,7 @@
         :label="$t('i18n_44d13f7017')"
       >
         <template #help
-          ><a-tag color="#f50"> {{ $t('i18n_1775ff0f26') }},{{ $t('i18n_143d8d3de5') }}</a-tag>
+          ><a-tag color="orange"> {{ $t('i18n_1775ff0f26') }},{{ $t('i18n_143d8d3de5') }}</a-tag>
         </template>
         <a-tooltip :title="$t('i18n_a37c573d7b')">
           <a-input v-model:value="pruneForm.until" :placeholder="`${$t('i18n_f8f20c1d1e')}`" />

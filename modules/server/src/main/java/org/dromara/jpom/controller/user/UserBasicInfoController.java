@@ -13,7 +13,6 @@ import cn.hutool.cache.impl.TimedCache;
 import cn.hutool.core.collection.CollStreamUtil;
 import cn.hutool.core.lang.RegexPool;
 import cn.hutool.core.lang.Validator;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
 import cn.hutool.db.sql.Direction;
@@ -57,6 +56,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -122,6 +122,10 @@ public class UserBasicInfoController extends BaseServerController {
         boolean bindMfa = userService.hasBindMfa(userModel.getId());
         map.put("bindMfa", bindMfa);
         map.put("forceMfa", userConfig.isForceMfa());
+        // 能力下发：各工作空间当前用户持有的方法列表，前端据此禁用无权限的操作（服务端仍实时校验）
+        Map<String, Object> capabilities = new HashMap<>(2);
+        capabilities.put("workspaces", userBindWorkspaceService.capabilities(userModel));
+        map.put("capabilities", capabilities);
         return JsonMessage.success("", map);
     }
 
@@ -166,7 +170,7 @@ public class UserBasicInfoController extends BaseServerController {
     public IJsonMessage<String> sendCode(@ValidatorItem(value = ValidatorRule.EMAIL, msg = "i18n.invalid_email_format.7526") String email) {
         MailAccountModel config = systemParametersServer.getConfig(MailAccountModel.ID, MailAccountModel.class);
         Assert.notNull(config, I18nMessageUtil.get("i18n.admin_email_not_configured.ecb8"));
-        int randomInt = RandomUtil.randomInt(1000, 9999);
+        int randomInt = CryptoUtil.randomInt(1000, 9999);
         try {
             String title = I18nMessageUtil.get("i18n.jpom_verification_code.5b5b");
             EmailUtil.send(email, title, StrUtil.format(I18nMessageUtil.get("i18n.verification_code_is.5af5"), randomInt));
@@ -289,12 +293,14 @@ public class UserBasicInfoController extends BaseServerController {
             Entity entity = Entity.create();
             entity.set("userId", user.getId());
             List<UserOperateLogV1> operateLog = dbUserOperateLogService.queryList(entity, 10, new Order("createTimeMillis", Direction.DESC));
+            dbUserOperateLogService.fillIpRegionList(operateLog);
             jsonObject.put("operateLog", operateLog);
         }
         {
             Entity entity = Entity.create();
             entity.set("modifyUser", user.getId());
             List<UserLoginLogModel> loginLog = userLoginLogServer.queryList(entity, 10, new Order("createTimeMillis", Direction.DESC));
+            userLoginLogServer.fillIpRegionList(loginLog);
 
             jsonObject.put("loginLog", loginLog);
         }

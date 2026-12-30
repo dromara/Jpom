@@ -9,6 +9,9 @@
  */
 package org.dromara.jpom.controller.node.manage;
 
+import org.dromara.jpom.func.whitelist.service.WhitelistResolveService;
+import org.dromara.jpom.func.whitelist.WhitelistConst;
+import org.dromara.jpom.func.whitelist.WhitelistEntry;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.date.DatePattern;
@@ -97,6 +100,7 @@ public class ProjectManageControl extends BaseServerController {
     private final DbBuildHistoryLogService dbBuildHistoryLogService;
     private final ServerConfig serverConfig;
     private final WhitelistDirectoryService whitelistDirectoryService;
+    private final WhitelistResolveService whitelistResolveService;
     private final PipelineReferenceFinder pipelineReferenceFinder;
 
     public ProjectManageControl(OutGivingServer outGivingServer,
@@ -108,6 +112,7 @@ public class ProjectManageControl extends BaseServerController {
                                 DbBuildHistoryLogService dbBuildHistoryLogService,
                                 ServerConfig serverConfig,
                                 WhitelistDirectoryService whitelistDirectoryService,
+                                WhitelistResolveService whitelistResolveService,
                                 PipelineReferenceFinder pipelineReferenceFinder) {
         this.outGivingServer = outGivingServer;
         this.logReadServer = logReadServer;
@@ -118,6 +123,7 @@ public class ProjectManageControl extends BaseServerController {
         this.dbBuildHistoryLogService = dbBuildHistoryLogService;
         this.serverConfig = serverConfig;
         this.whitelistDirectoryService = whitelistDirectoryService;
+        this.whitelistResolveService = whitelistResolveService;
         this.pipelineReferenceFinder = pipelineReferenceFinder;
     }
 
@@ -143,6 +149,24 @@ public class ProjectManageControl extends BaseServerController {
         Assert.state(exists, I18nMessageUtil.get("i18n.no_corresponding_data_or_permission.1291"));
     }
 
+    /**
+     * 该空间是否已有项目在用这个路径（存量兼容：在用即视为已授权，不再要求先配条目）
+     *
+     * @param workspaceId 工作空间
+     * @param field       whitelistDirectory / logPath
+     * @param value       路径
+     * @return true 已有项目在使用
+     */
+    private boolean inUseByProject(String workspaceId, String field, String value) {
+        if (StrUtil.hasEmpty(workspaceId, value)) {
+            return false;
+        }
+        Entity where = Entity.create();
+        where.set("workspaceId", workspaceId);
+        where.set(field, value);
+        return CollUtil.isNotEmpty(projectInfoCacheService.listByEntity(where, false));
+    }
+
     @Feature(method = MethodFeature.LIST)
     @RequestMapping(value = "getProjectData.json", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<JSONObject> getProjectData(@ValidatorItem String id, HttpServletRequest request) {
@@ -162,7 +186,25 @@ public class ProjectManageControl extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     @RequestMapping(value = "project-access-list", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<String>> projectAccessList() {
-        List<String> jsonArray = whitelistDirectoryService.getProjectDirectory(getNode());
+        NodeModel node = getNode();
+        List<String> jsonArray = new ArrayList<>();
+        if (node != null) {
+            try {
+                // 下拉只列「本空间生效」的目录：插件端物理文件是机器并集，直接列出来会让用户选到别的空间的目录
+                jsonArray = whitelistResolveService.entries(node.getWorkspaceId(), node.getMachineId(), WhitelistConst.USAGE_PROJECT_PATH)
+                    .stream()
+                    .map(WhitelistEntry::getValue)
+                    .filter(StrUtil::isNotEmpty)
+                    .distinct()
+                    .collect(Collectors.toList());
+            } catch (Exception e) {
+                log.warn("resolve project access list failed, fallback to agent: {}", node.getMachineId(), e);
+            }
+        }
+        if (CollUtil.isEmpty(jsonArray)) {
+            // 兼容：未配置条目或解析失败时回退插件端现状，保证存量下拉逐字一致
+            jsonArray = whitelistDirectoryService.getProjectDirectory(node);
+        }
         return JsonMessage.success("", jsonArray);
     }
 
@@ -182,6 +224,21 @@ public class ProjectManageControl extends BaseServerController {
         // 保存后仍同步回 false，调用方却拿到「修改成功」（BUGS B-003）
         Assert.state(!Convert.toBool(request.getParameter("outGivingProject"), false),
             I18nMessageUtil.get("i18n.outgiving_project_flag_not_editable.b7d1"));
+        // 授权集中管理启用后按「项目所属工作空间」复核：插件端只认机器级并集，跨工作空间的目录它会放行。
+        // 但「本空间已有项目正在用的目录」必须放行，否则管理员一给本空间新增授权条目，
+        // 该空间原有项目连「改个运行模式再保存」都会失败（等于把存量项目锁死）。
+        if (node != null) {
+            String workspaceId = node.getWorkspaceId();
+            String machineId = node.getMachineId();
+            String projectPath = request.getParameter("whitelistDirectory");
+            if (StrUtil.isNotEmpty(projectPath) && !this.inUseByProject(workspaceId, "whitelistDirectory", projectPath)) {
+                whitelistResolveService.assertAllowed(workspaceId, machineId, WhitelistConst.USAGE_PROJECT_PATH, projectPath);
+            }
+            String logPath = request.getParameter("logPath");
+            if (StrUtil.isNotEmpty(logPath) && !this.inUseByProject(workspaceId, "logPath", logPath)) {
+                whitelistResolveService.assertAllowed(workspaceId, machineId, WhitelistConst.USAGE_PROJECT_LOG, logPath);
+            }
+        }
         //
         JsonMessage<String> jsonMessage = NodeForward.request(node, request, NodeUrl.Manage_SaveProject, "outGivingProject");
         if (jsonMessage.success()) {

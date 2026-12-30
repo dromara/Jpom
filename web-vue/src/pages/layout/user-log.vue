@@ -11,7 +11,7 @@
 -->
 <template>
   <div>
-    <a-tabs v-model:activeKey="tabKey">
+    <a-tabs v-model:active-key="tabKey">
       <a-tab-pane :key="1" :tab="$t('i18n_cda84be2f6')">
         <!-- 数据表格 -->
         <a-table
@@ -228,6 +228,13 @@ export default {
         },
         { title: 'IP', dataIndex: 'ip', ellipsis: true, width: '130px' },
         {
+          title: this.$t('i18n_33b97febc8'),
+          dataIndex: 'ipRegion',
+          ellipsis: true,
+          tooltip: true,
+          width: '160px'
+        },
+        {
           title: this.$t('i18n_3bf3c0a8d6'),
           dataIndex: 'nodeId',
           width: 120,
@@ -296,6 +303,12 @@ export default {
         {
           title: 'IP',
           dataIndex: 'ip',
+          ellipsis: true,
+          tooltip: true
+        },
+        {
+          title: this.$t('i18n_33b97febc8'),
+          dataIndex: 'ipRegion',
           ellipsis: true,
           tooltip: true
         },

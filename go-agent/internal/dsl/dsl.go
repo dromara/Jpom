@@ -45,6 +45,9 @@ type Process struct {
 	ScriptID   string
 	ScriptArgs string
 	ScriptEnv  map[string]string
+	// Script is the inline shell script; when it is not blank it is used
+	// instead of ScriptID (DslYmlDto.BaseProcess#script).
+	Script string
 }
 
 // Run is the "run" node of the DSL configuration.
@@ -103,6 +106,7 @@ func Parse(content string) (*Content, error) {
 					ScriptID:   pickString(processRaw, "scriptId"),
 					ScriptArgs: pickString(processRaw, "scriptArgs"),
 					ScriptEnv:  pickStringMap(processRaw, "scriptEnv"),
+					Script:     pickString(processRaw, "script"),
 				}
 				parsed.setProcess(name, process)
 			}
@@ -161,10 +165,11 @@ func (c *Content) Process(op string) *Process {
 	}
 }
 
-// Resolved is the executable resolved from a process scriptId: a project file,
-// a node script or a script library entry (DslScriptServer.resolveProcessScript).
+// Resolved is the executable resolved from a process: an inline script, a
+// project file, a node script or a script library entry
+// (DslScriptServer.resolveProcessScript).
 type Resolved struct {
-	// Type is "file", "script" or "library".
+	// Type is "inline", "file", "script" or "library".
 	Type     string
 	ScriptID string
 	Path     string
@@ -200,29 +205,42 @@ func Register(scripts *script.Manager, lang ...string) {
 	})
 }
 
-// Resolve resolves the process scriptId into an executable file:
-//   - G@("tag") style library reference (G@tag accepted) -> global-script/<tag>.json
+// Resolve resolves the process script into an executable file:
+//   - inline script -> a temp script file in the run cache directory (used
+//     when the process declares a non-blank script)
+//   - G@tag / G@("tag") / G@（tag） library reference -> global-script/<tag>.json
+//     (the brackets and quotes are stripped, same rule as the Java agent)
 //   - node script id -> data/script.json entry
 //   - otherwise a project file relative to the project lib directory
-func (e *Engine) Resolve(original map[string]any, process *Process) (*Resolved, error) {
+func (e *Engine) Resolve(original map[string]any, process *Process, op string) (*Resolved, error) {
 	if process == nil {
 		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.process_does_not_exist.4e39"))
 	}
+	// 判定用 TrimSpace（只含空白的 script 视为未填），落盘用原文：
+	// 与 Java 插件端一致（DslScriptServer 用 isNotBlank 判定、getScript() 原文写入），
+	// 避免内联脚本的首尾空白/末尾换行在两端被处理成不同内容。
+	if inline := process.Script; strings.TrimSpace(inline) != "" {
+		path, err := e.scripts.WriteRawScriptFile(inline)
+		if err != nil {
+			return nil, err
+		}
+		return &Resolved{Type: "inline", Path: path, Temp: true, Args: process.ScriptArgs, Env: process.ScriptEnv}, nil
+	}
 	scriptID := strings.TrimSpace(process.ScriptID)
 	if scriptID == "" {
-		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.script_template_id_required.f339"))
+		return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.dsl_process_script_id_required.a71c", op))
 	}
 	resolved := &Resolved{ScriptID: scriptID, Args: process.ScriptArgs}
 	resolved.Env = process.ScriptEnv
 	upper := strings.ToUpper(scriptID)
 	if strings.HasPrefix(upper, "G@") {
-		tag := strings.TrimPrefix(scriptID, scriptID[:2])
+		tag := project.NormalizeScriptTag(scriptID)
 		library, exists, err := e.scripts.LibraryGet(tag)
 		if err != nil {
 			return nil, err
 		}
 		if !exists {
-			return nil, fmt.Errorf("%s%s", i18n.T(e.lang, "i18n.missing_script_library_message.be9a"), tag)
+			return nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.missing_script_library_message.be9a", tag))
 		}
 		path, err := e.scripts.WriteRawScriptFile(stringField(library, "script"))
 		if err != nil {
@@ -279,7 +297,7 @@ func (e *Engine) Run(runtime *project.Runtime, info, original map[string]any, op
 	if process == nil {
 		return fmt.Errorf("%s", i18n.T(e.lang, "i18n.dsl_not_configured.8a57", op))
 	}
-	resolved, err := e.Resolve(original, process)
+	resolved, err := e.Resolve(original, process, op)
 	if err != nil {
 		return err
 	}
@@ -315,7 +333,7 @@ func (e *Engine) SyncRun(runtime *project.Runtime, info, original map[string]any
 	if process == nil {
 		return 0, nil, fmt.Errorf("%s", i18n.T(e.lang, "i18n.dsl_not_configured.8a57", op))
 	}
-	resolved, err := e.Resolve(original, process)
+	resolved, err := e.Resolve(original, process, op)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -383,7 +401,10 @@ func (e *Engine) environment(original map[string]any, resolved *Resolved, logFil
 
 // execute runs the resolved script and returns the formatted output lines.
 func (e *Engine) execute(resolved *Resolved, environment *script.EnvBuilder, op string) syncResult {
-	command := script.BuildCommand(resolved.Path, resolved.Args)
+	command, err := script.BuildCommand(resolved.Path, resolved.Args)
+	if err != nil {
+		return syncResult{exitCode: -100, err: err}
+	}
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = workingDirectory(resolved, environment)
 	cmd.Env = script.MergeEnvironment(environment.Environment())

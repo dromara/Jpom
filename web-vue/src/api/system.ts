@@ -338,3 +338,63 @@ export function saveProxyConfig(data) {
     data: data
   })
 }
+
+/**
+ * IP 归属地数据库状态与配置
+ */
+export function getIpRegionStatus() {
+  return axios({
+    url: '/system/ip-region/status',
+    method: 'post',
+    data: {}
+  })
+}
+
+/**
+ * 保存 IP 归属地数据库配置
+ */
+export function saveIpRegionConfig(data) {
+  return axios({
+    url: '/system/ip-region/save-config',
+    method: 'post',
+    data: data
+  })
+}
+
+/**
+ * 上传 IP 归属地数据库文件
+ */
+export function uploadIpRegionDatabase(formData) {
+  return axios({
+    url: '/system/ip-region/upload',
+    headers: {
+      'Content-Type': 'multipart/form-data;charset=UTF-8'
+    },
+    method: 'post',
+    // 0 表示无超时时间
+    timeout: 0,
+    data: formData
+  })
+}
+
+/**
+ * 立即更新 IP 归属地数据库
+ */
+export function updateIpRegionNow() {
+  return axios({
+    url: '/system/ip-region/update-now',
+    method: 'post',
+    data: {}
+  })
+}
+
+/**
+ * 测试查询 IP 归属地
+ */
+export function lookupIpRegion(params) {
+  return axios({
+    url: '/system/ip-region/lookup',
+    method: 'post',
+    data: params
+  })
+}

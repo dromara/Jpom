@@ -64,6 +64,10 @@
         </a-space>
       </template>
       <template #tableBodyCell="{ column, text }">
+        <template v-if="column.dataIndex === 'ipRegion'">
+          <a-tooltip :title="text">{{ text }}</a-tooltip>
+        </template>
+
         <template v-if="column.dataIndex === 'userAgent'">
           <a-tooltip :title="text">{{ text }} </a-tooltip>
         </template>
@@ -108,6 +112,7 @@ const columns = ref<CustomColumnType[]>([
   { title: $t('i18n_30acd20d6e'), dataIndex: 'modifyUser', width: 100 },
   { title: $t('i18n_9a56bb830e'), dataIndex: 'username', width: 120 },
   { title: 'IP', dataIndex: 'ip', width: 120 },
+  { title: $t('i18n_33b97febc8'), dataIndex: 'ipRegion', ellipsis: true, width: 160 },
 
   {
     title: $t('i18n_5e9f2dedca'),

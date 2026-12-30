@@ -42,6 +42,8 @@ ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 # 核心回归测试集：类名不包含包名（surefire -Dtest 语法）
 DEFAULT_TESTS=(
+	# 同步拉取为空时必须把节点「项目数/脚本数」归零（2026-12-04 群反馈：删掉最后一个项目后列表仍显示旧值）
+	NodeSyncEmptyPullStatTest
 	# 通用分页过滤：字段名白名单/值绑定/`:in` 后缀（2.11.13 工作空间隔离回归的守卫）
 	BaseDbServiceListPageFilterTest
 	BaseDbServiceBuildWhereTest
@@ -49,12 +51,25 @@ DEFAULT_TESTS=(
 	BaseDbServiceGroupRepairSqlTest
 	# 在线升级页升级包总览：混合集群必须同时给出 Java 与 Go 两类包状态（2026-11-26 群反馈）
 	AgentUpgradeOverviewServiceTest
+	# Go 插件端包载体（tar.gz 兼作升级包 ↔ 旧 jar 容器）与二进制 trailer 校验（2026-12-13 去 jar 中间态）
+	AgentPackageResolverTest
+	AgentPackageResolverCapabilityTest
 	# 版本清单里的 Go 升级容器地址解析（jpom-core RemoteVersion）：auth/顶层、token 替换、平台 key 兼容
 	RemoteVersionGoUrlTest
 	# 服务端强制过滤条件 vs 客户端同字段参数冲突（P1-1 / P1-2 / P2-1 的守卫）
 	BaseDbServiceForcedFilterTest
 	ProjectManageControlExportDataTest
+	# 授权集中管理：作用域优先级/并集、路径相等语义、跨空间冲突识别与建议文案（2026-12-09 白名单空间维度）
+	WhitelistRulesTest
+	# 索引 DDL 列名必须加反引号：usage 是 MySQL 保留字，裸奔会让数据库初始化中断、升级后服务起不来
+	SqlViewIndexReservedWordTest
+	# 达梦方言保留字：CONTEXT 必须加双引号（SERVER_SCRIPT_INFO.context；PR #298）
+	DialectUtilDamengTest
+	# 隧道本机 HTTP 转发：逐跳头匹配不得依赖 JVM 默认 Locale（PR #127 土耳其语 I 小写化）
+	LocalHttpTunnelHandlerLocaleTest
 	RepositoryControllerWorkspaceTest
+	# 节点被构建配置当作构建节点时删节点必须拦住（2026-12-08 群反馈：删节点后构建配置悬空、下拉为空换不了）
+	BuildNodeReferenceGuardTest
 	# 流水线引用完整性：删除被引用实体前拦截 + 保存时校验引用存在（2026-11-27 悬空仓库导致编辑页报「无效的仓库信息」）
 	PipelineReferenceFinderTest
 	# 流水线 YAML 配置读写：键表/别名/行列定位/导出导入自洽（2026-11-27 流水线 YAML 配置面）
@@ -63,10 +78,25 @@ DEFAULT_TESTS=(
 	RemoteBuildSessionTest
 	# 构建「获取分支」必须用 fill=false 取仓库凭证（2.11.13 起仓库密码/私钥被脱敏导致 git 认证失败的守卫）
 	BuildInfoControllerBranchListTest
+	# 机器资产读取脱敏后 coverNodeInfo 必须补回隧道 authorizeToken（2.11.14.6 起自动注册节点状态误报授权信息错误）
+	NodeForwardCoverNodeInfoTest
+	# 容器安装的服务端不能使用本地构建：默认值/接口直传均不得绕过服务端校验，存量本地构建保留兼容
+	BuildInfoControllerDockerLocalBuildTest
 	# 构建扩展数据解析：空/非法 extraData 不得变成 500 空指针（#126 复测发现）
 	BuildExtraDataUtilTest
 	# 仓库编辑凭据回填必须走 scoped 查询：跨工作空间仓库 id 不得把别的仓库密码交给调用者的 gitUrl（2026-11-19 安全报告）
 	RepositoryControllerEditCredentialTest
+	# 文件中心 has-file 按工作空间收敛：跨空间 md5 只回「已存在」标记，不泄露元数据与触发器 token（2026-12-08 安全报告）
+	FileStorageControllerHasFileScopeTest
+	# 报告 #11 命令注入：systemFastDel 不得走 Shell 拼接；Windows 脚本参数拒绝 cmd 元字符
+	CommandUtilSystemFastDelTest
+	CommandParamWindowsShellArgsTest
+	# 能力下发：user-basic-info.capabilities 按工作空间返回方法能力，前端据此禁用定时/触发器入口
+	UserBindWorkspaceCapabilityTest
+	UserBasicInfoCapabilityTest
+	# 节点/机器端点权限：机器级数据仅系统管理员、节点级按节点所属工作空间收敛（2026-12-09 审计 F3/N-02）
+	NodeWelcomeControllerAuthzTest
+	PermissionInterceptorNodeScopeTest
 	RepositoryServiceFillSelectResultTest
 	# 权限拦截：handler @Feature fail-closed + 节点数据权限 fail-closed
 	HandlerFeatureAnnotationTest
@@ -81,6 +111,10 @@ DEFAULT_TESTS=(
 	ServerWebSocketInterceptorWorkspaceScopeTest
 	# 文件日志监听器会话/Tailer 生命周期（agent 控制台 OOM 回归守卫）
 	BaseFileTailWatcherTest
+	# 插件端日志搜索流式化：与旧「先取区间再匹配」逐行等价（2026-12-12 GB 级日志整段读入内存事故）
+	FileSearchUtilTest
+	# 插件端日志搜索的内存反证：200 MB 日志在 48 MB 堆下必须能完成（旧实现必 OOM）
+	FileSearchUtilMemoryTest
 	# 文件系统统计过滤：macOS APFS 同容器多卷 / Linux tmpfs+网络盘不得重复累加硬盘总量（2026-11-20 重启计划群反馈回归守卫）
 	OshiFileStoreFilterTest
 	# 远程下载白名单：主机边界匹配，禁止子域拼接与 userinfo 绕过（SSRF 回归守卫）
@@ -124,12 +158,26 @@ DEFAULT_TESTS=(
 	PipelineRunnerTriggerUserContextTest
 	# 触发器统一收口点：查不到 405 / token 生成与重置唯一路径 / 响应 key 与历史一致（B-041 同类缺陷的守卫）
 	TriggerUrlAssemblerTest
+	# 触发器权限契约：默认 EXECUTE，只读写数据的功能显式 NULL（未登录触发器入口的签发门槛）
+	TriggerTokenPermissionContractTest
+	# DSL 内联 script 解析：内联优先于 scriptId、多行块逐字保留、不依赖项目目录文件（2.11.16.6-beta）
+	DslInlineScriptResolveTest
+	# 系统备份触发器执行端：签发人撤销系统管理权限即失效、旧 token 兼容、参数被清空时拒绝（2.11.16.6-beta）
+	DbBackupTriggerControllerTest
+	# 定时执行闸门：无→有/改表达式要求 EXECUTE，关闭与未变放行
+	ScheduledExecutionGateTest
 	UploadShardingExtensionTest
 	# 安全修复的既有单测（文件中心 SQL 注入 / 查询值绑定 / 日志路径穿越 / token 等）
 	FileStorageApiControllerSortTest
 	BaseDbCommonServiceQueryEntityTest
 	FileUtilsResolveSubFileTest
 	UserServiceCheckUserTest
+	# 口令存储/比对的安全基线：BCrypt 形态、历史 SHA-1 兼容与升级判定、注入白名单（2026-12-09 密码学实现报告）
+	PasswordUtilTest
+	# 安全随机与秘密值常量时间比对语义（同上报告，CWE-338 / CWE-208）
+	CryptoUtilTest
+	# 两步验证密钥兼容：新密钥标准 Base32、历史 26 字母密钥仍可校验（同上报告）
+	TwoFactorAuthUtilsCompatTest
 	ToolsControllerSecurityTest
 	DockerWorkspaceScopedLookupTest
 	BuildInfoControllerBranchListTest
@@ -173,10 +221,16 @@ DEFAULT_TESTS=(
 	# SSH 项目（无插件端）接口契约 + 版本快照远端解析/过滤（构建历史快速回滚，2026-11-20）
 	SshProjectControllerTest
 	SshProjectVersionServiceTest
+	# SSH 项目归属与授权收口：跨工作空间 machineSshId 绑定、目录授权、生命周期脚本禁止命令（安全修复）
+	SshProjectServiceSaveTest
+	SshProjectMachineResolverTest
 	# 流水线事件钩子（脚本/webhook）与运行状态机（2.11.16）：事件匹配、单条失败不影响其它、终态不可被改写
 	PipelineHookDispatchTest
 	PipelineRunStateTest
 	PipelineEngineListenerTest
+	# 流水线容器构建 image 换行注入 YAML：阶段校验 + DSL 结构化构造（安全修复）
+	PipelineStageValidatorTest
+	PipelineContainerBuildRunnerSecurityTest
 	ScriptHookHandlerTest
 	# SSH 终端会话录制（asciicast v2 写入、OSC 133/633 命令标记解析）：开关关闭零产物、标记跨包解析、写入异常不影响会话
 	AsciicastTerminalRecorderTest
@@ -200,6 +254,8 @@ DEFAULT_TESTS=(
 	PipelineLogReaderRangeTest
 	# SSH 隧道（端口转发）：参数校验/端口探测、SOCKS5 报文、保存时的资产归属覆盖与端口冲突（2026-11-30）
 	SshTunnelChecksTest
+	# SSH 隧道启动入口复校 + SOCKS5 只允许回环绑定（安全修复）
+	SshTunnelManagerSecurityTest
 	Socks5ProtocolTest
 	SshTunnelModelTest
 	SshTunnelServiceSaveTest
@@ -226,6 +282,14 @@ DEFAULT_TESTS=(
 	ProcessIsolationTest
 	# 同机多插件端落在同一 systemd 单元的连带风险：双侧告警、跨主机/跨单元/未上报不误报（2026-12-03 复查遗留）
 	AgentIsolationDiagnosticsTest
+	# 脚本模板同步的节点归属：nodeIds 批量入口必须按当前工作空间解析节点，跨空间节点在落库/转发前拒绝，删除时跳过脏数据（VC-CVD-02496）
+	ScriptControllerNodeSyncScopeTest
+	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
+	WorkspaceEnvVarControllerNodeScopeTest
+	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
+	NodeUpgradeChannelTest
+	# IP 归属地：xdb 校验/原子替换/无库降级/更新失败保留旧库（2026-12-29）
+	IpRegionServiceTest
 )
 
 MVN_BIN=${MVN:-mvn}

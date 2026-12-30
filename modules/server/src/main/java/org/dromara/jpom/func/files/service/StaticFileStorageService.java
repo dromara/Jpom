@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.func.files.service;
 
+import org.dromara.jpom.permission.MethodFeature;
+
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.IoUtil;
@@ -565,5 +567,11 @@ public class StaticFileStorageService extends BaseDbService<StaticFileStorageMod
         org.springframework.util.Assert.notNull(storageModel, I18nMessageUtil.get("i18n.no_file_info.db01"));
         ServerWhitelist whitelistData = outGivingWhitelistService.getServerWhitelistData(workspaceId);
         whitelistData.checkStaticDir(storageModel.getStaticDir());
+    }
+
+    @Override
+    public MethodFeature triggerIssueMethod() {
+        // 静态文件存储触发器只读写数据、不执行动作：签发维持 EDIT 口径，不要求执行权限
+        return MethodFeature.NULL;
     }
 }

@@ -20,6 +20,8 @@ import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.i18n.I18nThreadUtil;
 import org.dromara.jpom.func.files.service.StaticFileStorageService;
+import org.dromara.jpom.func.whitelist.WhitelistConst;
+import org.dromara.jpom.func.whitelist.server.WhitelistGrantServer;
 import org.dromara.jpom.model.data.AgentWhitelist;
 import org.dromara.jpom.model.data.ServerWhitelist;
 import org.dromara.jpom.permission.ClassFeature;
@@ -55,13 +57,16 @@ public class OutGivingWhitelistController extends BaseServerController {
     private final SystemParametersServer systemParametersServer;
     private final OutGivingWhitelistService outGivingWhitelistService;
     private final StaticFileStorageService staticFileStorageService;
+    private final WhitelistGrantServer whitelistGrantServer;
 
     public OutGivingWhitelistController(SystemParametersServer systemParametersServer,
                                         OutGivingWhitelistService outGivingWhitelistService,
-                                        StaticFileStorageService staticFileStorageService) {
+                                        StaticFileStorageService staticFileStorageService,
+                                        WhitelistGrantServer whitelistGrantServer) {
         this.systemParametersServer = systemParametersServer;
         this.outGivingWhitelistService = outGivingWhitelistService;
         this.staticFileStorageService = staticFileStorageService;
+        this.whitelistGrantServer = whitelistGrantServer;
     }
 
 
@@ -122,10 +127,6 @@ public class OutGivingWhitelistController extends BaseServerController {
         error = AgentWhitelist.findStartsWith(staticDirList);
         Assert.isNull(error, I18nMessageUtil.get("i18n.static_directory_cannot_contain_relation.1a90") + error);
 
-        ServerWhitelist serverWhitelist = outGivingWhitelistService.getServerWhitelistData(workspaceId);
-        serverWhitelist.setOutGiving(list);
-        serverWhitelist.setStaticDir(staticDirList);
-        //
         List<String> allowRemoteDownloadHostList = AgentWhitelist.parseToList(allowRemoteDownloadHost, I18nMessageUtil.get("i18n.remote_download_host_cannot_be_empty.cdf5"));
         //
         if (CollUtil.isNotEmpty(allowRemoteDownloadHostList)) {
@@ -133,11 +134,10 @@ public class OutGivingWhitelistController extends BaseServerController {
                 Assert.state(ReUtil.isMatch(RegexPool.URL_HTTP, s), I18nMessageUtil.get("i18n.invalid_remote_address_format.7f32") + s);
             }
         }
-        serverWhitelist.setAllowRemoteDownloadHost(allowRemoteDownloadHostList == null ? null : CollUtil.newHashSet(allowRemoteDownloadHostList));
-        //
-
-        String id = ServerWhitelist.workspaceId(workspaceId);
-        systemParametersServer.upsert(id, serverWhitelist, id);
+        // 统一落到「授权集中管理」条目：三种用途各自整体替换空间级条目（未配置时读接口仍回退历史配置）
+        whitelistGrantServer.replaceSpace(workspaceId, WhitelistConst.USAGE_OUTGIVING, WhitelistConst.ITEM_PATH, list, WhitelistConst.SOURCE_MANUAL);
+        whitelistGrantServer.replaceSpace(workspaceId, WhitelistConst.USAGE_STATIC_DIR, WhitelistConst.ITEM_PATH, staticDirList, WhitelistConst.SOURCE_MANUAL);
+        whitelistGrantServer.replaceSpace(workspaceId, WhitelistConst.USAGE_REMOTE_DOWNLOAD, WhitelistConst.ITEM_HOST, allowRemoteDownloadHostList, WhitelistConst.SOURCE_MANUAL);
 
         String resultData = AgentWhitelist.convertToLine(list);
         // 重新检查静态目录任务状态

@@ -10,6 +10,7 @@
 package org.dromara.jpom.service;
 
 import cn.keepbx.jpom.model.BaseIdModel;
+import org.dromara.jpom.permission.MethodFeature;
 
 /**
  * 带有触发器 token 相关实现服务
@@ -55,5 +56,32 @@ public interface ITriggerToken {
      */
     default void updateTriggerToken(String id, String triggerToken) {
         throw new UnsupportedOperationException("updateTriggerToken not implemented: " + this.typeName());
+    }
+
+    /**
+     * 签发触发器地址所需的权限
+     * <p>
+     * 触发器地址本身是不需要登录的调用入口（token 即凭据），所以「谁有权造出这个地址」必须与「谁有权执行」一致：
+     * 调用该地址会执行动作（跑命令、起停项目、跑流水线、备份）的功能一律要求 {@link MethodFeature#EXECUTE}；
+     * 只读写数据、不执行动作的功能（文件存储、静态存储、工作空间环境变量）显式声明 {@link MethodFeature#NULL}。
+     * </p>
+     *
+     * @return 签发所需的方法特性
+     */
+    default MethodFeature triggerIssueMethod() {
+        return MethodFeature.EXECUTE;
+    }
+
+    /**
+     * 触发器所属的工作空间
+     * <p>
+     * 执行端做「签发人权限仍然有效」的二次校验时需要知道数据归属；返回 {@code null} 表示系统级数据（如系统备份）。
+     * </p>
+     *
+     * @param dataId 数据 ID
+     * @return 工作空间 ID，系统级返回 null
+     */
+    default String triggerWorkspaceId(String dataId) {
+        return null;
     }
 }

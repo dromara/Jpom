@@ -11,41 +11,34 @@
 -->
 <template>
   <a-layout id="app-layout">
-    <a-layout-sider v-model:collapsed="collapsed" :theme="menuTheme" :trigger="null" collapsible>
-      <a-layout-sider v-model:collapsed="collapsed" class="sider" :theme="menuTheme" :trigger="null" collapsible>
-        <div class="sider-content">
-          <a-tooltip placement="right">
-            <template #title>
-              {{ subTitle }}
-              <div>&nbsp;</div>
-              <div>{{ $t('i18n_7548ea6316') }}</div>
-            </template>
-            <div
-              class="logo text-overflow-hidden"
-              :style="`color:${menuTheme === 'light' && theme === 'light' ? '#000' : '#fff'}`"
-              @click="changeCollapsed()"
-            >
-              <img :src="logoUrl || defaultLogo" alt="logo" />
-              {{ !collapsed ? subTitle : '' }}
-            </div>
-          </a-tooltip>
-          <div class="sider-menu">
-            <side-menu :mode="mode" :theme="menuTheme" />
+    <!-- 侧栏：单层即可。此前外面还套了一层同参数 a-layout-sider，既产生双层 flex 容器，
+         也让「固定定位 + 100vw 计算宽度」的补丁越补越乱 -->
+    <a-layout-sider v-model:collapsed="collapsed" class="sider" :theme="menuTheme" :trigger="null" collapsible>
+      <div class="sider-content">
+        <a-tooltip placement="right">
+          <template #title>
+            {{ subTitle }}
+            <div>&nbsp;</div>
+            <div>{{ $t('i18n_7548ea6316') }}</div>
+          </template>
+          <div
+            class="logo text-overflow-hidden"
+            :class="{ 'logo--on-light': isLightSidebar }"
+            @click="changeCollapsed()"
+          >
+            <img :src="logoUrl || defaultLogo" alt="logo" />
+            {{ !collapsed ? subTitle : '' }}
           </div>
+        </a-tooltip>
+        <div class="sider-menu">
+          <side-menu :mode="mode" :theme="menuTheme" />
         </div>
-      </a-layout-sider>
+      </div>
     </a-layout-sider>
-    <a-layout>
-      <div
-        class="app-header"
-        :class="{
-          'app-header-dark': theme == 'dark'
-        }"
-        :style="{
-          background: theme === 'light' ? '#fff' : '#141414'
-        }"
-      >
-        <a-space direction="vertical">
+    <!-- 侧栏是 fixed 定位（脱离文档流），主区用 margin-left 让位；不再用 100vw - 200px 硬算宽度 -->
+    <a-layout class="app-main" :style="{ marginLeft: collapsed ? '80px' : '200px' }">
+      <div class="app-header">
+        <a-space direction="vertical" class="app-header__inner">
           <a-alert
             v-if="systemNotificationData && systemNotificationData.enabled"
             :type="systemNotificationData.level || 'info'"
@@ -56,22 +49,10 @@
             <template #message> <div v-html="systemNotificationData.title"></div> </template>
             <template #description> <div v-html="systemNotificationData.content"></div> </template>
           </a-alert>
-          <content-tab
-            :mode="mode"
-            :style="{
-              width: collapsed ? 'calc(100vw - 80px - 20px)' : 'calc(100vw - 200px - 20px)'
-            }"
-          />
+          <content-tab :mode="mode" />
         </a-space>
       </div>
-      <a-layout-content
-        :style="{
-          width: collapsed ? 'calc(100vw - 80px - 4px)' : 'calc(100vw - 200px - 4px)',
-          overflowY: 'auto',
-          backgroundColor: theme === 'light' ? '#fff' : ''
-        }"
-        class="layout-content"
-      >
+      <a-layout-content class="layout-content">
         <router-view v-slot="{ Component, route }">
           <keep-alive :include="menuTabKeyList">
             <component
@@ -173,8 +154,9 @@ const menuTheme = computed(() => {
   return _guideStore.getMenuThemeView()
 })
 
-const theme = computed(() => {
-  return _guideStore.getThemeView()
+// 侧栏浅色 + 浅色主题时 logo 用正文色，其余情况用白色（深色侧栏上必须白字）
+const isLightSidebar = computed(() => {
+  return menuTheme.value === 'light' && _guideStore.getThemeView() === 'light'
 })
 const jpomWindow_ = jpomWindow()
 
@@ -262,32 +244,48 @@ const changeCollapsed = () => {
   overflow: hidden;
   padding: 0 16px;
   text-align: center;
+  /* 深色侧栏上必须白字；浅色侧栏 + 浅色主题时跟随正文色（原来写死 #000/#fff，换主色或自定义主题不跟随） */
+  color: #fff;
+}
+#app-layout .logo--on-light {
+  color: var(--jp-color-text, rgba(0, 0, 0, 0.88));
 }
 #app-layout .logo img {
   height: 26px;
   vertical-align: sub;
 }
 
+/* 主区不再用 100vw 计算宽度：侧栏 fixed 后靠 margin-left 让位，宽度交给 flex */
+.app-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
 .app-header {
   display: flex;
-  /* background: #fff; */
+  /* 背景跟随主题 token（暗色下是 #141414，亮色下是容器色），不再写死 */
+  background: var(--jp-color-bg-container);
   padding: 10px 10px 0;
   height: auto;
   position: sticky;
   top: 0;
   z-index: 10;
-  // 背景色由计算属性实现
-  // background: #fff;
-  // border-bottom: 1px solid #eee;
-  // box-shadow: 0 0px 8px 0px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 1px 0 var(--jp-color-split, rgba(5, 5, 5, 0.06));
+}
+
+.app-header__inner {
+  width: 100%;
+  min-width: 0;
 }
 
 .sider {
-  border-inline-end: 1px solid rgba(5, 5, 5, 0.06);
+  border-inline-end: 1px solid var(--jp-color-split, rgba(5, 5, 5, 0.06));
   position: fixed;
   left: 0;
   top: 0;
   bottom: 0;
+  z-index: 20;
 }
 .sider-content {
   display: flex;
@@ -299,9 +297,12 @@ const changeCollapsed = () => {
   overflow-y: auto;
 }
 .layout-content {
+  /* 背景与头部一致，页面里不再出现「白色内容区 + 深色头部」的断层 */
+  background: var(--jp-color-bg-container);
   overflow-x: auto;
   padding: 10px;
   /* margin: 15px; */
+  min-width: 0;
 }
 /*
 .sider-scroll {

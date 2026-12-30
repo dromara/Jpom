@@ -18,9 +18,7 @@ import cn.hutool.captcha.generator.RandomGenerator;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.date.BetweenFormatter;
 import cn.hutool.core.lang.Validator;
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.ObjectUtil;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.extra.servlet.ServletUtil;
@@ -70,6 +68,8 @@ import java.awt.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import org.dromara.jpom.common.CryptoUtil;
+import org.dromara.jpom.util.PasswordUtil;
 
 /**
  * 登录控制
@@ -256,7 +256,7 @@ public class LoginControl extends BaseServerController implements InitializingBe
                     if (bindMfa) {
                         //
                         JSONObject jsonObject = new JSONObject();
-                        String uuid = IdUtil.fastSimpleUUID();
+                        String uuid = CryptoUtil.randomUuid();
                         MFA_TOKEN.put(uuid, loginName);
                         jsonObject.put("tempToken", uuid);
                         userLoginLogServer.success(userModel, 5, true, request);
@@ -403,9 +403,9 @@ public class LoginControl extends BaseServerController implements InitializingBe
         userModel.setId(username);
         userModel.setEmail(authUser.getEmail());
         userModel.setSalt(userService.generateSalt());
-        String randomPwd = RandomUtil.randomString(UserModel.SALT_LEN);
+        String randomPwd = CryptoUtil.randomString(UserModel.AUTO_PASSWORD_LEN);
         String sha1Pwd = SecureUtil.sha1(randomPwd);
-        userModel.setPassword(SecureUtil.sha1(sha1Pwd + userModel.getSalt()));
+        userModel.setPassword(PasswordUtil.encode(sha1Pwd));
         userModel.setSystemUser(0);
         userModel.setParent(first.getId());
         userModel.setSource(source);

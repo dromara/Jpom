@@ -11,7 +11,6 @@ package org.dromara.jpom.configuration;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.CharsetUtil;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import com.alibaba.fastjson2.JSONObject;
@@ -19,6 +18,7 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.JpomApplication;
 import org.dromara.jpom.common.Const;
+import org.dromara.jpom.common.CryptoUtil;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.model.system.AgentAutoUser;
 import org.dromara.jpom.system.JpomRuntimeException;
@@ -89,7 +89,7 @@ public class AgentAuthorize {
      * @return true 正确
      */
     public boolean checkAuthorize(String authorize) {
-        return StrUtil.equals(authorize, this.authorize);
+        return CryptoUtil.constantTimeEquals(authorize, this.authorize);
     }
 
     /**
@@ -118,7 +118,8 @@ public class AgentAuthorize {
                 return;
             }
         }
-        this.agentPwd = RandomUtil.randomString(10);
+        // 自动生成的授权口令改为 SecureRandom 的 16 位（历史为 10 位 ThreadLocalRandom）
+        this.agentPwd = CryptoUtil.randomString(16);
         AgentAutoUser autoUser = new AgentAutoUser();
         autoUser.setAgentName(this.agentName);
         autoUser.setAgentPwd(this.agentPwd);

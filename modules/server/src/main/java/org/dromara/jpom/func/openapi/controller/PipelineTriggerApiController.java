@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
+import javax.servlet.http.HttpServletRequest;
+import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.text.UnicodeUtil;
 import com.alibaba.fastjson2.JSONObject;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 流水线开放接口：触发运行与查询最近一次运行状态
@@ -57,13 +60,16 @@ public class PipelineTriggerApiController extends BaseJpomController {
     private final PipelineInfoService pipelineInfoService;
     private final PipelineRunner pipelineRunner;
     private final TriggerTokenLogServer triggerTokenLogServer;
+    private final TriggerUrlAssembler triggerUrlAssembler;
 
     public PipelineTriggerApiController(PipelineInfoService pipelineInfoService,
                                         PipelineRunner pipelineRunner,
-                                        TriggerTokenLogServer triggerTokenLogServer) {
+                                        TriggerTokenLogServer triggerTokenLogServer,
+                                        TriggerUrlAssembler triggerUrlAssembler) {
         this.pipelineInfoService = pipelineInfoService;
         this.pipelineRunner = pipelineRunner;
         this.triggerTokenLogServer = triggerTokenLogServer;
+        this.triggerUrlAssembler = triggerUrlAssembler;
     }
 
     /**
@@ -75,12 +81,14 @@ public class PipelineTriggerApiController extends BaseJpomController {
      * @return 运行记录 ID 与运行编号
      */
     @RequestMapping(value = ServerOpenApi.PIPELINE_TRIGGER_URL, produces = MediaType.APPLICATION_JSON_VALUE)
-    public IJsonMessage<JSONObject> trigger(@PathVariable String id, @PathVariable String token, String remark) {
+    public IJsonMessage<JSONObject> trigger(@PathVariable String id, @PathVariable String token, String remark, HttpServletRequest request) {
         PipelineInfoModel item = this.checkToken(id, token);
         // 与构建触发器一致：token 必须在触发凭证表里仍然有效，取不到就按「token 错误或失效」返回，
         // 不要拿 null 用户去起运行（否则会以系统身份放行已注销的凭证）
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, pipelineInfoService.typeName());
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
+        triggerUrlAssembler.requireExecutePermission(pipelineInfoService, id, token, userModel, request);
         String runId;
         try {
             runId = pipelineRunner.start(id, userModel, remark, TRIGGER_TYPE_API);
@@ -126,7 +134,7 @@ public class PipelineTriggerApiController extends BaseJpomController {
         Assert.state(StrUtil.isNotEmpty(id) && StrUtil.isNotEmpty(token), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         PipelineInfoModel item = pipelineInfoService.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         return item;
     }
 }

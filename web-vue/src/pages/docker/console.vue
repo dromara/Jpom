@@ -26,7 +26,7 @@
       @close="onClose"
     >
       <template #title>
-        <a-menu v-model:selectedKeys="menuKeyArray" mode="horizontal" class="docker-menu" @click="menuClick">
+        <a-menu v-model:selected-keys="menuKeyArray" mode="horizontal" class="docker-menu" @click="menuClick">
           <a-menu-item key="containers">
             <span class="nav-text">{{ $t('i18n_2b0623dab9') }}</span>
           </a-menu-item>

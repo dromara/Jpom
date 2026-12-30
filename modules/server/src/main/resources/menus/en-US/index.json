@@ -31,7 +31,7 @@
       },
       {
         "id": "outgivingWhitelistDirectory",
-        "title": "Authorization configuration",
+        "title": "Workspace grants (read-only)",
         "role": "system"
       },
       {
@@ -64,7 +64,7 @@
     ]
   },
   {
-    "title": "SSH Management",
+    "title": "SSH Console",
     "icon_v3": "code",
     "id": "sshManager",
     "childs": [
@@ -87,6 +87,17 @@
       {
         "title": "Session Replay",
         "id": "sshSessionList"
+      }
+    ]
+  },
+  {
+    "title": "FTP Console",
+    "icon_v3": "code",
+    "id": "ftpManager",
+    "childs": [
+      {
+        "title": "FTP List",
+        "id": "ftpList"
       }
     ]
   },

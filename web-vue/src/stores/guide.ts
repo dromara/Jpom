@@ -191,11 +191,11 @@ export const useGuideStore = defineStore('guide', {
         }
       }
     },
-    getThemeStyle: (state) => {
+    getThemeStyle: () => {
       return () => {
-        const theme = state?.getThemeView ? state?.getThemeView() : 'light'
+        // 文字色统一交给主题变量（亮色是正文黑、暗色是白色），不再按主题写死两个色值
         return {
-          color: theme === 'light' ? 'rgba(0, 0, 0, 0.88)' : '#fff'
+          color: 'var(--jp-color-text)'
         }
       }
     },

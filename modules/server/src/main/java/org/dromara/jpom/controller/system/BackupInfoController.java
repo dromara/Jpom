@@ -30,6 +30,7 @@ import org.dromara.jpom.common.UrlRedirectUtil;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.validator.ValidatorItem;
 import org.dromara.jpom.common.validator.ValidatorRule;
+import org.dromara.jpom.service.user.TriggerTokenLogServer;
 import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import org.dromara.jpom.service.user.TriggerUrls;
 import org.dromara.jpom.db.DbExtConfig;
@@ -303,7 +304,7 @@ public class BackupInfoController extends BaseServerController {
             TriggerUrls.builder()
                 .add("triggerUrl", ServerOpenApi.BACKUP_TRIGGER_URL)
                 .withoutDataId()
-                .build(), request);
+                .build(), request, TriggerTokenLogServer.TYPE_SYSTEM_BACKUP);
         return JsonMessage.success(TriggerUrlAssembler.successMessage(rest), map);
     }
 

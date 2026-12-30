@@ -176,8 +176,10 @@ public class MachineFtpController extends BaseGroupNameController {
         Opt.ofBlankAble(password).ifPresent(model::setPassword);
 
         // 获取允许编辑的后缀
-        List<String> allowEditSuffixList = AgentWhitelist.parseToList(allowEditSuffix, I18nMessageUtil.get("i18n.suffix_cannot_be_empty.ec72"));
-        model.allowEditSuffix(allowEditSuffixList);
+        // 可编辑后缀已统一到「授权管理 → SSH/FTP 通道」，这里只保留参数兼容旧客户端，不再写入旧列
+        if (StrUtil.isNotEmpty(allowEditSuffix)) {
+            log.debug("ignore deprecated allowEditSuffix on ftp asset edit, size: {}", allowEditSuffix.length());
+        }
         model.setPort(port);
         model.setUser(user);
         model.setName(name);
@@ -256,36 +258,6 @@ public class MachineFtpController extends BaseGroupNameController {
         return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
     }
 
-
-    /**
-     * 保存工作空间配置
-     *
-     * @param fileDirs 文件夹
-     * @param id       ID
-     * @return json
-     */
-    @PostMapping(value = "save-workspace-config", produces = MediaType.APPLICATION_JSON_VALUE)
-    @Feature(method = MethodFeature.EDIT)
-    public IJsonMessage<String> saveWorkspaceConfig(
-        String fileDirs,
-        @ValidatorItem String id,
-        String allowEditSuffix) {
-        FtpModel ftpModel = new FtpModel(id);
-        // 目录
-        if (StrUtil.isEmpty(fileDirs)) {
-            ftpModel.fileDirs(null);
-        } else {
-            List<String> list = StrSplitter.splitTrim(fileDirs, StrUtil.LF, true);
-            UserModel userModel = getUser();
-            Assert.state(!userModel.isDemoUser(), PermissionInterceptor.DEMO_TIP);
-            ftpModel.fileDirs(list);
-        }
-        // 获取允许编辑的后缀
-        List<String> allowEditSuffixList = AgentWhitelist.parseToList(allowEditSuffix, I18nMessageUtil.get("i18n.suffix_cannot_be_empty.ec72"));
-        ftpModel.allowEditSuffix(allowEditSuffixList);
-        ftpService.updateById(ftpModel);
-        return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
-    }
 
     /**
      * edit

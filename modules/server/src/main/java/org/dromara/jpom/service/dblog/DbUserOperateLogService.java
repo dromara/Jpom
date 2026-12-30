@@ -19,6 +19,7 @@ import cn.hutool.extra.spring.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.i18n.I18nThreadUtil;
+import org.dromara.jpom.func.ipregion.IpRegionService;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.MonitorModel;
 import org.dromara.jpom.model.data.MonitorUserOptModel;
@@ -56,6 +57,7 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
     private final MonitorUserOptService monitorUserOptService;
     private final UserService userService;
     private final WorkspaceService workspaceService;
+    private final IpRegionService ipRegionService;
     /**
      * 通用 bean 的名称字段 bean-path
      */
@@ -63,10 +65,12 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
 
     public DbUserOperateLogService(MonitorUserOptService monitorUserOptService,
                                    UserService userService,
-                                   WorkspaceService workspaceService) {
+                                   WorkspaceService workspaceService,
+                                   IpRegionService ipRegionService) {
         this.monitorUserOptService = monitorUserOptService;
         this.userService = userService;
         this.workspaceService = workspaceService;
+        this.ipRegionService = ipRegionService;
     }
 
     /**
@@ -81,7 +85,38 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
         // 强制过滤（不是普通 put）：客户端可附带 userId:in / %userId% 等「同字段」参数，
         // 普通 put 只覆盖同名 key，同字段的其它写法会一起进 where，导致查询条件被放大/静默空结果
         putForcedFilter(paramMap, "userId", userId);
-        return super.listPage(paramMap);
+        PageResultDto<UserOperateLogV1> page = super.listPage(paramMap);
+        this.fillIpRegion(page);
+        return page;
+    }
+
+    private void fillIpRegion(PageResultDto<UserOperateLogV1> page) {
+        if (page == null) {
+            return;
+        }
+        page.each(this::fillIpRegion);
+    }
+
+    private void fillIpRegion(UserOperateLogV1 item) {
+        if (item == null || StrUtil.isBlank(item.getIp())) {
+            return;
+        }
+        if (StrUtil.isBlank(item.getIpRegion()) || "Reserved".equals(item.getIpRegion())) {
+            String region = ipRegionService.search(item.getIp());
+            if (StrUtil.isNotBlank(region)) {
+                item.setIpRegion(region);
+            }
+        }
+    }
+
+    /**
+     * 补全历史记录的 IP 归属地（不写库）
+     */
+    public void fillIpRegionList(List<UserOperateLogV1> list) {
+        if (CollUtil.isEmpty(list)) {
+            return;
+        }
+        list.forEach(this::fillIpRegion);
     }
 
     /**
@@ -250,6 +285,9 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
      * @param cacheInfo        当前操作相关信息
      */
     public void insert(UserOperateLogV1 userOperateLogV1, OperateLogController.CacheInfo cacheInfo) {
+        if (StrUtil.isBlank(userOperateLogV1.getIpRegion())) {
+            userOperateLogV1.setIpRegion(ipRegionService.search(userOperateLogV1.getIp()));
+        }
         super.insert(userOperateLogV1);
         I18nThreadUtil.execute(() -> {
             // 更新用户名和工作空间名
@@ -286,7 +324,9 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
         Map<String, String> paramMap = ServletUtil.getParamMap(request);
         //String workspaceId = this.getCheckUserWorkspace(request);
         //paramMap.put("workspaceId:in", workspaceId + StrUtil.COMMA + StrUtil.EMPTY);
-        return super.listPage(paramMap);
+        PageResultDto<UserOperateLogV1> page = super.listPage(paramMap);
+        this.fillIpRegion(page);
+        return page;
     }
 
     @Override

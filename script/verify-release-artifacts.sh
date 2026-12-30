@@ -27,6 +27,43 @@
 #      容器内启动脚本（linux、darwin 必须含 go-agent/bin/AgentGo.sh 与 go-agent/bin/install-service.sh，
 #      windows 必须含 go-agent/bin/AgentGo.bat）且逐个 sha256 与 agent.json.files 一致
 #      Go 安装包 5 平台统一为 .tar.gz（Windows 也是 tar.gz，内含 bin/agent.exe）
+#   7. --verify-go：每个 agent-go-*release-<os>-<arch>.tar.gz 内的 bin/agent(.exe) 必须带 Trailer v1
+#      （布局 [body][json][8B 大端 json 长度][32B sha256(body)][16B magic JPOMAGENTMETA001]）：
+#        version  == --version 传入的发布版本
+#        platform == 安装包文件名里的 <os>/<arch>
+#        body sha256 自洽（sha256(body) 与 trailer 声明的摘要逐字节一致）
+#      任一项不满足即 FAIL：安装包兼作在线升级包，元信息只认二进制尾部，不认旁挂 agent.json。
+#
+# trailer 断言负样本（改一个字节后必须 FAIL，可复现）：
+#   前提：go-agent/dist 已有该版本的 5 平台安装包 + 5 平台升级容器（脚本按 5 平台整体校验）；
+#         dist 不全时先现造：cd go-agent && VERSION=<版本> bash script/package.sh
+#         （升级容器目录为过渡期双发，见 go-agent/script/build-upgrade-container.sh）。
+#   # 1) 复制一份产物到临时 parent（--parent-dir 只认 <parent>/go-agent/dist）
+#   neg=$(mktemp -d); mkdir -p "$neg/go-agent"; cp -a go-agent/dist "$neg/go-agent/dist"
+#   # 2) 把 linux/amd64 安装包里 bin/agent 的一个字节改掉（body sha256 随即不自洽），重打包并刷新 sha1
+#   python3 - "$neg/go-agent/dist" "2.11.16.3" <<'PY'
+#   import io, os, sys, tarfile
+#   dist, version = sys.argv[1], sys.argv[2]
+#   name = "agent-go-%s-release-linux-amd64.tar.gz" % version
+#   path = os.path.join(dist, name)
+#   src = tarfile.open(path, "r:gz")
+#   members = [(info, src.extractfile(info).read() if info.isfile() else None) for info in src.getmembers()]
+#   src.close()
+#   out = tarfile.open(path + ".tmp", "w:gz", format=tarfile.GNU_FORMAT)
+#   for info, data in members:
+#       if data is not None and info.name.endswith("/bin/agent"):
+#           data = bytes([data[0] ^ 0xFF]) + data[1:]  # 改一个字节
+#           info.size = len(data)
+#       out.addfile(info, io.BytesIO(data) if data is not None else None)
+#   out.close()
+#   os.replace(path + ".tmp", path)
+#   PY
+#   sha1sum "$neg/go-agent/dist/agent-go-2.11.16.3-release-linux-amd64.tar.gz" | cut -d" " -f1 \
+#     > "$neg/go-agent/dist/agent-go-2.11.16.3-release-linux-amd64.tar.gz.sha1"
+#   # 3) 期望 FAIL（exit 1）：body sha256 与 trailer 声明不一致
+#   bash script/verify-release-artifacts.sh --parent-dir "$neg" --version 2.11.16.3 --verify-go --go-only; echo "exit=$?"
+#   # 输出示例：[verify-artifacts][ERROR] agent-go-2.11.16.3-release-linux-amd64.tar.gz 的 trailer 校验失败（...）
+#   # 同理可把 JSON 里的 version 改一个字符（body 不动），断言 trailer.version 与发布版本不一致同样 FAIL。
 #
 # 用法：
 #   bash script/verify-release-artifacts.sh --parent-dir jpom-parent --version 2.11.14 [--log-dir DIR]
@@ -165,7 +202,14 @@ verify_go_artifacts() {
 		log "OK  ${name} 目录结构含 bin/agent(.exe) 与 conf/application.yml"
 	done
 
-	# 3) 升级容器：逐平台校验命名/元信息/容器内对应平台可执行文件
+	# 3) 安装包兼升级包：bin/agent(.exe) 的 trailer 必须写明发布版本与本包平台，且 body sha256 自洽
+	for go_platform in "${go_platforms[@]}"; do
+		go_os="${go_platform%/*}"
+		go_arch="${go_platform#*/}"
+		verify_go_package_trailer "${go_dist}/agent-go-${version}-release-${go_os}-${go_arch}.tar.gz" "${go_platform}"
+	done
+
+	# 4) 升级容器：逐平台校验命名/元信息/容器内对应平台可执行文件
 	mkdir -p "${log_dir}/go-upgrade"
 	for go_platform in "${go_platforms[@]}"; do
 		go_os="${go_platform%/*}"
@@ -173,6 +217,71 @@ verify_go_artifacts() {
 		verify_go_container "${go_dist}/agent-go-${version}-upgrade-${go_os}-${go_arch}.jar" "${go_platform}"
 	done
 
+}
+
+# 校验单个 Go 安装包的 trailer：version == 发布版本、platform == 文件名平台、body sha256 自洽。
+#
+# 安装包同时是在线升级包，元信息写在二进制尾部（[body][json][8B json 长度][32B sha256(body)][16B magic]）。
+# 这里按读取方（插件端 ReadTrailer）的口径逐项断言，避免「包能装但元信息是旧版本/别的平台」发布出去。
+verify_go_package_trailer() {
+	local package=$1 expected_platform=$2
+	local go_os="${expected_platform%/*}" go_arch="${expected_platform#*/}"
+	local trailer_dir="${log_dir}/go-trailer"
+	mkdir -p "$trailer_dir"
+	local member=""
+	if [ "$go_os" = "windows" ]; then
+		member=$(tar -tzf "$package" | grep -E '(^|/)bin/agent\.exe$' | head -n 1 || true)
+	else
+		member=$(tar -tzf "$package" | grep -E '(^|/)bin/agent$' | head -n 1 || true)
+	fi
+	[ -n "$member" ] || die "${package##*/} 中找不到 bin/agent(.exe)，无法校验 trailer"
+	local binary="${trailer_dir}/agent-${go_os}-${go_arch}"
+	tar -xzf "$package" -O "$member" >"$binary" || die "无法从 ${package##*/} 提取 ${member}"
+	python3 - "$binary" "$version" "$expected_platform" <<'PY' || die "${package##*/} 的 trailer 校验失败（version/platform/body sha256 必须与发布版本一致）"
+import hashlib
+import json
+import struct
+import sys
+
+binary, version, expected_platform = sys.argv[1:4]
+MAGIC = b"JPOMAGENTMETA001"
+LEN_SIZE = 8
+SHA256_SIZE = 32
+FIXED = LEN_SIZE + SHA256_SIZE + len(MAGIC)  # 56
+
+with open(binary, "rb") as fh:
+    data = fh.read()
+size = len(data)
+if size < FIXED:
+    raise SystemExit("安装包内可执行文件太小，不可能带 trailer：%d 字节" % size)
+if data[size - len(MAGIC):] != MAGIC:
+    raise SystemExit("安装包内可执行文件尾部没有 trailer magic（发布包必须由 package.sh 追加元信息）")
+json_len = struct.unpack(">Q", data[size - FIXED:size - FIXED + LEN_SIZE])[0]
+digest = data[size - FIXED + LEN_SIZE:size - FIXED + LEN_SIZE + SHA256_SIZE]
+if json_len < 2 or json_len > 64 * 1024 or json_len > size - FIXED:
+    raise SystemExit("trailer 声明的 json 长度不合法：%d" % json_len)
+json_start = size - FIXED - json_len
+try:
+    meta = json.loads(data[json_start:size - FIXED].decode("utf-8"))
+except (UnicodeDecodeError, ValueError) as exc:
+    raise SystemExit("trailer 的 json 无法解析：%s" % exc)
+# body sha256 自洽：trailer 声明的是「json 之前所有字节」的摘要，改了二进制这一段就对不上
+actual = hashlib.sha256(data[:json_start]).digest()
+if actual != digest:
+    raise SystemExit("trailer 的 body sha256 与二进制实际内容不一致（文件被改写或打包后又被改动）")
+trailer_version = (meta.get("version") or "").strip()
+if trailer_version != version:
+    raise SystemExit("trailer.version 与发布版本不一致：%r != %r" % (trailer_version, version))
+trailer_platform = (meta.get("platform") or "").strip().lower()
+if trailer_platform != expected_platform:
+    raise SystemExit("trailer.platform 与安装包文件名平台不一致：%r != %r" % (trailer_platform, expected_platform))
+if not (meta.get("minVersion") or "").strip():
+    raise SystemExit("trailer.minVersion 为空")
+if not (meta.get("buildTime") or "").strip():
+    raise SystemExit("trailer.buildTime 为空")
+print("OK  trailer version=%s platform=%s body=%d" % (trailer_version, trailer_platform, json_start))
+PY
+	log "OK  ${package##*/} trailer（version=${version}，platform=${expected_platform}，body sha256 自洽）"
 }
 
 # 校验单个 Go 升级容器：命名/平台/可执行文件/MANIFEST/agent.json sha256

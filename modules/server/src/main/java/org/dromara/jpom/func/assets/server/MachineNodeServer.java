@@ -564,6 +564,15 @@ public class MachineNodeServer extends BaseDbService<MachineNodeModel> implement
             if (workspaceStat == null) {
                 return;
             }
+            // workspaceStat 是插件端按当前数据聚合出来的完整快照：某个工作空间的数据被全部删除后，
+            // 这个 key 就不会再出现在快照里，只按 key 更新会让统计停在上一次的值（表现为节点列表
+            // 还显示有 N 个项目，而项目列表已为空）。因此先按机器清零，再写入本次上报值。
+            Entity reset = Entity.create();
+            reset.set("jpomProjectCount", 0);
+            reset.set("jpomScriptCount", 0);
+            Entity resetWhere = Entity.create();
+            resetWhere.set("machineId", machineNodeModel.getId());
+            nodeService.update(reset, resetWhere);
             for (Map.Entry<String, Object> entry : workspaceStat.entrySet()) {
                 String key = entry.getKey();
                 JSONObject value = (JSONObject) entry.getValue();

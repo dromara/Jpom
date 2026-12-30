@@ -56,6 +56,7 @@ const routeMenuMap: Record<string, string> = {
   projectSearch: '/node/search',
   // 数据库备份
   backup: '/system/backup',
+  whitelist_manage: '/system/assets/whitelist',
   workspace: '/system/workspace',
   globalEnv: '/system/global-env',
   machine_node_info: '/system/assets/machine-list',

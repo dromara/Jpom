@@ -207,6 +207,40 @@ public class UserBindWorkspaceService extends BaseDbService<UserBindWorkspaceMod
     }
 
     /**
+     * 当前用户在各工作空间持有的方法能力（按绑定关系，不含执行时间段限制）。
+     * <p>
+     * 供前端按能力置灰无权限的操作（例如缺少 EXECUTE 时禁用定时执行与触发地址入口）；
+     * 超级管理员拥有全部工作空间与全部方法。服务端仍会在每次请求时实时校验，前端禁用只是提前告知。
+     * </p>
+     *
+     * @param userModel 当前用户
+     * @return 工作空间 ID -> 方法名列表
+     */
+    public Map<String, List<String>> capabilities(UserModel userModel) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        if (userModel == null) {
+            return result;
+        }
+        List<WorkspaceModel> workspaces = ObjectUtil.defaultIfNull(workspaceService.list(), new ArrayList<>());
+        List<MethodFeature> methods = Arrays.stream(MethodFeature.values())
+            .filter(method -> method != MethodFeature.NULL)
+            .collect(Collectors.toList());
+        if (userModel.isSuperSystemUser()) {
+            List<String> names = methods.stream().map(Enum::name).collect(Collectors.toList());
+            workspaces.forEach(workspace -> result.put(workspace.getId(), new ArrayList<>(names)));
+            return result;
+        }
+        for (WorkspaceModel workspace : workspaces) {
+            List<String> allowed = methods.stream()
+                .filter(method -> this.exists(userModel, workspace.getId() + StrUtil.DASHED + method.name()))
+                .map(Enum::name)
+                .collect(Collectors.toList());
+            result.put(workspace.getId(), allowed);
+        }
+        return result;
+    }
+
+    /**
      * 判断是否可以执行，并且验证时间段
      *
      * @param userModel   用户

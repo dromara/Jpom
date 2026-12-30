@@ -16,7 +16,12 @@
       },
       {
         "id": "machine_ssh_info",
-        "title": "SSH管理",
+        "title": "SSH 資產",
+        "role": "system"
+      },
+      {
+        "id": "machine_ftp_info",
+        "title": "FTP 資產",
         "role": "system"
       },
       {
@@ -54,6 +59,11 @@
       {
         "id": "systemExtConfig",
         "title": "系統配置目錄",
+        "role": "system"
+      },
+      {
+        "id": "whitelist_manage",
+        "title": "授權管理",
         "role": "system"
       }
     ]

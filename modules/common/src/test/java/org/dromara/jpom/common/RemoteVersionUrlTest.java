@@ -17,9 +17,9 @@ import static org.junit.Assert.assertNull;
 /**
  * {@link RemoteVersion#tarGzUrlOf(String)} 在线升级下载地址推导测试。
  *
- * <p>过渡期（直到 2.12.0）下载中心 release-versions.json 仍是 .zip，同时上传 tar.gz：
- * 新版本先尝试同目录同名的 tar.gz，失败回退 zip；2.12.0 后 JSON 直接给 tar.gz。
- * 这里覆盖 .zip 后缀替换、?token= 查询串保留、已是 tar.gz/.tgz、非 zip 地址等场景。
+ * <p>zip 兼容包已于 2.11.16.5-beta 下线，清单主地址直接给 tar.gz；但历史版本清单仍可能是 .zip，
+ * 所以 zip→tar.gz 的兼容推导必须保留（只增不改）。这里覆盖 .zip 后缀替换、?token= 查询串保留、
+ * 已是 tar.gz/.tgz、非 zip 地址等场景。
  *
  * @author bwcx_jzy
  */

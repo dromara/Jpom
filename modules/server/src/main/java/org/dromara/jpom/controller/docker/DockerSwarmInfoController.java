@@ -139,6 +139,17 @@ public class DockerSwarmInfoController extends BaseDockerSwarmInfoController {
     @GetMapping(value = "del", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<Object> del(@ValidatorItem String id, HttpServletRequest request) throws Exception {
+        DockerSwarmInfoMode swarmInfo = dockerSwarmInfoService.getByKey(id, request);
+        Assert.notNull(swarmInfo, I18nMessageUtil.get("i18n.no_corresponding_data_or_permission.1291"));
+        // 删除「工作空间下的集群记录」等于解除该空间与该集群的绑定：
+        // 若该集群在这个空间下还挂着 Docker 项目（同一 swarmId），先删项目再解绑，否则项目会悬空
+        DockerInfoModel dockerInfoModel = new DockerInfoModel();
+        dockerInfoModel.setSwarmId(swarmInfo.getSwarmId());
+        // 只看当前工作空间：别的空间的项目不影响本空间的解绑
+        dockerInfoModel.setWorkspaceId(dockerSwarmInfoService.getCheckUserWorkspace(request));
+        long projectCount = dockerInfoService.count(dockerInfoModel);
+        Assert.state(projectCount <= 0,
+            StrUtil.format(I18nMessageUtil.get("i18n.docker_swarm_bound_projects.f7a1"), projectCount));
         dockerSwarmInfoService.delByKey(id, request);
         return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
     }

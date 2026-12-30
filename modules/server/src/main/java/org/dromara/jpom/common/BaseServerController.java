@@ -12,6 +12,7 @@ package org.dromara.jpom.common;
 import cn.hutool.cache.Cache;
 import cn.hutool.cache.CacheUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.extra.spring.SpringUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.forward.NodeForward;
 import org.dromara.jpom.common.forward.NodeUrl;
@@ -21,8 +22,12 @@ import org.dromara.jpom.common.interceptor.PermissionInterceptor;
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.func.assets.server.MachineNodeServer;
 import org.dromara.jpom.model.data.NodeModel;
+import org.dromara.jpom.model.user.UserBindWorkspaceModel;
 import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.permission.MethodFeature;
+import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.dromara.jpom.service.node.NodeService;
+import org.dromara.jpom.service.user.UserBindWorkspaceService;
 import org.dromara.jpom.util.StringUtil;
 import org.springframework.util.Assert;
 import org.springframework.web.context.request.RequestAttributes;
@@ -33,6 +38,8 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -103,6 +110,121 @@ public abstract class BaseServerController extends BaseJpomController {
             return NodeForward.request(model, request, nodeUrl, new String[]{}, pars);
         }
         return null;
+    }
+
+    /**
+     * 解析并校验「批量节点 id」的归属：每个节点都必须属于当前请求的工作空间
+     * <p>
+     * 权限拦截器只在请求携带单个 {@code nodeId} 参数时校验节点归属（见 PermissionInterceptor#addNode），
+     * 形如 {@code nodeIds}（逗号分隔）的批量入口不在其覆盖范围内，因此批量入口必须自己调用本方法收口，
+     * 否则可以拿其它工作空间的节点 id 直接向该节点转发写入。
+     * </p>
+     *
+     * @param nodeIds 逗号分隔的节点 id，空值表示不绑定节点
+     * @param request 请求对象（提供当前工作空间与用户的工作空间权限）
+     * @return 已校验的节点列表，顺序与入参一致
+     */
+    protected List<NodeModel> requireWorkspaceNodes(String nodeIds, HttpServletRequest request) {
+        List<NodeModel> nodes = new ArrayList<>();
+        for (String nodeId : StrUtil.splitTrim(nodeIds, StrUtil.COMMA)) {
+            NodeModel nodeModel = nodeService.getByKey(nodeId, request);
+            Assert.notNull(nodeModel, I18nMessageUtil.get("i18n.node_not_exist.760e"));
+            nodes.add(nodeModel);
+        }
+        return nodes;
+    }
+
+    /**
+     * 解析并校验「批量节点 id」的归属：每个节点都必须属于指定工作空间
+     * <p>
+     * 供调用方已经自行校验过工作空间权限、且目标空间取自表单而非请求头的入口使用
+     * （例如工作空间环境变量按表单里的 workspaceId 落库）。
+     * 这里没有请求上下文可拼工作空间条件，因此实现是「按主键取节点 + 与本方法收到的 workspaceId 做等值断言」：
+     * 断言不通过即拒绝，调用方拿不到不属于该工作空间的节点，也就不会用错节点去转发或落库。
+     * 需要按用户可见范围（请求头工作空间 + 空间权限）解析时，必须用
+     * {@link #requireWorkspaceNodes(String, HttpServletRequest)} 而不是本方法。
+     * </p>
+     *
+     * @param nodeIds     逗号分隔的节点 id
+     * @param workspaceId 期望的工作空间 id（调用方已校验权限）
+     * @return 已校验的节点列表，顺序与入参一致
+     */
+    protected List<NodeModel> requireWorkspaceNodes(String nodeIds, String workspaceId) {
+        List<NodeModel> nodes = new ArrayList<>();
+        for (String nodeId : StrUtil.splitTrim(nodeIds, StrUtil.COMMA)) {
+            NodeModel nodeModel = nodeService.getByKey(nodeId);
+            Assert.state(nodeModel != null && StrUtil.equals(nodeModel.getWorkspaceId(), workspaceId),
+                I18nMessageUtil.get("i18n.node_not_exist.760e"));
+            nodes.add(nodeModel);
+        }
+        return nodes;
+    }
+
+    /**
+     * 定时表达式变更时的执行权限闸门
+     * <p>
+     * 「能写脚本」与「能让它自己跑」是两件事：EDIT 只负责编写正文/参数/描述，一旦把定时表达式从无到有、
+     * 或改成另一个表达式，就等于让服务端在无登录状态下按计划执行，要求当前用户在脚本所属工作空间持有
+     * {@link MethodFeature#EXECUTE}；从有到无（关闭定时）属于降低风险方向，放行。
+     * 表达式未变时完全不校验，避免阻塞 EDIT 用户改正文。
+     * </p>
+     *
+     * @param request     请求
+     * @param incomingCron 本次提交的表达式
+     * @param currentCron  当前已保存的表达式
+     */
+    protected void requireExecuteForScheduledExecution(HttpServletRequest request, String incomingCron, String currentCron) {
+        if (!isScheduledExecutionChanged(incomingCron, currentCron)) {
+            return;
+        }
+        checkWorkspaceMethod(request, null, MethodFeature.EXECUTE,
+            I18nMessageUtil.get("i18n.scheduled_execution_requires_execute_permission.7d44"));
+    }
+
+    /**
+     * 判断本次提交是否「新开启/修改」了定时执行
+     * <p>
+     * 表达式规范化后比较：未变（含空值与空串、{@code !} 前缀关闭）返回 false；只有「从无到有」或「换成另一个表达式」
+     * 才返回 true——关闭定时（有 → 无）属于降低风险方向，不需要执行权限。
+     * </p>
+     *
+     * @param incomingCron 本次提交的表达式
+     * @param currentCron  当前已保存的表达式
+     * @return true 表示需要执行权限
+     */
+    public static boolean isScheduledExecutionChanged(String incomingCron, String currentCron) {
+        String next = StringUtil.parseCron(StrUtil.trimToNull(incomingCron));
+        String prev = StringUtil.parseCron(StrUtil.trimToNull(currentCron));
+        if (StrUtil.equals(next, prev)) {
+            return false;
+        }
+        return StrUtil.isNotEmpty(next);
+    }
+
+    /**
+     * 校验当前请求用户在工作空间内是否持有指定方法特性
+     *
+     * @param request     请求（取默认工作空间）
+     * @param workspaceId 工作空间；空表示取请求默认空间（{@link BaseWorkspaceService#getWorkspaceId} 必返回非空，
+     *                    系统级数据没有工作空间，由 {@link org.dromara.jpom.service.user.TriggerUrlAssembler} 单独按系统管理员判定）
+     * @param required    方法特性
+     * @param message     拒绝时提示（i18n）
+     */
+    public static void checkWorkspaceMethod(HttpServletRequest request, String workspaceId, MethodFeature required, String message) {
+        UserModel userModel = getUserByThreadLocal();
+        // 签发/调度入口都在登录拦截器之后，取不到用户说明会话已失效：fail-closed，不放行
+        Assert.state(userModel != null, I18nMessageUtil.get("i18n.no_permission.e343"));
+        if (userModel.isSuperSystemUser()) {
+            return;
+        }
+        String useWorkspaceId = StrUtil.emptyToDefault(workspaceId, BaseWorkspaceService.getWorkspaceId(request));
+        if (StrUtil.equals(useWorkspaceId, ServerConst.WORKSPACE_GLOBAL)) {
+            // GLOBAL 不是真实工作空间行（授权按具体空间表达）：回落到请求默认空间，避免 GLOBAL-EXECUTE 恒失败
+            useWorkspaceId = BaseWorkspaceService.getWorkspaceId(request);
+        }
+        UserBindWorkspaceModel.PermissionResult permissionResult = SpringUtil.getBean(UserBindWorkspaceService.class)
+            .checkPermission(userModel, useWorkspaceId + StrUtil.DASHED + required.name());
+        Assert.state(permissionResult.isSuccess(), permissionResult.errorMsg(message));
     }
 
     /**

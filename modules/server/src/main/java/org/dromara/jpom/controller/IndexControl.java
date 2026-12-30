@@ -307,7 +307,7 @@ public class IndexControl extends BaseServerController {
         data.put("notificationPlacement", webConfig.getNotificationPlacement());
         data.put("installId", JpomManifest.getInstance().getInstallId());
         // 用于判断是否属于容器部署
-        boolean inDocker = StrUtil.isNotEmpty(SystemUtil.get("JPOM_PKG"));
+        boolean inDocker = JpomManifest.isInDocker();
         List<String> extendPlugins = new ArrayList<>();
         if (inDocker) {
             extendPlugins.add("inDocker");

@@ -1031,13 +1031,60 @@ public class ReleaseManage {
                 logRecorder.system(I18nMessageUtil.get("i18n.publish_project_package_success.b0ce"), jsonMessage);
                 publishSuccess = true;
             } else {
-                throw new JpomRuntimeException(I18nMessageUtil.get("i18n.publish_project_package_failed.9514") + jsonMessage);
+                throw new UserFacingException(releaseFailureMessage(jsonMessage));
             }
         } finally {
             if (versionBegun && publishSuccess) {
                 this.versionCommit(buildVersionService, nodeModel, projectId);
             }
         }
+    }
+
+    /**
+     * 组装发布失败的可读提示
+     * <p>
+     * 节点的返回是 JsonMessage：msg 是阶段说明（如「上传成功但重启失败」），
+     * 具体原因在 data.msgs（如重启后状态检测未通过）。直接打印整个 JSON 用户读不懂。
+     *
+     * @param jsonMessage 节点返回
+     * @return 可读提示
+     */
+    private static String releaseFailureMessage(JsonMessage<?> jsonMessage) {
+        String stageMsg = StrUtil.nullToEmpty(jsonMessage.getMsg());
+        String cause = releaseFailureCause(jsonMessage);
+        if (StrUtil.isEmpty(cause)) {
+            return I18nMessageUtil.get("i18n.publish_project_package_failed.9514") + stageMsg;
+        }
+        return StrUtil.format(I18nMessageUtil.get("i18n.release_package_failed_with_reason.d04f"), stageMsg, cause);
+    }
+
+    /**
+     * 取节点返回里最贴近失败原因的一条（data.msgs 的最后一条）
+     * <p>
+     * 节点的 data 可能是 JSONObject，也可能是 JSON 字符串（取决于解码路径），两种都要认。
+     *
+     * @param jsonMessage 节点返回
+     * @return 原因；取不到返回空串
+     */
+    static String releaseFailureCause(JsonMessage<?> jsonMessage) {
+        try {
+            Object data = jsonMessage.toJson().get("data");
+            JSONObject dataJson = null;
+            if (data instanceof JSONObject) {
+                dataJson = (JSONObject) data;
+            } else if (data instanceof String && StrUtil.startWith(StrUtil.trim((String) data), "{")) {
+                dataJson = JSONObject.parseObject((String) data);
+            }
+            if (dataJson != null) {
+                JSONArray msgs = dataJson.getJSONArray("msgs");
+                if (msgs != null && !msgs.isEmpty()) {
+                    return StrUtil.nullToEmpty(msgs.getString(msgs.size() - 1));
+                }
+            }
+        } catch (Exception ignored) {
+            // 解析失败就只回退到阶段说明，不阻断原始失败上报
+        }
+        return StrUtil.EMPTY;
     }
 
     /**

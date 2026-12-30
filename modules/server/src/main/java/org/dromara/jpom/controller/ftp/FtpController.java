@@ -37,6 +37,7 @@ import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.service.dblog.BuildInfoService;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.service.node.ftp.FtpService;
 import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
@@ -60,12 +61,25 @@ public class FtpController extends BaseServerController {
 
 
     private final BuildInfoService buildInfoService;
+    private final WhitelistChannelService whitelistChannelService;
 
     public FtpController(FtpService ftpService, MachineFtpServer machineFtpServer,
-                         BuildInfoService buildInfoService) {
+                         BuildInfoService buildInfoService,
+                         WhitelistChannelService whitelistChannelService) {
         this.ftpService = ftpService;
         this.machineFtpServer = machineFtpServer;
         this.buildInfoService = buildInfoService;
+        this.whitelistChannelService = whitelistChannelService;
+    }
+
+    /**
+     * 用授权条目的目录填充展示字段（历史字段不再作为数据源）
+     *
+     * @param ftpModel 通道记录
+     */
+    private void fillChannelDirs(FtpModel ftpModel) {
+        List<String> fileDirs = whitelistChannelService.ftpDirs(ftpModel.getWorkspaceId(), ftpModel.getMachineFtpId(), ftpModel::fileDirs);
+        ftpModel.setChannelFileDirs(fileDirs);
     }
 
 
@@ -75,6 +89,7 @@ public class FtpController extends BaseServerController {
         PageResultDto<FtpModel> pageResultDto = ftpService.listPage(request);
         pageResultDto.each(ftpModel -> {
             ftpModel.setMachineFtp(machineFtpServer.getByKey(ftpModel.getMachineFtpId()));
+            this.fillChannelDirs(ftpModel);
            /* List<NodeModel> nodeBySshId = nodeService.getNodeBySshId(ftpModel.getId());
             ftpModel.setLinkNode(CollUtil.getFirst(nodeBySshId));*/
         });
@@ -102,7 +117,7 @@ public class FtpController extends BaseServerController {
                 //
                 TreeNode<String> treeNode = new TreeNode<>(ftpModel.getId(), groupId2, ftpModel.getName(), ftpModel.getName());
                 Map<String, Object> extra = new HashMap<>();
-                extra.put("fileDirs", ftpModel.getFileDirs());
+                extra.put("fileDirs", whitelistChannelService.ftpDirs(ftpModel.getWorkspaceId(), ftpModel.getMachineFtpId(), ftpModel::fileDirs));
                 extra.put("isLeaf", true);
                 treeNode.setExtra(extra);
                 return treeNode;
@@ -119,6 +134,7 @@ public class FtpController extends BaseServerController {
     public IJsonMessage<FtpModel> getItem(@ValidatorItem String id, HttpServletRequest request) {
         FtpModel byKey = ftpService.getByKey(id, request);
         Assert.notNull(byKey, I18nMessageUtil.get("i18n.ssh_does_not_exist_with_message.de6c"));
+        this.fillChannelDirs(byKey);
         return new JsonMessage<>(200, "", byKey);
     }
 

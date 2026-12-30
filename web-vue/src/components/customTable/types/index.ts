@@ -13,6 +13,11 @@ import { RenderExpandIconProps } from 'ant-design-vue/es/vc-table/interface'
 import { CustomSlotsType } from 'ant-design-vue/es/_util/type'
 export type CustomColumnType = ColumnType & {
   checked?: boolean
+  /**
+   * 首次进入时默认不显示（用户仍可在「列设置」里打开，选择结果照常持久化）。
+   * 用于把「创建时间/修改时间/排序值」这类次要列收进列设置，让首屏能完整显示主要列。
+   */
+  defaultHidden?: boolean
 }
 export type CatchStorageType = {
   key: string

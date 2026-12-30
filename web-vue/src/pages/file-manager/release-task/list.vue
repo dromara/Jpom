@@ -35,7 +35,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_ce23a42b47')"
@@ -80,11 +80,10 @@
           >
             <a-select-option v-for="(val, key) in taskTypeMap" :key="key">{{ val }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleTemplate">{{ $t('i18n_938246ce8b') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleTemplate">{{ $t('i18n_938246ce8b') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.tooltip">
@@ -469,6 +468,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     CHANGE_PAGE,
     renderSize,
     parseTime,
@@ -593,7 +597,7 @@ export default {
         content: this.$t('i18n_7824ed010c'),
         okText: this.$t('i18n_e83a256e4f'),
         cancelText: this.$t('i18n_625fb26b4b'),
-        oonOk: () => {
+        onOk: () => {
           return cancelReleaseTask({ id: record.id }).then((res) => {
             if (res.code === 200) {
               $notification.success({
@@ -628,7 +632,8 @@ export default {
           fileSumMd5: record.fileId
         }).then((res) => {
           if (res.code === 200) {
-            if (res.data) {
+            // duplicated 表示内容只存在于其它工作空间，元数据不下发
+            if (res.data && !res.data.duplicated) {
               this.temp = res.data
               this.viewFileVisible = true
             } else {

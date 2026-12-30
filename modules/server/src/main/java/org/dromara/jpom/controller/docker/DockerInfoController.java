@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @author bwcx_jzy
@@ -106,8 +107,55 @@ public class DockerInfoController extends BaseServerController {
     @GetMapping(value = "del", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<Object> del(@ValidatorItem String id, HttpServletRequest request) throws Exception {
+        DockerInfoModel dockerInfoModel = dockerInfoService.getByKey(id, request);
+        Assert.notNull(dockerInfoModel, I18nMessageUtil.get("i18n.no_docker_info.d685"));
+        // 删除工作空间的 Docker 项目会解除该空间与这台 docker 的绑定：
+        // 容器仍留在宿主机上（不会随之销毁），所以必须先把容器清理掉，否则就是悄悄产生孤儿容器
+        int containerCount = this.countContainers(dockerInfoModel);
+        Assert.state(containerCount <= 0,
+            StrUtil.format(I18nMessageUtil.get("i18n.docker_project_has_containers.c3a1"), containerCount));
         dockerInfoService.delByKey(id, request);
         return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
+    }
+
+    /**
+     * 统计该 Docker 项目下的容器数量（含已停止）
+     * <p>
+     * docker 不可达时直接拒绝删除：无法确认依赖时不放行，避免留下孤儿容器。
+     * </p>
+     *
+     * @param dockerInfoModel docker 项目
+     * @return 容器数量
+     */
+    private int countContainers(DockerInfoModel dockerInfoModel) {
+        MachineDockerModel machineDockerModel = machineDockerServer.getByKey(dockerInfoModel.getMachineDockerId());
+        if (machineDockerModel == null) {
+            return 0;
+        }
+        // 状态 0 = 异常离线：无法确认依赖时一律拒绝，避免留下孤儿容器
+        Integer status = machineDockerModel.getStatus();
+        if (status == null || status != 1) {
+            throw new IllegalStateException(I18nMessageUtil.get("i18n.docker_unreachable_cannot_delete.d8f2"));
+        }
+        try {
+            IPlugin plugin = PluginFactory.getPlugin(DockerInfoService.DOCKER_PLUGIN_NAME);
+            Map<String, Object> parameter = machineDockerServer.toParameter(machineDockerModel);
+            // 插件把参数里的 name 当“容器名过滤”（withNameFilter），而 toParameter 放的是“资产名”，
+            // 不清掉会导致统计恒为 0、检查形同虚设
+            parameter.remove("name");
+            parameter.put("showAll", true);
+            Object result = plugin.execute("listContainer", parameter);
+            if (!(result instanceof List)) {
+                // 插件没返回列表 = 无法确认容器情况，按「不可达」拒绝，不能当成 0 放行
+                throw new IllegalStateException(I18nMessageUtil.get("i18n.docker_unreachable_cannot_delete.d8f2"));
+            }
+            return ((List<?>) result).size();
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("count docker containers failed: {}", dockerInfoModel.getId(), e);
+            throw new IllegalStateException(I18nMessageUtil.get("i18n.docker_unreachable_cannot_delete.d8f2"));
+        }
     }
 
 

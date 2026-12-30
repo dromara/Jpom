@@ -10,6 +10,7 @@
 package org.dromara.jpom.model.data;
 
 import cn.hutool.core.annotation.PropIgnore;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSONArray;
@@ -22,6 +23,7 @@ import org.dromara.jpom.func.assets.model.MachineSshModel;
 import org.dromara.jpom.model.BaseGroupModel;
 import org.dromara.jpom.util.StringUtil;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -86,6 +88,11 @@ public class SshModel extends BaseGroupModel implements BaseSshFileController.It
 
     @PropIgnore
     private MachineSshModel machineSsh;
+    /**
+     * 通道授权目录（响应专用：来源为授权条目，不落库，避免把表值写回历史列）
+     */
+    @PropIgnore
+    private List<String> channelFileDirs;
 
     @PropIgnore
     private NodeModel linkNode;
@@ -144,14 +151,29 @@ public class SshModel extends BaseGroupModel implements BaseSshFileController.It
     public static boolean checkInputItem(SshModel sshItem, String inputItem) {
         // 检查禁止执行的命令
         String notAllowedCommand = StrUtil.emptyToDefault(sshItem.getNotAllowedCommand(), StrUtil.EMPTY).toLowerCase();
-        if (StrUtil.isEmpty(notAllowedCommand)) {
+        List<String> split = StrUtil.isEmpty(notAllowedCommand) ? new ArrayList<>() : StrUtil.splitTrim(notAllowedCommand, StrUtil.COMMA);
+        return checkInputItem(split, inputItem);
+    }
+
+    /**
+     * 检查是否包含禁止命令（命令片段由授权条目解析后传入）
+     *
+     * @param deniedCommands 禁止命令片段
+     * @param inputItem      输入的命令
+     * @return false 存在禁止输入的命令
+     */
+    public static boolean checkInputItem(List<String> deniedCommands, String inputItem) {
+        if (CollUtil.isEmpty(deniedCommands)) {
             return true;
         }
-        List<String> split = StrUtil.splitTrim(notAllowedCommand, StrUtil.COMMA);
         inputItem = inputItem.toLowerCase();
         List<String> commands = StrUtil.splitTrim(inputItem, StrUtil.CR);
         commands.addAll(StrUtil.split(inputItem, "&"));
-        for (String s : split) {
+        for (String raw : deniedCommands) {
+            String s = StrUtil.emptyToDefault(raw, StrUtil.EMPTY).toLowerCase();
+            if (StrUtil.isEmpty(s)) {
+                continue;
+            }
             //
             boolean anyMatch = commands.stream().anyMatch(item -> StrUtil.startWithAny(item, s + StrUtil.SPACE, ("&" + s + StrUtil.SPACE), StrUtil.SPACE + s + StrUtil.SPACE));
             if (anyMatch) {

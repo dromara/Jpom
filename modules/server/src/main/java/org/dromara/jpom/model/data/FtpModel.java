@@ -76,6 +76,11 @@ public class FtpModel extends BaseGroupModel implements BaseFtpFileController.It
 
     @PropIgnore
     private MachineFtpModel machineFtp;
+    /**
+     * 通道授权目录（响应专用：来源为授权条目，不落库，避免把表值写回历史列）
+     */
+    @PropIgnore
+    private List<String> channelFileDirs;
 
 
     @PropIgnore

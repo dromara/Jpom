@@ -1226,6 +1226,13 @@ public class BuildExecuteManage implements Runnable, BuildRunnerOwner {
             String string = I18nMessageUtil.get("i18n.system_interruption.e37c");
             this.asyncWebHooks("stop", "process", processName, "statusMsg", string);
             buildExecuteService.updateStatus(buildInfoModel.getId(), this.logId, buildInfoModel.getBuildId(), BuildStatus.Interrupt, string);
+        } catch (UserFacingException userFacingException) {
+            // 配置错误 / 节点返回的业务失败：构建日志只写一行可读原因，Java 栈只进服务端日志
+            String message = StrUtil.nullToEmpty(userFacingException.getMessage());
+            logRecorder.systemError(message);
+            buildExecuteService.updateStatus(buildInfoModel.getId(), this.logId, buildInfoModel.getBuildId(), BuildStatus.Error, message);
+            log.warn(I18nMessageUtil.get("i18n.build_failed.a79a") + processName, userFacingException);
+            this.asyncWebHooks("error", "process", processName, "statusMsg", message);
         } catch (Exception e) {
             buildExecuteService.updateStatus(buildInfoModel.getId(), this.logId, buildInfoModel.getBuildId(), BuildStatus.Error, e.getMessage());
             logRecorder.error(I18nMessageUtil.get("i18n.build_failed.a79a") + processName, e);

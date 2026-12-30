@@ -31,8 +31,22 @@
       </a-space>
     </template>
     <!-- 错误与成功都只留一块位置：校验结果要能一眼看到，而不是散在角落 -->
-    <a-alert v-if="error" type="error" show-icon class="yaml-alert" :message="error" data-testid="pipeline-yaml-error" />
-    <a-alert v-else-if="okText" type="success" show-icon class="yaml-alert" :message="okText" data-testid="pipeline-yaml-ok" />
+    <a-alert
+      v-if="error"
+      type="error"
+      show-icon
+      class="yaml-alert"
+      :message="error"
+      data-testid="pipeline-yaml-error"
+    />
+    <a-alert
+      v-else-if="okText"
+      type="success"
+      show-icon
+      class="yaml-alert"
+      :message="okText"
+      data-testid="pipeline-yaml-ok"
+    />
     <a-alert
       v-else-if="notice"
       type="info"
@@ -110,7 +124,10 @@ export default {
   },
   computed: {
     repoOptions() {
-      return this.repos.map((repo) => ({ value: repo.id, label: repo.name + (repo.gitUrl ? '（' + repo.gitUrl + '）' : '') }))
+      return this.repos.map((repo) => ({
+        value: repo.id,
+        label: repo.name + (repo.gitUrl ? '（' + repo.gitUrl + '）' : '')
+      }))
     }
   },
   methods: {

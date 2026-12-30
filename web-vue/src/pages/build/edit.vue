@@ -110,7 +110,14 @@
                 <template #help>{{ $t('i18n_df2bfdd78c') }}</template>
               </a-form-item>
               <a-alert
-                v-if="buildNodeLoadError"
+                v-if="buildNodeDangling"
+                :message="$t('i18n_build_node_dangling_tip')"
+                type="error"
+                show-icon
+                style="margin-bottom: 16px"
+              />
+              <a-alert
+                v-else-if="buildNodeLoadError"
                 :message="$t('i18n_1fea4ba832')"
                 type="warning"
                 show-icon
@@ -687,7 +694,7 @@
                           {{ project.name }}: {{ project.path }}
                         </div>
                       </template>
-                      <span v-if="missingSshProjectIds.length" style="color: #ff4d4f">
+                      <span v-if="missingSshProjectIds.length" style="color: var(--jp-color-error)">
                         {{ $t('i18n_build_ssh_project_missing') }}{{ missingSshProjectIds.join(', ') }}
                       </span>
                     </template>
@@ -1249,14 +1256,28 @@
               </template>
               <a-input v-model:value="temp.webhook" :placeholder="$t('i18n_7561bc005e')" />
             </a-form-item>
-            <a-form-item :label="$t('i18n_db9296212a')" name="autoBuildCron">
-              <a-auto-complete
-                v-model:value="temp.autoBuildCron"
-                :placeholder="$t('i18n_8ffded102f')"
-                :options="CRON_DATA_SOURCE"
-              >
-                <template #option="item"> {{ item.title }} {{ item.value }} </template>
-              </a-auto-complete>
+            <a-form-item
+              :label="$t('i18n_db9296212a')"
+              name="autoBuildCron"
+              :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
+            >
+              <a-space>
+                <a-auto-complete
+                  v-model:value="temp.autoBuildCron"
+                  :placeholder="$t('i18n_8ffded102f')"
+                  :options="CRON_DATA_SOURCE"
+                  :disabled="$canExecute() === false"
+                >
+                  <template #option="item"> {{ item.title }} {{ item.value }} </template>
+                </a-auto-complete>
+                <a-button
+                  v-if="$canExecute() === false && temp.autoBuildCron"
+                  size="small"
+                  @click="() => (temp.autoBuildCron = '')"
+                >
+                  {{ $t('i18n_288f0c404c') }}
+                </a-button>
+              </a-space>
             </a-form-item>
             <a-form-item name="noticeScriptId">
               <template #label>
@@ -1742,11 +1763,13 @@
               <ul style="margin: 4px 0 0 16px">
                 <li v-for="source in item.sources" :key="source.id">
                   {{ source.name }}
-                  <span style="color: #999">{{ source.url }}</span>
-                  <div v-if="source.description" style="color: #999">{{ source.description }}</div>
+                  <span style="color: var(--jp-color-text-tertiary)">{{ source.url }}</span>
+                  <div v-if="source.description" style="color: var(--jp-color-text-tertiary)">
+                    {{ source.description }}
+                  </div>
                 </li>
               </ul>
-              <div style="color: #999; margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>
+              <div style="color: var(--jp-color-text-tertiary); margin-top: 8px">{{ $t('i18n_cda62e5eb5') }}</div>
             </a-tab-pane>
           </a-tabs>
         </template>
@@ -2105,7 +2128,7 @@ export default {
             // Server 自身运行在容器里时，本地构建无法在宿主机执行
             (value === 0 && this.getExtendPlugins.indexOf('inDocker') > -1) ||
             // 一个可用的构建节点都没有时，节点构建选了也无法执行
-            (value === 2 && this.buildNodeNoAvailable) ||
+            (value === 2 && (this.buildNodeNoAvailable || this.buildNodeDangling)) ||
             // 容器构建与其它方式互斥（仅编辑态）
             (editing && ((value === 1 && !editingContainer) || (value !== 1 && editingContainer))),
           name: this.buildModeMap[item]
@@ -2116,15 +2139,22 @@ export default {
     versionSnapshotSupported() {
       return VERSION_SNAPSHOT_RELEASE_METHODS.includes(this.temp.releaseMethod)
     },
-    // 构建节点下拉：只列可作为构建节点的节点（离线节点追加标注，仍可回显）
+    // 构建节点下拉：不可承担构建的节点追加能力说明（仍列出来，便于回显与排查）
     buildNodeOptions() {
       return this.buildNodeList.map((item) => {
-        const offline = item.online === false
+        const buildable = this.isBuildNodeBuildable(item)
         return {
           value: item.id,
-          label: offline ? `${item.name} (${this.$t('i18n_50d4a8502e')})` : item.name
+          label: buildable ? item.name : `${item.name} (${this.$t('i18n_build_node_unsupported_tip')})`
         }
       })
+    },
+    // 已选构建节点已不在可用列表里（节点被删除 / 机器关闭构建能力）：需要明确告警并禁用「节点构建」
+    buildNodeDangling() {
+      if (this.buildNodeLoading || this.buildNodeLoadError) {
+        return false
+      }
+      return !!this.temp.buildNodeId && this.buildNodeList.length === 0
     },
     // 没有任何可用构建节点（节点列表加载成功但为空，且当前也没选中节点）
     buildNodeNoAvailable() {
@@ -2331,8 +2361,10 @@ export default {
     // 新增
     handleAdd() {
       // releaseMethodDataIdList 必须是数组：发布方式选「项目」后 handleEditBuildOk 会直接读 .length
-      // 构建方式默认本地构建；buildNodeId 只在选择「节点构建」后才需要
-      this.temp = { resultKeepDay: 0, releaseMethodDataIdList: [], buildMode: 0, buildNodeId: '' }
+      // 构建方式默认本地构建；容器部署（inDocker）不能使用本地构建，不预置默认值，必须从可用方式中选择
+      // buildNodeId 只在选择「节点构建」后才需要
+      const defaultBuildMode = this.getExtendPlugins.indexOf('inDocker') > -1 ? undefined : 0
+      this.temp = { resultKeepDay: 0, releaseMethodDataIdList: [], buildMode: defaultBuildMode, buildNodeId: '' }
       this.branchList = []
       // this.tempRepository = {};
       // this.loadRepositoryList();
@@ -2505,6 +2537,17 @@ export default {
     changeBuildNode(value) {
       this.temp = { ...this.temp, buildNodeId: value || '' }
     },
+    // 节点能否承担构建：新字段 buildable 优先，缺失时回退历史字段 online
+    // （online 是历史字段，实际语义一直是「能否承担构建」，与节点在线状态无关）
+    isBuildNodeBuildable(item) {
+      if (!item) {
+        return false
+      }
+      if (typeof item.buildable === 'boolean') {
+        return item.buildable
+      }
+      return item.online !== false
+    },
     // 加载节点分发列表
     loadDispatchList() {
       this.dispatchList = []
@@ -2584,10 +2627,24 @@ export default {
       buildForm
         .validate()
         .then(() => {
+          // 容器部署不能使用本地构建（服务端同样会拒绝，这里先给出明确提示，覆盖复制等默认带出 Local 的场景）
+          if (!this.temp.id && this.getExtendPlugins.indexOf('inDocker') > -1 && this.temp.buildMode === 0) {
+            $notification.error({
+              message: this.$t('i18n_f5f65044ea')
+            })
+            return false
+          }
           // 节点构建必须指定执行节点（构建方式选对了但没选节点时，保存前明确提示）
           if (this.temp.buildMode === 2 && !this.temp.buildNodeId) {
             $notification.warn({
               message: this.$t('i18n_d1d1fbf1dd')
+            })
+            return false
+          }
+          // 已选节点已不存在或不可用：先让用户重新选择，避免把悬空节点 ID 再存一次
+          if (this.temp.buildMode === 2 && this.buildNodeDangling) {
+            $notification.error({
+              message: this.$t('i18n_build_node_dangling_save')
             })
             return false
           }

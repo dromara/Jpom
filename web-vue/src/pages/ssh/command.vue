@@ -32,7 +32,7 @@
       @refresh="getCommandData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="getCommandData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_9c2a917905')"
@@ -51,26 +51,25 @@
             class="search-input-item"
             @press-enter="getCommandData"
           />
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="getCommandData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="createCommand">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-dropdown>
-            <a @click="(e) => e.preventDefault()"> {{ $t('i18n_0ec9eaf9c3') }} <DownOutlined /> </a>
-            <template #overlay>
-              <a-menu>
-                <a-menu-item>
-                  <a-button
-                    type="primary"
-                    :disabled="!tableSelections || !tableSelections.length"
-                    @click="syncToWorkspaceShow"
-                    >{{ $t('i18n_398ce396cd') }}</a-button
-                  >
-                </a-menu-item>
-              </a-menu>
-            </template>
-          </a-dropdown>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="createCommand">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-dropdown>
+              <a @click="(e) => e.preventDefault()"> {{ $t('i18n_0ec9eaf9c3') }} <DownOutlined /> </a>
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item>
+                    <a-button
+                      type="primary"
+                      :disabled="!tableSelections || !tableSelections.length"
+                      @click="syncToWorkspaceShow"
+                      >{{ $t('i18n_398ce396cd') }}</a-button
+                    >
+                  </a-menu-item>
+                </a-menu>
+              </template>
+            </a-dropdown>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -109,7 +108,15 @@
           <a-space>
             <a-button size="small" type="primary" @click="handleExecute(record)">{{ $t('i18n_1a6aa24e76') }}</a-button>
             <a-button size="small" type="primary" @click="handleEdit(record)">{{ $t('i18n_95b351c862') }}</a-button>
-            <a-button size="small" type="primary" @click="handleTrigger(record)">{{ $t('i18n_4696724ed3') }}</a-button>
+            <a-tooltip :title="$canExecute() === false ? $t('i18n_bbed944a9f') : ''">
+              <a-button
+                size="small"
+                type="primary"
+                :disabled="$canExecute() === false"
+                @click="handleTrigger(record)"
+                >{{ $t('i18n_4696724ed3') }}</a-button
+              >
+            </a-tooltip>
             <a-button size="small" type="primary" danger @click="handleDelete(record)">{{
               $t('i18n_2f4aaddde3')
             }}</a-button>
@@ -204,7 +211,12 @@
                 <a-col :span="2">
                   <a-row type="flex" justify="center" align="middle">
                     <a-col>
-                      <MinusCircleOutlined style="color: #ff0000" @click="() => commandParams.splice(index, 1)" />
+                      <MinusCircleOutlined
+                        style="color: var(--jp-color-error)"
+                        role="button"
+                        :aria-label="$t('i18n_2f4aaddde3')"
+                        @click="() => commandParams.splice(index, 1)"
+                      />
                     </a-col>
                   </a-row>
                 </a-col>
@@ -213,14 +225,28 @@
             </a-space>
           </a-form-item-rest>
         </a-form-item>
-        <a-form-item :label="$t('i18n_df39e42127')" name="autoExecCron">
-          <a-auto-complete
-            v-model:value="temp.autoExecCron"
-            :placeholder="$t('i18n_5dff0d31d0')"
-            :options="CRON_DATA_SOURCE"
-          >
-            <template #option="item"> {{ item.title }} {{ item.value }} </template>
-          </a-auto-complete>
+        <a-form-item
+          :label="$t('i18n_df39e42127')"
+          name="autoExecCron"
+          :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
+        >
+          <a-space>
+            <a-auto-complete
+              v-model:value="temp.autoExecCron"
+              :placeholder="$t('i18n_5dff0d31d0')"
+              :options="CRON_DATA_SOURCE"
+              :disabled="$canExecute() === false"
+            >
+              <template #option="item"> {{ item.title }} {{ item.value }} </template>
+            </a-auto-complete>
+            <a-button
+              v-if="$canExecute() === false && temp.autoExecCron"
+              size="small"
+              @click="() => (temp.autoExecCron = '')"
+            >
+              {{ $t('i18n_288f0c404c') }}
+            </a-button>
+          </a-space>
         </a-form-item>
         <a-form-item :label="$t('i18n_bf91239ad7')" name="desc">
           <a-textarea
@@ -292,7 +318,12 @@
               <a-col v-if="!item.desc" :span="2">
                 <a-row type="flex" justify="center" align="middle">
                   <a-col>
-                    <MinusCircleOutlined style="color: #ff0000" @click="() => commandParams.splice(index, 1)" />
+                    <MinusCircleOutlined
+                      style="color: var(--jp-color-error)"
+                      role="button"
+                      :aria-label="$t('i18n_2f4aaddde3')"
+                      @click="() => commandParams.splice(index, 1)"
+                    />
                   </a-col>
                 </a-row>
               </a-col>
@@ -589,6 +620,11 @@ export default {
     //this.getAllSSHList();
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getCommandData()
+    },
     // 编辑命令信息
     handleEditCommandOk() {
       this.$refs['editCommandForm'].validate().then(() => {

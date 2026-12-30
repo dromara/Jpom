@@ -111,6 +111,13 @@ func NewJobLog(path, charset string) (*JobLog, error) {
 // Path 返回日志文件路径。
 func (l *JobLog) Path() string { return l.path }
 
+// Subscribers 返回当前订阅者数量：job 淘汰时必须尊重活跃订阅（否则日志会突然 lost）。
+func (l *JobLog) Subscribers() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.subs)
+}
+
 // Seq 返回当前已分配的最大 seq。
 func (l *JobLog) Seq() int {
 	l.mu.Lock()
@@ -128,6 +135,8 @@ func (l *JobLog) Close() error {
 	l.closed = true
 	writer := l.file
 	l.file = nil
+	// 事件环随 job 一起释放：容量 25000 条 × 单行 8 KiB 是百 MB 级常驻。
+	l.events = nil
 	for id, ch := range l.subs {
 		close(ch)
 		delete(l.subs, id)

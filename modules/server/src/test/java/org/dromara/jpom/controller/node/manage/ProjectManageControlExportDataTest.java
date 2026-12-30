@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.controller.node.manage;
 
+import org.dromara.jpom.func.whitelist.service.WhitelistResolveService;
 import org.dromara.jpom.TestI18nSupport;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.service.dblog.BuildInfoService;
@@ -65,6 +66,7 @@ public class ProjectManageControlExportDataTest {
             mock(DbBuildHistoryLogService.class),
             mock(ServerConfig.class),
             mock(WhitelistDirectoryService.class),
+            mock(WhitelistResolveService.class),
             mock(PipelineReferenceFinder.class));
     }
 

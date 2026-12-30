@@ -25,8 +25,8 @@
     <name>Jpom Agent</name>
     <properties>
         <start-class>org.dromara.jpom.JpomAgentApplication</start-class>
-        <!--当前程序兼容 jpom 最新版本号-->
-        <jpom-min-version>1.0.0</jpom-min-version>
+        <!--当前程序兼容 jpom 最新版本号：2.11.14 起才支持 tar.gz 发布包（zip 已下线）-->
+        <jpom-min-version>2.11.14</jpom-min-version>
     </properties>
     <dependencies>
 

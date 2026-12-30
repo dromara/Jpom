@@ -207,7 +207,12 @@ public class ScriptController extends BaseAgentController {
             .orElse(null);
         //
 
-        String execute = nodeScriptServer.execute(item, 2, nowUserName, null, args, paramMap);
+        String execute;
+        try {
+            execute = nodeScriptServer.execute(item, 2, nowUserName, null, args, paramMap);
+        } catch (IllegalArgumentException e) {
+            return new JsonMessage<>(405, e.getMessage());
+        }
         return JsonMessage.success(I18nMessageUtil.get("i18n.start_execution.00d7"), execute);
     }
 

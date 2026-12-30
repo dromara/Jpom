@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
+import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.servlet.ServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
@@ -38,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * 节点脚本触发器
@@ -53,13 +55,16 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
     private final NodeScriptServer nodeScriptServer;
     private final NodeService nodeService;
     private final TriggerTokenLogServer triggerTokenLogServer;
+    private final TriggerUrlAssembler triggerUrlAssembler;
 
     public NodeScriptTriggerApiController(NodeScriptServer nodeScriptServer,
                                           NodeService nodeService,
-                                          TriggerTokenLogServer triggerTokenLogServer) {
+                                          TriggerTokenLogServer triggerTokenLogServer,
+                                          TriggerUrlAssembler triggerUrlAssembler) {
         this.nodeScriptServer = nodeScriptServer;
         this.nodeService = nodeService;
         this.triggerTokenLogServer = triggerTokenLogServer;
+        this.triggerUrlAssembler = triggerUrlAssembler;
     }
 
     /**
@@ -73,11 +78,13 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
     public IJsonMessage<JSONObject> trigger2(@PathVariable String id, @PathVariable String token, HttpServletRequest request) {
         NodeScriptCacheModel item = nodeScriptServer.getByKey(id);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         //
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, nodeScriptServer.typeName());
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
+        triggerUrlAssembler.requireExecutePermission(nodeScriptServer, id, token, userModel, request);
 
         try {
             NodeModel nodeModel = nodeService.getByKey(item.getNodeId());
@@ -143,9 +150,16 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
                     return;
                 }
                 //
-                if (!StrUtil.equals(token, item.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
+                    return;
+                }
+                try {
+                    // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
+                    triggerUrlAssembler.requireExecutePermission(nodeScriptServer, id, token, userModel, request);
+                } catch (RuntimeException e) {
+                    jsonObject.put("msg", e.getMessage());
                     return;
                 }
                 NodeModel nodeModel = nodeService.getByKey(item.getNodeId());

@@ -278,11 +278,11 @@ public class ProjectFileControl extends BaseAgentController {
         if ("restart".equalsIgnoreCase(after) || afterOpt == AfterOpt.Restart) {
             CommandOpResult result = projectCommander.execCommand(ConsoleCommandOp.restart, pim);
 
-            return new JsonMessage<>(result.isSuccess() ? 200 : 405, I18nMessageUtil.get("i18n.upload_success_and_restart.7bc3"), result);
+            return new JsonMessage<>(result.isSuccess() ? 200 : 405, I18nMessageUtil.get(result.isSuccess() ? "i18n.upload_success_and_restart.7bc3" : "i18n.upload_success_restart_failed.c93e"), result);
         } else if (afterOpt == AfterOpt.Order_Restart || afterOpt == AfterOpt.Order_Must_Restart) {
             CommandOpResult result = projectCommander.execCommand(ConsoleCommandOp.restart, pim);
 
-            return new JsonMessage<>(result.isSuccess() ? 200 : 405, I18nMessageUtil.get("i18n.upload_success_and_restart.7bc3"), result);
+            return new JsonMessage<>(result.isSuccess() ? 200 : 405, I18nMessageUtil.get(result.isSuccess() ? "i18n.upload_success_and_restart.7bc3" : "i18n.upload_success_restart_failed.c93e"), result);
         }
         return null;
     }

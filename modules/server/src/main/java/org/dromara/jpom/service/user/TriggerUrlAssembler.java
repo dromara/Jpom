@@ -10,13 +10,20 @@
 package org.dromara.jpom.service.user;
 
 import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.extra.spring.SpringUtil;
 import cn.keepbx.jpom.model.BaseIdModel;
+import org.dromara.jpom.common.BaseServerController;
+import org.dromara.jpom.common.CryptoUtil;
 import org.dromara.jpom.common.ServerConst;
+import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.model.user.UserBindWorkspaceModel;
+import org.dromara.jpom.permission.MethodFeature;
+import org.dromara.jpom.service.user.UserBindWorkspaceService;
 import org.dromara.jpom.common.UrlRedirectUtil;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.service.ITriggerToken;
+import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
@@ -53,6 +60,91 @@ public class TriggerUrlAssembler {
 
     public TriggerUrlAssembler(TriggerTokenLogServer triggerTokenLogServer) {
         this.triggerTokenLogServer = triggerTokenLogServer;
+    }
+
+    /**
+     * 签发前校验：触发地址会让调用方执行动作，签发权限必须与执行权限一致
+     * <p>
+     * 这里只判断 {@link ITriggerToken#triggerIssueMethod()}：{@link MethodFeature#NULL} 的类型（文件存储、
+     * 静态文件存储、工作空间环境变量）只读写数据，维持原行为；其余一律要求当前请求用户在实体所属工作空间
+     * 持有 {@link MethodFeature#EXECUTE}。
+     * </p>
+     *
+     * @param service   数据服务
+     * @param dataId    数据 ID
+     * @param request   请求（工作空间与当前用户）
+     */
+    public void requireIssuePermission(ITriggerToken service, String dataId, HttpServletRequest request) {
+        MethodFeature required = service.triggerIssueMethod();
+        if (required == null || required == MethodFeature.NULL) {
+            return;
+        }
+        this.requireWorkspaceMethod(service.triggerWorkspaceId(dataId), required, request,
+            I18nMessageUtil.get("i18n.trigger_url_requires_execute_permission.9c21"));
+    }
+
+    /**
+     * 执行端二次校验：签发人当前仍持有该功能的执行权限，撤权后旧 token 立即失效
+     *
+     * @param service   数据服务
+     * @param dataId    数据 ID
+     * @param userModel 触发器签发人
+     * @param request   请求
+     */
+    public void requireExecutePermission(ITriggerToken service, String dataId, String token, UserModel userModel, HttpServletRequest request) {
+        MethodFeature required = service.triggerIssueMethod();
+        if (required == null || required == MethodFeature.NULL) {
+            return;
+        }
+        Assert.state(userModel != null, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        if (userModel.isSuperSystemUser()) {
+            return;
+        }
+        String workspaceId = service.triggerWorkspaceId(dataId);
+        if (StrUtil.equals(workspaceId, ServerConst.WORKSPACE_GLOBAL)) {
+            // GLOBAL 不是真实工作空间行：优先用签发时记录的授权空间，调用方改 workspaceId 参数不能改变判定
+            String bindWorkspaceId = triggerTokenLogServer.getWorkspaceIdByToken(token, service.typeName());
+            workspaceId = StrUtil.emptyToDefault(bindWorkspaceId, BaseWorkspaceService.getWorkspaceId(request));
+        }
+        if (StrUtil.isEmpty(workspaceId)) {
+            // 系统级数据（如系统备份）：没有工作空间可用于授权表达，按系统管理员判定
+            Assert.state(userModel.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
+            return;
+        }
+        UserBindWorkspaceModel.PermissionResult permissionResult = SpringUtil.getBean(UserBindWorkspaceService.class)
+            .checkPermission(userModel, workspaceId + StrUtil.DASHED + required.name());
+        Assert.state(permissionResult.isSuccess(), permissionResult.errorMsg(
+            I18nMessageUtil.get("i18n.trigger_execute_permission_denied.5b18")));
+    }
+
+    /**
+     * 计算签发时用于授权判定的工作空间（签发与执行两侧共用同一口径）
+     *
+     * @param service 数据服务
+     * @param dataId  数据 ID
+     * @param request 请求
+     * @return 授权工作空间；系统级数据返回 null
+     */
+    private String resolveAuthorizedWorkspace(ITriggerToken service, String dataId, HttpServletRequest request) {
+        String workspaceId = service.triggerWorkspaceId(dataId);
+        if (StrUtil.isEmpty(workspaceId) || StrUtil.equals(workspaceId, ServerConst.WORKSPACE_GLOBAL)) {
+            // 与签发闸门同一口径：数据不属于具体空间（GLOBAL/未声明）时按当前请求工作空间判定，
+            // 并把判定结果记到 token 上，执行端按此复核
+            workspaceId = BaseWorkspaceService.getWorkspaceId(request);
+        }
+        return workspaceId;
+    }
+
+    /**
+     * 按工作空间校验当前请求用户的方法特性
+     *
+     * @param workspaceId 工作空间（空表示系统级）
+     * @param required    方法特性
+     * @param request     请求
+     * @param message     拒绝提示（i18n）
+     */
+    private void requireWorkspaceMethod(String workspaceId, MethodFeature required, HttpServletRequest request, String message) {
+        BaseServerController.checkWorkspaceMethod(request, workspaceId, required, message);
     }
 
     /**
@@ -99,10 +191,16 @@ public class TriggerUrlAssembler {
      */
     public Map<String, String> issue(ITriggerToken service, String dataId, String oldToken, String rest, String userId,
                                      TriggerUrls urls, HttpServletRequest request, String aliasValue) {
+        // 签发即授权：查既有地址也算签发（否则只读用户能拿到一个可执行地址）
+        this.requireIssuePermission(service, dataId, request);
+        String authorizedWorkspaceId = this.resolveAuthorizedWorkspace(service, dataId, request);
         String token = oldToken;
         if (StrUtil.isEmpty(token) || StrUtil.isNotEmpty(rest)) {
-            token = triggerTokenLogServer.restToken(token, service.typeName(), dataId, userId);
+            token = triggerTokenLogServer.restToken(token, service.typeName(), dataId, userId, authorizedWorkspaceId);
             service.updateTriggerToken(dataId, token);
+        } else {
+            // 已有地址：补写签发授权空间（旧数据升级后首次取地址时补齐，token 不变）
+            triggerTokenLogServer.updateWorkspaceId(token, service.typeName(), authorizedWorkspaceId);
         }
         return this.assemble(dataId, token, aliasValue, urls, request);
     }
@@ -119,10 +217,40 @@ public class TriggerUrlAssembler {
      */
     public Map<String, String> issueGlobal(String oldToken, String rest, Consumer<String> saver,
                                            TriggerUrls urls, HttpServletRequest request) {
+        return this.issueGlobal(oldToken, rest, saver, urls, request, null);
+    }
+
+    /**
+     * 发放全局 token（没有实体 id），并把签发人记入 token 台账，供执行端复核
+     *
+     * @param oldToken 旧 token
+     * @param rest     非空表示重置
+     * @param saver    新 token 落库
+     * @param urls     地址模板集合
+     * @param request  请求
+     * @param logType  台账类型（null 表示不记录签发人）
+     * @return 响应体
+     */
+    public Map<String, String> issueGlobal(String oldToken, String rest, Consumer<String> saver,
+                                           TriggerUrls urls, HttpServletRequest request, String logType) {
+        // 系统级触发器（系统备份）会执行动作，签发要求系统管理员（与资产管理同一口径）
+        UserModel userModel = BaseServerController.getUserByThreadLocal();
+        Assert.state(userModel != null, I18nMessageUtil.get("i18n.no_permission.e343"));
+        if (!userModel.isSuperSystemUser()) {
+            Assert.state(userModel.isSystemUser(), I18nMessageUtil.get("i18n.no_server_management_permission.ee19"));
+        }
         String token = oldToken;
         if (StrUtil.isEmpty(token) || StrUtil.isNotEmpty(rest)) {
-            token = IdUtil.fastUUID();
+            // 未登录入口的凭据：随机源必须是 SecureRandom（IdUtil.fastUUID 底层是 ThreadLocalRandom）
+            token = CryptoUtil.randomUuid();
             saver.accept(token);
+            if (StrUtil.isNotEmpty(logType)) {
+                // 执行端没有登录态，只能靠台账里的签发人判断「谁有权让它执行」
+                triggerTokenLogServer.recordToken(token, logType, null, userModel.getId(), null);
+            }
+        } else if (StrUtil.isNotEmpty(logType)) {
+            // 旧 token（升级前签发）：补记签发人，执行端由此获得校验依据
+            triggerTokenLogServer.recordToken(token, logType, null, userModel.getId(), null);
         }
         return this.assemble(null, token, null, urls, request);
     }

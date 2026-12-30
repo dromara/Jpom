@@ -19,6 +19,7 @@ import cn.hutool.db.Entity;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.ServerOpenApi;
@@ -56,6 +57,7 @@ import java.util.Map;
 @RestController
 @Feature(cls = ClassFeature.SYSTEM_WORKSPACE_ENV)
 @RequestMapping(value = "/system/workspace_env/")
+@Slf4j
 public class WorkspaceEnvVarController extends BaseServerController {
 
     private final WorkspaceEnvVarService workspaceEnvVarService;
@@ -147,6 +149,9 @@ public class WorkspaceEnvVarController extends BaseServerController {
         workspaceModel.setWorkspaceId(workspaceId);
         workspaceModel.setNodeIds(nodeIds);
         workspaceModel.setDescription(description);
+        // 先校验目标节点全部属于本变量所在工作空间：nodeIds 是批量入口，不在权限拦截器的 nodeId 收口范围内，
+        // 且必须在落库前校验，避免出现「库里已保存、节点上没有」的半写状态
+        List<NodeModel> syncNodes = this.requireWorkspaceNodes(nodeIds, workspaceId);
         //
         String oldNodeIds = null;
         if (StrUtil.isEmpty(id)) {
@@ -163,14 +168,18 @@ public class WorkspaceEnvVarController extends BaseServerController {
             workspaceModel.setPrivacy(null);
             workspaceEnvVarService.updateById(workspaceModel);
         }
-        this.syncNodeEnvVar(workspaceModel, oldNodeIds);
+        this.syncNodeEnvVar(workspaceModel, oldNodeIds, workspaceId, syncNodes);
         return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
     }
 
     private void syncDelNodeEnvVar(String name, Collection<String> delNode, String workspaceId) {
         for (String s : delNode) {
             NodeModel byKey = nodeService.getByKey(s);
-            Assert.state(StrUtil.equals(workspaceId, byKey.getWorkspaceId()), I18nMessageUtil.get("i18n.select_node_error.dc0f"));
+            if (byKey == null || !StrUtil.equals(workspaceId, byKey.getWorkspaceId())) {
+                // 历史数据可能残留跨工作空间的节点绑定，或节点已被删除：跳过，不让编辑流程因为一处脏数据整体失败
+                log.warn("skip workspace env var sync delete, node not in workspace or missing: name={} nodeId={} workspaceId={}", name, s, workspaceId);
+                continue;
+            }
             JSONObject jsonObject = new JSONObject();
             jsonObject.put("name", name);
             JsonMessage<String> jsonMessage = NodeForward.request(byKey, NodeUrl.Workspace_EnvVar_Delete, jsonObject);
@@ -178,17 +187,14 @@ public class WorkspaceEnvVarController extends BaseServerController {
         }
     }
 
-    private void syncNodeEnvVar(WorkspaceEnvVarModel workspaceEnvVarModel, String oldNode) {
-        String workspaceId = workspaceEnvVarModel.getWorkspaceId();
+    private void syncNodeEnvVar(WorkspaceEnvVarModel workspaceEnvVarModel, String oldNode, String workspaceId, List<NodeModel> syncNodes) {
         List<String> newNodeIds = StrUtil.splitTrim(workspaceEnvVarModel.getNodeIds(), StrUtil.COMMA);
         List<String> oldNodeIds = StrUtil.splitTrim(oldNode, StrUtil.COMMA);
         Collection<String> delNode = CollUtil.subtract(oldNodeIds, newNodeIds);
         // 删除
         this.syncDelNodeEnvVar(workspaceEnvVarModel.getName(), delNode, workspaceId);
-        // 更新
-        for (String newNodeId : newNodeIds) {
-            NodeModel byKey = nodeService.getByKey(newNodeId);
-            Assert.state(StrUtil.equals(workspaceId, byKey.getWorkspaceId()), I18nMessageUtil.get("i18n.select_node_error.dc0f"));
+        // 更新（syncNodes 已由 requireWorkspaceNodes 校验归属）
+        for (NodeModel byKey : syncNodes) {
             JSONObject jsonObject = new JSONObject();
             jsonObject.put("description", workspaceEnvVarModel.getDescription());
             jsonObject.put("name", workspaceEnvVarModel.getName());

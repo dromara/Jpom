@@ -157,7 +157,14 @@ public class MonitorListController extends BaseServerController {
             monitorModel = monitorService.getByKey(id, request);
             Assert.notNull(monitorModel, I18nMessageUtil.get("i18n.no_corresponding_data.4703"));
         }
+        if (start && StrUtil.isNotEmpty(execCron) && !monitorModel.status(monitorModel.getExecCron())) {
+            // 已有定时的监控重新开启 = 恢复定时自动重启，需要执行权限
+            BaseServerController.checkWorkspaceMethod(request, null, MethodFeature.EXECUTE,
+                I18nMessageUtil.get("i18n.scheduled_execution_requires_execute_permission.7d44"));
+        }
         monitorModel.setAutoRestart("on".equalsIgnoreCase(autoRestart));
+        // 监控定时执行同样属于「让它自己跑」：表达式变更要求执行权限
+        this.requireExecuteForScheduledExecution(request, execCron, monitorModel.getExecCron());
         monitorModel.setExecCron(this.checkCron(execCron));
         monitorModel.projects(nodeProjects);
         monitorModel.setStatus(start);

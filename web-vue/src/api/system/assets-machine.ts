@@ -83,17 +83,6 @@ export function machineListTemplateNode(params) {
 }
 
 /**
- * 保存 授权配置
- */
-export function saveWhitelist(data) {
-  return axios({
-    url: '/system/assets/machine/save-whitelist',
-    method: 'post',
-    data: data
-  })
-}
-
-/**
  * 保存 节点系统配置
  */
 export function saveNodeConfig(data) {

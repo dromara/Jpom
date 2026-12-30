@@ -29,13 +29,14 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <span class="run-title">{{ pipelineName }}</span>
-          <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          <a-button data-testid="pipeline-retention-preview" @click="handleRetentionPreview">
-            {{ $t('i18n_pipeline_retention_preview') }}
-          </a-button>
-        </a-space>
+          <template #actions>
+            <a-button data-testid="pipeline-retention-preview" @click="handleRetentionPreview">
+              {{ $t('i18n_pipeline_retention_preview') }}
+            </a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, record }">
         <template v-if="column.dataIndex === 'runNumber'">
@@ -143,17 +144,34 @@
           <a-descriptions-item :label="$t('i18n_pipeline_retention_enabled')">
             {{ retentionData.enabled ? $t('i18n_pipeline_retention_on') : $t('i18n_pipeline_retention_off') }}
           </a-descriptions-item>
-          <a-descriptions-item :label="$t('i18n_pipeline_option_keep_day')">{{ retentionData.keepDay }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('i18n_pipeline_option_keep_count')">{{ retentionData.keepCount }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('i18n_pipeline_option_max_history')">{{ retentionData.maxHistoryCount }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('i18n_pipeline_retention_delete_runs')">{{ retentionData.deleteRunCount }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('i18n_pipeline_retention_trim_artifacts')">{{ retentionData.trimArtifactCount }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_option_keep_day')">{{
+            retentionData.keepDay
+          }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_option_keep_count')">{{
+            retentionData.keepCount
+          }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_option_max_history')">{{
+            retentionData.maxHistoryCount
+          }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_retention_delete_runs')">{{
+            retentionData.deleteRunCount
+          }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('i18n_pipeline_retention_trim_artifacts')">{{
+            retentionData.trimArtifactCount
+          }}</a-descriptions-item>
         </a-descriptions>
       </a-spin>
     </a-modal>
 
     <!-- 版本快照：复用在线构建的版本接口；没有版本落点的发布方式直接给出原因 -->
-    <CustomDrawer v-if="versionsVisible" destroy-on-close placement="right" width="680px" :open="versionsVisible" @close="versionsVisible = false">
+    <CustomDrawer
+      v-if="versionsVisible"
+      destroy-on-close
+      placement="right"
+      width="680px"
+      :open="versionsVisible"
+      @close="versionsVisible = false"
+    >
       <template #title>
         <a-space>
           <span>{{ $t('i18n_pipeline_versions_title') }}</span>
@@ -161,9 +179,18 @@
         </a-space>
       </template>
       <a-spin :spinning="versionsLoading">
-        <a-alert v-if="versionsData && versionsData.supported === false" type="info" show-icon :message="versionsData.message" />
+        <a-alert
+          v-if="versionsData && versionsData.supported === false"
+          type="info"
+          show-icon
+          :message="versionsData.message"
+        />
         <template v-else>
-          <a-empty v-if="!versionList.length" :image="Empty.PRESENTED_IMAGE_SIMPLE" :description="$t('i18n_pipeline_versions_empty')" />
+          <a-empty
+            v-if="!versionList.length"
+            :image="Empty.PRESENTED_IMAGE_SIMPLE"
+            :description="$t('i18n_pipeline_versions_empty')"
+          />
           <a-list v-else size="small" bordered :data-source="versionList">
             <template #renderItem="{ item }">
               <a-list-item>
@@ -327,13 +354,6 @@ export default {
       return this.parseEvents(this.eventsRun)
     }
   },
-  mounted() {
-    // 抽屉是 v-if 直开（open 初始即为 true），watch 不会触发：挂载时主动拉一次
-    if (this.open) {
-      this.listQuery.pipelineId = this.pipelineId
-      this.loadData()
-    }
-  },
   watch: {
     open(value) {
       if (value) {
@@ -350,7 +370,19 @@ export default {
       }
     }
   },
+  mounted() {
+    // 抽屉是 v-if 直开（open 初始即为 true），watch 不会触发：挂载时主动拉一次
+    if (this.open) {
+      this.listQuery.pipelineId = this.pipelineId
+      this.loadData()
+    }
+  },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     parseTime,
     handleTableChange(pagination) {
       this.listQuery = CHANGE_PAGE(this.listQuery, { pagination })
@@ -377,7 +409,7 @@ export default {
     parseStages(record) {
       try {
         return JSON.parse(record.stagesResult || '[]')
-      } catch (e) {
+      } catch {
         return []
       }
     },
@@ -455,7 +487,7 @@ export default {
       if (!record || !record.eventsJson) return []
       try {
         return JSON.parse(record.eventsJson) || []
-      } catch (e) {
+      } catch {
         return []
       }
     },
@@ -483,7 +515,8 @@ export default {
       window.open(downloadPipelineArtifact(record.id), '_blank')
     },
 
-    handleCancel(record) {
+    handleCancel() {
+      // 取消的是当前流水线运行（id 取自页面 pipelineId），不需要行数据
       cancelPipeline({ id: this.pipelineId }).then((res) => {
         message.info(res.data === 'REQUESTED' ? this.$t('i18n_pipeline_cancel_requested') : res.data)
         this.loadData()

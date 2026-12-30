@@ -36,8 +36,8 @@
         </div>
 
         <a-directory-tree
-          v-model:expandedKeys="expandedKeys"
-          v-model:selectedKeys="selectedKeys"
+          v-model:expanded-keys="expandedKeys"
+          v-model:selected-keys="selectedKeys"
           :field-names="treeReplaceFields"
           :load-data="onTreeData"
           :tree-data="treeList"
@@ -186,7 +186,7 @@
           </a-space>
         </div>
 
-        <a-tabs v-if="temp.cacheData" v-model:activeKey="activeTagKey" :tab-bar-style="{ marginBottom: 0 }">
+        <a-tabs v-if="temp.cacheData" v-model:active-key="activeTagKey" :tab-bar-style="{ marginBottom: 0 }">
           <template v-for="item in temp.projectList">
             <a-tab-pane v-if="nodeName[item.nodeId]" :key="`${item.nodeId},${item.projectId}`" force-render>
               <template #tab>
@@ -304,9 +304,7 @@ export default {
         })[0]
         const socketUrl = getWebSocketUrl(
           '/socket/console',
-          `id=${itemProjectData?.id}&nodeId=${
-            item.nodeId
-          }&type=console&workspaceId=${this.getWorkspaceId()}`
+          `id=${itemProjectData?.id}&nodeId=${item.nodeId}&type=console&workspaceId=${this.getWorkspaceId()}`
         )
         const domId = `pre-dom-${item.nodeId},${item.projectId}`
         this.socketCache = { ...this.socketCache, [domId]: {} }
@@ -557,13 +555,13 @@ export default {
 </script>
 <style scoped>
 .sider {
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--jp-color-border-secondary);
   height: calc(100vh - 80px);
   overflow-y: auto;
 }
 .dir-container {
   padding: 10px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--jp-color-split);
 }
 .file-content {
   height: calc(100vh - 80px);
@@ -574,6 +572,6 @@ export default {
 .log-filter {
   padding: 0 10px 10px;
   line-height: 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--jp-color-split);
 }
 </style>

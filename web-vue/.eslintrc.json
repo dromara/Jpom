@@ -16,7 +16,7 @@
   "plugins": ["prettier", "@typescript-eslint"],
   "extends": [
     "eslint:recommended", // 内置规则
-    "plugin:vue/vue3-recommended", // 支持 vue sfc
+    "plugin:vue/recommended", // 支持 Vue 3 SFC（eslint-plugin-vue 10 起 vue3-* 旧配置名统一为 recommended）
     "prettier",
     "plugin:@typescript-eslint/eslint-recommended",
     "plugin:prettier/recommended",

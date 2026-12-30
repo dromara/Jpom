@@ -87,6 +87,22 @@ public interface IProxyWebSocket extends AutoCloseable {
     void send(ByteBuffer bytes) throws IOException;
 
     /**
+     * 通道是否支持二进制帧（{@link #send(ByteBuffer)} 能否原样作为二进制帧投递到对端）
+     *
+     * <p>在线升级要先发一条文本帧说明包信息，再把升级包体按二进制帧写进同一条连接：通道不支持
+     * 二进制帧时，包体会被对端当文本丢弃，升级 100% 失败。这类通道必须由业务侧改成 HTTP 分片上传
+     * （请求协议不变），不能在业务代码里按实现类型分派。</p>
+     *
+     * <p>默认返回 {@code true}（直连 WebSocket 的文本帧/二进制帧是分开的），由不支持二进制帧的
+     * 实现覆写。</p>
+     *
+     * @return true 支持二进制帧
+     */
+    default boolean supportsBinaryFrames() {
+        return true;
+    }
+
+    /**
      * 收到消息
      *
      * @param consumer 回调

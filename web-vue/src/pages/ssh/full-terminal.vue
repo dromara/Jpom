@@ -26,7 +26,7 @@
                 <template v-if="sshData.host">({{ sshData.host }})</template>
               </div>
 
-              <a-button size="small" type="primary" :disabled="!sshData.fileDirs" @click="handleFile()">{{
+              <a-button size="small" type="primary" :disabled="!hasChannelFileDirs(sshData)" @click="handleFile()">{{
                 $t('i18n_2a0c4740f1')
               }}</a-button>
             </a-space>
@@ -92,6 +92,11 @@ export default {
   },
   beforeUnmount() {},
   methods: {
+    // 通道授权目录（响应字段，来源为授权条目；旧字段仅兼容历史响应）
+    hasChannelFileDirs(record) {
+      const dirs = (record && (record.channelFileDirs || record.fileDirs)) || []
+      return Array.isArray(dirs) ? dirs.length > 0 : String(dirs).length > 2
+    },
     loadItemData() {
       getItem({
         id: this.sshId

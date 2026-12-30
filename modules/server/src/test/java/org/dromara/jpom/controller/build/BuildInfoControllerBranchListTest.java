@@ -34,7 +34,7 @@ public class BuildInfoControllerBranchListTest {
     private BuildInfoController createController(RepositoryAccessService repositoryAccessService) {
         TestI18nSupport.init();
         return new BuildInfoController(null, null, null, null, null, null, null, null, null, null, null, null, null,
-            repositoryAccessService);
+            repositoryAccessService, null);
     }
 
     @Test

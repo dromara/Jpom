@@ -87,7 +87,7 @@ public final class JpomUserAgent {
         OsInfo osInfo = SystemUtil.getOsInfo();
         JavaInfo javaInfo = SystemUtil.getJavaInfo();
         // 容器内运行时 os 名称统一为 docker（与历史行为一致）
-        boolean inDocker = StrUtil.isNotEmpty(SystemUtil.get("JPOM_PKG"));
+        boolean inDocker = JpomManifest.isInDocker();
         return of(type == null ? null : type.name(), version,
             inDocker ? "docker" : osInfo.getName(),
             osInfo.getVersion(),

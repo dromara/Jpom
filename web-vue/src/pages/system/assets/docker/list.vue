@@ -33,7 +33,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_d7ec2d3fea')"
@@ -71,19 +71,18 @@
           >
             <a-select-option v-for="item in groupList" :key="item">{{ item }}</a-select-option>
           </a-select>
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
-          <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
-            {{ $t('i18n_82d2c66f47') }}</a-button
-          >
-          <a-tooltip :title="$t('i18n_bbd63a893c')">
-            <a-button type="dashed" @click="handleTryLocalDocker">
-              <QuestionCircleOutlined />{{ $t('i18n_91985e3574') }}
-            </a-button>
-          </a-tooltip>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-button :disabled="!tableSelections.length" type="primary" @click="syncToWorkspaceShow()">
+              {{ $t('i18n_82d2c66f47') }}</a-button
+            >
+            <a-tooltip :title="$t('i18n_bbd63a893c')">
+              <a-button type="dashed" @click="handleTryLocalDocker">
+                <QuestionCircleOutlined />{{ $t('i18n_91985e3574') }}
+              </a-button>
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #tableBodyCell="{ column, text, record }">
         <template v-if="column.dataIndex === 'name'">
@@ -185,11 +184,8 @@
                 ><SelectOutlined />{{ $t('i18n_85fe5099f6') }}</a-button
               >
             </template>
-            <a-button size="small" type="primary" @click="syncToWorkspaceShow(record)">{{
-              $t('i18n_e39de3376e')
-            }}</a-button>
-            <a-button size="small" type="primary" @click="viewWorkspaceDataHander(record)">{{
-              $t('i18n_1c3cf7f5f0')
+            <a-button size="small" type="primary" @click="openAssetWs(record)">{{
+              $t('i18n_asset_assign_entry')
             }}</a-button>
             <a-dropdown>
               <a @click="(e) => e.preventDefault()"> {{ $t('i18n_0ec9eaf9c3') }} <DownOutlined /> </a>
@@ -223,6 +219,26 @@
       </template>
     </CustomTable>
     <!-- 编辑区 -->
+    <!-- 工作空间分配与授权（统一入口：分配 / 关联 / 授权 合并） -->
+    <CustomDrawer
+      v-if="assetWsVisible"
+      destroy-on-close
+      placement="right"
+      width="760"
+      :title="`${$t('i18n_asset_assign_entry')} · ${assetWsRow.name || ''}`"
+      :open="assetWsVisible"
+      @close="assetWsVisible = false"
+    >
+      <assetWorkspaceDrawer
+        v-if="assetWsVisible"
+        type="docker"
+        :asset-id="assetWsRow.id"
+        :asset-name="assetWsRow.name"
+        :swarm-id="assetWsRow.swarmId || ''"
+        @close="assetWsVisible = false"
+      />
+    </CustomDrawer>
+
     <CustomModal
       v-if="editVisible"
       v-model:open="editVisible"
@@ -505,95 +521,32 @@
     ></swarm-console>
 
     <!-- 分配到其他工作空间 -->
-    <CustomModal
+    <CustomDrawer
       v-if="syncToWorkspaceVisible"
       v-model:open="syncToWorkspaceVisible"
       destroy-on-close
-      :confirm-loading="confirmLoading"
-      :title="$t('i18n_ef8525efce')"
-      :mask-closable="false"
-      @ok="handleSyncToWorkspace"
+      placement="right"
+      width="600"
+      :title="$t('i18n_asset_assign_batch')"
+      :open="syncToWorkspaceVisible"
+      @close="syncToWorkspaceVisible = false"
     >
-      <a-form :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-        <a-form-item> </a-form-item>
-        <a-form-item :label="$t('i18n_0128cdaaa3')" name="type">
-          <a-radio-group v-model:value="temp.type">
-            <a-radio value="docker"> docker </a-radio>
-            <a-radio value="swarm" :disabled="temp.swarmId === true ? false : true">
-              {{ $t('i18n_85fe5099f6') }}
-            </a-radio>
-          </a-radio-group>
-        </a-form-item>
-        <a-form-item :label="$t('i18n_b4a8c78284')" name="workspaceId">
-          <a-select
-            v-model:value="temp.workspaceId"
-            show-search
-            :filter-option="
-              (input, option) => {
-                const children = option.children && option.children()
-                return (
-                  children &&
-                  children[0].children &&
-                  children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                )
-              }
-            "
-            :placeholder="$t('i18n_b3bda9bf9e')"
-          >
-            <a-select-option v-for="item in workspaceList" :key="item.id">{{ item.name }}</a-select-option>
-          </a-select>
-        </a-form-item>
-      </a-form>
-    </CustomModal>
+      <assetAssignBatch
+        v-if="syncToWorkspaceVisible"
+        type="docker"
+        :ids="batchIds"
+        :items="batchItems"
+        :swarm-id="batchSwarmId"
+        :swarm-state="batchSwarmState"
+        @done="
+          () => {
+            syncToWorkspaceVisible = false
+            loadData()
+          }
+        "
+      />
+    </CustomDrawer>
     <!-- 查看 docker 关联工作空间的信息 -->
-    <CustomModal
-      v-if="viewWorkspaceDocker"
-      v-model:open="viewWorkspaceDocker"
-      destroy-on-close
-      width="50%"
-      :title="$t('i18n_9086111cff')"
-      :footer="null"
-      :mask-closable="false"
-    >
-      <a-space direction="vertical" style="width: 100%">
-        <a-alert
-          v-if="
-            workspaceDockerData && (workspaceDockerData.dockerList?.length || workspaceDockerData.swarmList?.length)
-          "
-          :message="$t('i18n_1b03b0c1ff')"
-          type="info"
-          show-icon
-        />
-        <a-tabs>
-          <a-tab-pane key="1" tab="docker">
-            <a-list bordered :data-source="workspaceDockerData && workspaceDockerData.dockerList">
-              <template #renderItem="{ item }">
-                <a-list-item style="display: block">
-                  <a-row>
-                    <a-col :span="10">Docker {{ $t('i18n_5b47861521') }}{{ item.name }}</a-col>
-                    <a-col :span="10">{{ $t('i18n_2358e1ef49') }}{{ item.workspace && item.workspace.name }}</a-col>
-                    <a-col :span="4"> </a-col>
-                  </a-row>
-                </a-list-item>
-              </template>
-            </a-list>
-          </a-tab-pane>
-          <a-tab-pane key="2" :tab="$t('i18n_85fe5099f6')">
-            <a-list bordered :data-source="workspaceDockerData && workspaceDockerData.swarmList">
-              <template #renderItem="{ item }">
-                <a-list-item style="display: block">
-                  <a-row>
-                    <a-col :span="10">{{ $t('i18n_f668c8c881') }}{{ item.name }}</a-col>
-                    <a-col :span="10">{{ $t('i18n_2358e1ef49') }}{{ item.workspace && item.workspace.name }}</a-col>
-                    <a-col :span="4"> </a-col>
-                  </a-row>
-                </a-list-item>
-              </template>
-            </a-list>
-          </a-tab-pane>
-        </a-tabs>
-      </a-space>
-    </CustomModal>
     <!-- 选择证书文件 -->
     <CustomDrawer
       v-if="certificateVisible"
@@ -667,6 +620,8 @@ import {
   statusMap
 } from '@/api/system/assets-docker'
 import { machineSshSearchData } from '@/api/system/assets-ssh'
+import assetWorkspaceDrawer from '@/pages/system/assets/asset-workspace-drawer.vue'
+import assetAssignBatch from '@/pages/system/assets/asset-assign-batch.vue'
 import { CHANGE_PAGE, COMPUTED_PAGINATION, PAGE_DEFAULT_LIST_QUERY, parseTime } from '@/utils/const'
 import { getWorkSpaceListAll } from '@/api/workspace'
 import Console from '@/pages/docker/console'
@@ -677,6 +632,8 @@ import CustomSelect from '@/components/customSelect'
 
 export default {
   components: {
+    assetAssignBatch,
+    assetWorkspaceDrawer,
     Console,
     SwarmConsole,
     certificate,
@@ -686,6 +643,11 @@ export default {
   data() {
     return {
       loading: false,
+      assetWsVisible: false,
+      assetWsRow: {},
+      batchIds: '',
+      batchSwarmId: '',
+      batchSwarmState: '',
       listQuery: Object.assign({}, PAGE_DEFAULT_LIST_QUERY),
       statusMap,
       list: [],
@@ -807,11 +769,6 @@ export default {
       },
       syncToWorkspaceVisible: false,
       workspaceList: [],
-      viewWorkspaceDocker: false,
-      workspaceDockerData: {
-        dockerList: [],
-        swarmList: []
-      },
       tableSelections: [],
       certificateVisible: false,
       confirmLoading: false,
@@ -819,6 +776,12 @@ export default {
     }
   },
   computed: {
+    batchItems() {
+      const ids = (this.batchIds || '').split(',').filter(Boolean)
+      return (this.list || [])
+        .filter((row) => ids.includes(row.id))
+        .map((row) => ({ id: row.id, name: row.name, kind: 'docker' }))
+    },
     pagination() {
       return COMPUTED_PAGINATION(this.listQuery)
     },
@@ -839,6 +802,11 @@ export default {
     this.loadGroupList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     //
     parseTime,
     // 获取所有的分组
@@ -1036,6 +1004,10 @@ export default {
         }
       })
     },
+    openAssetWs(record) {
+      this.assetWsRow = { ...record }
+      this.assetWsVisible = true
+    },
     // 分页、排序、筛选变化时触发
     changePage(pagination, filters, sorter) {
       this.listQuery = CHANGE_PAGE(this.listQuery, { pagination, sorter })
@@ -1123,65 +1095,22 @@ export default {
     },
     // 同步到其他工作情况
     syncToWorkspaceShow(item) {
-      this.syncToWorkspaceVisible = true
-      this.loadWorkSpaceListAll()
-      if (item) {
-        this.temp = {
-          ids: item.id,
-          swarmId: item.swarmId ? true : false
-        }
+      const ids = item ? [item.id] : (this.tableSelections || [])
+      const selected = (this.list || []).filter((row) => ids.includes(row.id))
+      this.batchIds = ids.join(',')
+      const swarmIds = selected.map((row) => row.swarmId).filter((id) => !!id)
+      if (selected.length && swarmIds.length === selected.length && new Set(swarmIds).size === 1) {
+        this.batchSwarmId = swarmIds[0]
+        this.batchSwarmState = 'ok'
+      } else if (swarmIds.length === 0) {
+        this.batchSwarmId = ''
+        this.batchSwarmState = 'not-in-cluster'
       } else {
-        this.temp = {
-          swarmId: true
-        }
+        this.batchSwarmId = ''
+        this.batchSwarmState = 'mixed'
       }
+      this.syncToWorkspaceVisible = true
     },
-    handleSyncToWorkspace() {
-      if (!this.temp.type) {
-        $notification.warn({
-          message: this.$t('i18n_dabdc368f5')
-        })
-        return false
-      }
-      if (!this.temp.workspaceId) {
-        $notification.warn({
-          message: this.$t('i18n_b3bda9bf9e')
-        })
-        return false
-      }
-      if (!this.temp.ids) {
-        this.temp = { ...this.temp, ids: this.tableSelections.join(',') }
-        this.tableSelections = []
-      }
-      // 同步
-      this.confirmLoading = true
-      machineDockerDistribute(this.temp)
-        .then((res) => {
-          if (res.code == 200) {
-            $notification.success({
-              message: res.msg
-            })
-
-            this.syncToWorkspaceVisible = false
-            return false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
-    },
-    // 查看工作空间的 docker 信息
-    viewWorkspaceDataHander(item) {
-      this.workspaceDockerData = {}
-      dockerListWorkspace({
-        id: item.id
-      }).then((res) => {
-        if (res.code === 200) {
-          this.viewWorkspaceDocker = true
-          this.workspaceDockerData = res.data
-        }
-      })
-    }
   }
 }
 </script>

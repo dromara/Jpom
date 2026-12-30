@@ -22,9 +22,10 @@ import java.io.IOException;
 import java.io.LineNumberReader;
 import java.nio.charset.Charset;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -55,52 +56,128 @@ public class FileSearchUtil {
                                     boolean first, Consumer<Tuple> consumer) throws IOException {
 
         int[] calculate = FileSearchUtil.calculate(head, tailCount, first);
-        Collection<Tuple> strings;
+        MatchState state = new MatchState(searchKey, cacheBeforeCount, afterCount, consumer);
+        int windowSize;
         if (calculate.length == 1) {
-            strings = FileSearchUtil.readLastLine(file, charset, calculate[0]);
+            windowSize = streamLastLine(file, charset, calculate[0], state);
         } else {
-            strings = FileSearchUtil.readRangeLine(file, charset, calculate);
+            windowSize = streamRangeLine(file, charset, calculate, state);
         }
-        int showLine = searchList(strings, searchKey, cacheBeforeCount, afterCount, consumer);
-        return StrUtil.format(I18nMessageUtil.get("i18n.search_result_display.d2c3"), CollUtil.size(strings), showLine);
+        return StrUtil.format(I18nMessageUtil.get("i18n.search_result_display.d2c3"), windowSize, state.shown());
     }
 
-    private static int searchList(Collection<Tuple> strings, String searchKey, int beforeCount, int afterCount, Consumer<Tuple> consumer) {
-        AtomicInteger hitIndex = new AtomicInteger(0);
-        LimitQueue<Tuple> beforeQueue = new LimitQueue<>(beforeCount);
-        List<Integer> cacheLineNum = new LinkedList<>();
-        strings.forEach(tuple -> {
-            String s = tuple.get(1);
-            Integer index = tuple.get(0);
-            // System.out.println(s);
-            if (StrUtil.isEmpty(searchKey) || StrUtil.containsIgnoreCase(s, searchKey) || ReUtil.isMatch(searchKey, s)) {
-                // 先输出之前的
+    /**
+     * 逐行匹配状态机：与原「先取全部区间行再匹配」语义逐行一致，但不再驻留区间行。
+     *
+     * <p>旧实现先把区间行读成集合（`readRangeLine`/`readLastLine`）再遍历匹配，
+     * 日志文件有多大就占多大堆（GB 级日志直接打满插件端内存）。匹配本身只需要
+     * 「命中行号 + 最近 N 行 + 已输出行号」，因此改为边读边匹配。</p>
+     */
+    private static final class MatchState {
+        private final String searchKey;
+        private final int beforeCount;
+        private final int afterCount;
+        private final Consumer<Tuple> consumer;
+        private final LimitQueue<Tuple> beforeQueue;
+        private final Set<Integer> cacheLineNum;
+        private int hitIndex;
+
+        MatchState(String searchKey, int beforeCount, int afterCount, Consumer<Tuple> consumer) {
+            this.searchKey = searchKey;
+            this.beforeCount = Math.max(beforeCount, 0);
+            this.afterCount = Math.max(afterCount, 0);
+            this.consumer = consumer;
+            this.beforeQueue = new LimitQueue<>(this.beforeCount);
+            this.cacheLineNum = new HashSet<>();
+        }
+
+        void accept(Tuple tuple) {
+            String text = tuple.get(1);
+            int index = tuple.get(0);
+            if (matches(text)) {
                 for (Tuple before : beforeQueue) {
-                    checkEchoCache(cacheLineNum, before, consumer);
+                    echo(before);
                 }
-                checkEchoCache(cacheLineNum, tuple, consumer);
-                hitIndex.set(index);
+                echo(tuple);
+                hitIndex = index;
             }
-            // 是否需要输出后面的内容
-            int i = hitIndex.get();
-            if (i > 0 && index > i && index <= i + afterCount) {
-                checkEchoCache(cacheLineNum, tuple, consumer);
+            if (hitIndex > 0 && index > hitIndex && index <= hitIndex + afterCount) {
+                echo(tuple);
             }
             if (beforeCount > 0) {
-                //
                 beforeQueue.offerFirst(tuple);
             }
-        });
-        return CollUtil.size(cacheLineNum);
+        }
+
+        private boolean matches(String text) {
+            if (StrUtil.isEmpty(searchKey)) {
+                return true;
+            }
+            if (StrUtil.containsIgnoreCase(text, searchKey)) {
+                return true;
+            }
+            try {
+                return ReUtil.isMatch(searchKey, text);
+            } catch (RuntimeException e) {
+                // 关键词不是合法正则时只按 contains 匹配（与 ReUtil.isMatch 的容错口径一致）
+                return false;
+            }
+        }
+
+        private void echo(Tuple tuple) {
+            Integer index = tuple.get(0);
+            if (cacheLineNum.contains(index)) {
+                return;
+            }
+            cacheLineNum.add(index);
+            consumer.accept(tuple);
+        }
+
+        int shown() {
+            return cacheLineNum.size();
+        }
     }
 
-    private static void checkEchoCache(List<Integer> cacheLineNum, Tuple tuple, Consumer<Tuple> consumer) {
-        int index = tuple.get(0);
-        if (cacheLineNum.contains(index)) {
-            return;
+    /**
+     * 「读最后 N 行」的流式版本：只用 N 行的环形队列，返回窗口行数。
+     */
+    private static int streamLastLine(File file, Charset charset, int line, MatchState state) throws IOException {
+        BufferedReader reader = FileUtil.getReader(file, charset);
+        LineNumberReader lineNumberReader = new LineNumberReader(reader);
+        LimitQueue<Tuple> limitQueue = new LimitQueue<>(line);
+        while (true) {
+            String readLine = lineNumberReader.readLine();
+            if (readLine == null) {
+                break;
+            }
+            limitQueue.add(new Tuple(lineNumberReader.getLineNumber(), readLine));
         }
-        consumer.accept(tuple);
-        cacheLineNum.add(index);
+        limitQueue.forEach(state::accept);
+        return CollUtil.size(limitQueue);
+    }
+
+    /**
+     * 「读区间行」的流式版本：边读边匹配，到达区间末尾立即返回，返回窗口行数。
+     */
+    private static int streamRangeLine(File file, Charset charset, int[] range, MatchState state) throws IOException {
+        BufferedReader reader = FileUtil.getReader(file, charset);
+        LineNumberReader lineNumberReader = new LineNumberReader(reader);
+        int windowSize = 0;
+        while (true) {
+            String readLine = lineNumberReader.readLine();
+            if (readLine == null) {
+                break;
+            }
+            int lineNumber = lineNumberReader.getLineNumber();
+            if (lineNumber >= range[0] && lineNumber <= range[1]) {
+                windowSize++;
+                state.accept(new Tuple(lineNumber, readLine));
+            }
+            if (lineNumber > range[1]) {
+                break;
+            }
+        }
+        return windowSize;
     }
 
     public static Collection<Tuple> readLastLine(File file, Charset charset, int line) throws IOException {

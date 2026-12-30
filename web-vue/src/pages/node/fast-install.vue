@@ -12,7 +12,7 @@
 <template>
   <div>
     <div v-if="fastInstallInfo">
-      <a-collapse v-model:activeKey="fastInstallActiveKey">
+      <a-collapse v-model:active-key="fastInstallActiveKey">
         <a-collapse-panel key="1" :header="$t('i18n_947d983961')">
           <a-alert message="" type="warning" show-icon>
             <template #description>

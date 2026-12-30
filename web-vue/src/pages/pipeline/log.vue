@@ -10,14 +10,7 @@
 
 -->
 <template>
-  <CustomDrawer
-    v-if="open"
-    destroy-on-close
-    placement="right"
-    width="76vw"
-    :open="open"
-    @close="handleClose"
-  >
+  <CustomDrawer v-if="open" destroy-on-close placement="right" width="76vw" :open="open" @close="handleClose">
     <template #title>
       <a-space>
         <span>{{ $t('i18n_pipeline_run_log') }}</span>

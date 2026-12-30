@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"sync"
 
 	"github.com/dromara/Jpom/go-agent/internal/i18n"
+	"github.com/dromara/Jpom/go-agent/internal/textfile"
 )
 
 const (
@@ -164,16 +166,20 @@ func (e *Executor) Attach(item map[string]any, executeID, args string, sessionID
 	if err != nil {
 		return err
 	}
-	lines, err := ReadLogLines(execution.logFile)
-	if err != nil {
-		return err
-	}
 	execution.addListener(sessionID, send)
-	for _, line := range lines {
-		if err := send(line); err != nil {
-			execution.removeListener(sessionID)
-			return err
+	// 逐行回放（等价 Java NodeScriptProcessBuilder#addWatcher 的 readLines 回调）：
+	// 历史实现先把整份执行日志读成 []string 再逐行发送，日志大时峰值内存按文件体积增长。
+	err = textfile.StreamLines(execution.logFile, "", func(line string) error {
+		return send(line)
+	})
+	if err != nil {
+		// 日志文件在运行中被清理时旧实现直接跳过回放（ReadLogLines 返回 nil,nil），
+		// 这里保持同一宽容：只有真正的 IO 错误才把会话摘掉并上报。
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
 		}
+		execution.removeListener(sessionID)
+		return err
 	}
 	return nil
 }
@@ -293,7 +299,12 @@ func (e *Executor) newExecution(item map[string]any, executeID, args string, par
 	}
 	environment.PutStr(params)
 	environment.PutStr(scriptExecMark())
-	command := buildCommand(scriptPath, args)
+	command, err := buildCommand(scriptPath, args)
+	if err != nil {
+		_ = log.Close()
+		_ = os.Remove(scriptPath)
+		return nil, err
+	}
 	execution := &Execution{
 		ID:         executeID,
 		ScriptID:   scriptID,
@@ -325,8 +336,13 @@ func (e *Executor) newExecution(item map[string]any, executeID, args string, par
 
 // buildCommand builds the process command line: the script path followed by the
 // parsed arguments, executed with bash on unix (CommandUtil.paddingPrefix).
-func buildCommand(scriptPath, args string) []string {
+func buildCommand(scriptPath, args string) ([]string, error) {
 	arguments := ToCommandList(args)
+	if runtime.GOOS == "windows" {
+		if err := CheckWindowsShellArgs(arguments); err != nil {
+			return nil, err
+		}
+	}
 	command := make([]string, 0, len(arguments)+2)
 	if runtime.GOOS == "windows" {
 		command = append(command, "cmd", "/c", scriptPath)
@@ -334,7 +350,7 @@ func buildCommand(scriptPath, args string) []string {
 		command = append(command, "bash", scriptPath)
 	}
 	command = append(command, arguments...)
-	return command
+	return command, nil
 }
 
 // mergeEnvironment overlays values on top of the inherited process environment.
@@ -432,7 +448,7 @@ func (e *Executor) finish(execution *Execution) {
 
 // BuildCommand is the exported form of buildCommand, shared with the DSL and
 // free-script runners.
-func BuildCommand(scriptPath, args string) []string { return buildCommand(scriptPath, args) }
+func BuildCommand(scriptPath, args string) ([]string, error) { return buildCommand(scriptPath, args) }
 
 // MergeEnvironment is the exported form of mergeEnvironment.
 func MergeEnvironment(values map[string]string) []string { return mergeEnvironment(values) }
@@ -458,50 +474,25 @@ func processExitCode(err error) int {
 	return -1
 }
 
-// ReadLogLines reads every line of an execution log file.
-func ReadLogLines(path string) ([]string, error) {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	trimmed := strings.TrimSuffix(string(content), "\n")
-	if trimmed == "" {
-		return nil, nil
-	}
-	return strings.Split(trimmed, "\n"), nil
-}
-
 // ReadLogFile mirrors FileUtils.readLogFile: it returns the current line count,
 // the requested start line and at most 1000 lines beginning at fromLine (1
 // based). The line count is the total number of lines in the file.
+//
+// 逐行扫描 + 环形缓冲（等价 Java LimitQueue(1000)）：内存只与保留行数有关，
+// 不再整读执行日志（历史实现 512 MB 日志峰值 heap 1 GB）。
 func ReadLogFile(path string, fromLine int) (total int, lines []string, err error) {
-	content, err := os.ReadFile(path)
+	if _, statErr := os.Stat(path); statErr != nil {
+		if os.IsNotExist(statErr) {
+			return 0, []string{}, statErr
+		}
+		return 0, nil, statErr
+	}
+	total, lines, err = textfile.LastLines(path, fromLine, 1000, "")
 	if err != nil {
 		return 0, nil, err
 	}
-	text := string(content)
-	if text == "" {
-		return 0, []string{}, nil
-	}
-	text = strings.TrimSuffix(text, "\n")
-	all := strings.Split(text, "\n")
-	total = len(all)
-	if fromLine < 0 {
-		fromLine = 1
-	}
-	if fromLine == 0 {
-		fromLine = 1
-	}
-	start := fromLine - 1
-	if start >= total {
-		return total, []string{}, nil
-	}
-	lines = all[start:]
-	if len(lines) > 1000 {
-		lines = lines[len(lines)-1000:]
+	if lines == nil {
+		lines = []string{}
 	}
 	return total, lines, nil
 }

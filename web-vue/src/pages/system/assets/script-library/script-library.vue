@@ -32,7 +32,7 @@
       @refresh="loadData"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%tag%']"
             :placeholder="$t('i18n_e17a6882b6')"
@@ -53,12 +53,10 @@
             class="search-input-item"
             @press-enter="loadData"
           />
-
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button :loading="loading" type="primary" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-          <a-button type="primary" @click="createScript">{{ $t('i18n_d9ac9228e8') }}</a-button>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="createScript">{{ $t('i18n_d9ac9228e8') }}</a-button>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -289,6 +287,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData(pointerEvent) {
       this.listQuery.page = pointerEvent?.altKey || pointerEvent?.ctrlKey ? 1 : this.listQuery.page

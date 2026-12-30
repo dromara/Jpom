@@ -9,15 +9,28 @@
 # See the Mulan PSL v2 for more details.
 #
 
+# ============================================================================
+# DEPRECATED-REMOVAL-3.0：Go 插件端在线升级不再需要 jar 运输容器。
+#   2.x：本脚本继续产出，仅用于把「还只认 jar/zip 的旧 Go 节点」升到支持 tar.gz 的版本，
+#        以及让旧版服务端（只认 jar 形态）仍能下发 Go 升级包 —— 属过渡期双发。
+#   3.0：停发容器，删除本脚本、CI 中的容器步骤、服务端容器分支与清单 goUpgradeUrls。
+#   用户改用：① 在线升级直接选「Go 插件端包（按平台）」
+#              agent-go-<version>-release-<os>-<arch>.tar.gz（安装包兼升级包，元信息在二进制尾部）；
+#           ② 跨引擎（Java <-> Go）用发布页提供的 switch-agent.sh 一条命令迁移；
+#           ③ 低版本服务端/离线场景见用户文档「在线升级」页的离线步骤。
+#   用户可见说明见用户文档 040.在线升级 与 CHANGELOG 的「⚠️ 升级说明」。
+# ============================================================================
+#
 # 构建 Go 插件端在线升级容器包（jar 仅作为运输容器，让旧版 Server 的
 # checkJpomJar 校验通过；Go 插件端识别 go-agent/agent.json 后自升级）。
+# 注意：新格式（安装包 tar.gz）不经过本脚本，元信息写在二进制 trailer 里，不用 agent.json。
 #
 # 用法（单平台，兼容旧调用）：
 #   VERSION=2.11.13.2 PLATFORM=linux/amd64 BINARY=build/agent-linux-amd64 bash script/build-upgrade-container.sh
 # 用法（多平台，默认 5 平台，二进制取 build/agent-<os>-<arch>[.exe]）：
 #   VERSION=2.11.13.2 bash script/build-upgrade-container.sh
 #
-# 产物：dist/agent-go-<version>-upgrade-<os>-<arch>.jar + .sha1
+# 产物：dist/agent-go-<version>-upgrade-<os>-<arch>.jar + .sha1（旧格式，DEPRECATED-REMOVAL-3.0）
 #       不再生成 linux/amd64 兼容别名 agent-go-<version>-upgrade.jar（平台容器已覆盖全部平台）
 # 目标平台可执行文件必须能通过 Agent 端 machine 校验（ELF/PE/Mach-O）。
 set -euo pipefail

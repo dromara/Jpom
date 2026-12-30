@@ -8,6 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import { jsonResult, safeToolCall } from "../result.js";
 import { paging, pageSchema } from "./common.js";
 import type { ToolContext } from "./types.js";
@@ -89,6 +90,40 @@ export function registerSystemTools(server: McpServer, ctx: ToolContext): void {
     async (args) =>
       safeToolCall(async () => {
         const response = await ctx.client.postForm("/log-read/list", paging(args.page, args.limit));
+        return jsonResult(response.data, { maxChars: ctx.maxChars });
+      }),
+  );
+
+  server.registerTool(
+    "jpom_ip_region_status",
+    {
+      title: "Jpom IP geolocation database status",
+      description:
+        "Get the IP geolocation database (ip2region) status and configuration: loaded IPv4/IPv6 database files, their size and time, auto-update settings and the last update result.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {},
+    },
+    async () =>
+      safeToolCall(async () => {
+        const response = await ctx.client.postForm("/system/ip-region/status", {});
+        return jsonResult(response.data, { maxChars: ctx.maxChars });
+      }),
+  );
+
+  server.registerTool(
+    "jpom_ip_region_lookup",
+    {
+      title: "Look up an IP address region",
+      description:
+        "Look up the region of an IP address with the loaded IP geolocation database (returns an empty region when the database is not loaded).",
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      inputSchema: {
+        ip: z.string().min(1).describe("IPv4 or IPv6 address to look up."),
+      },
+    },
+    async (args) =>
+      safeToolCall(async () => {
+        const response = await ctx.client.postForm("/system/ip-region/lookup", { ip: args.ip });
         return jsonResult(response.data, { maxChars: ctx.maxChars });
       }),
   );

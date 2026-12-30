@@ -1,0 +1,3 @@
+alterType,tableName,name,type,len,defaultValue,comment,notNull
+ALTER,WHITELIST_GRANT,scopeType,String,20,,作用域 SPACE/GROUP/MACHINE/ASSET（ASSET=SSH/FTP 连接通道）,false
+ALTER,WHITELIST_GRANT,itemType,String,10,,条目类型 PATH/HOST/SUFFIX/COMMAND（COMMAND=禁止命令片段）,false

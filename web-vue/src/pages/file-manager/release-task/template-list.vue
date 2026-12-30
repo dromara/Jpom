@@ -29,7 +29,7 @@
       "
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             :placeholder="$t('i18n_a5d1c511d7')"
@@ -62,11 +62,7 @@
             <a-select-option :key="1">{{ $t('i18n_26183c99bf') }}</a-select-option>
             <a-select-option :key="2">{{ $t('i18n_28f6e7a67b') }}</a-select-option>
           </a-select>
-
-          <a-tooltip :title="$t('i18n_4838a3bd20')">
-            <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          </a-tooltip>
-        </a-space>
+        </FilterBar>
       </template>
       <template #bodyCell="{ column, text, record }">
         <template v-if="column.tooltip">
@@ -172,6 +168,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     CHANGE_PAGE,
 
     parseTime,

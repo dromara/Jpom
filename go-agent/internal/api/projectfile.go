@@ -141,10 +141,12 @@ func registerProjectFile(r *httpx.Router, a *app.App) {
 		}
 		if result.Restarted {
 			code := 200
+			msgKey := "i18n.upload_success_and_restart.7bc3"
 			if !result.Success {
 				code = 405
+				msgKey = "i18n.upload_success_restart_failed.c93e"
 			}
-			c.JSONCode(code, c.T("i18n.upload_success_and_restart.7bc3"), result.Data)
+			c.JSONCode(code, c.T(msgKey), result.Data)
 			return
 		}
 		c.OKMsg(c.T("i18n.upload_success.a769"), nil)

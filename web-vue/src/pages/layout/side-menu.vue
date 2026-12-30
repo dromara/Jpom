@@ -38,7 +38,7 @@
       </a-menu-item>
     </a-menu>
     <a-menu
-      v-model:selectedKeys="selectedKeys"
+      v-model:selected-keys="selectedKeys"
       :theme="theme"
       mode="inline"
       :open-keys="getMenuOpenKeys2"
@@ -57,7 +57,7 @@
             <a-menu-item
               v-for="subMenu in menu.childs"
               :key="subMenu.id"
-              :p="(subMenu.parent = menu)"
+              :p="subMenu.parent = menu"
               @click="handleClick(subMenu)"
             >
               <a-tooltip :title="subMenu.title" color="cyan">{{ subMenu.title }}</a-tooltip>

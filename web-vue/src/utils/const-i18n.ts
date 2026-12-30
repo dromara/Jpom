@@ -47,6 +47,7 @@ export const PROJECT_DSL_DEFATUL =
   '  start:\r\n' +
   '#    scriptId: project.sh\r\n' +
   '#    scriptId: G@xxxx\r\n' +
+  '#    script: systemctl start demo\r\n' +
   '    scriptId: \r\n' +
   '    scriptArgs: start\r\n' +
   '    scriptEnv:\r\n' +

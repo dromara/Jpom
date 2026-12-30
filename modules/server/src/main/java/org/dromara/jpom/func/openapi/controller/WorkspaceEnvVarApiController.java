@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -59,7 +60,7 @@ public class WorkspaceEnvVarApiController extends BaseJpomController {
             ServletUtil.write(response, I18nMessageUtil.get("i18n.no_data_found.4ffb"), MediaType.TEXT_PLAIN_VALUE);
             return null;
         }
-        if (!StrUtil.equals(token, item.getTriggerToken())) {
+        if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             ServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), MediaType.TEXT_PLAIN_VALUE);
             return null;

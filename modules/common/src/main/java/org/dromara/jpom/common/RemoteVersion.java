@@ -76,7 +76,7 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
         // 检查是否存在下载地址
         String remoteUrl = type.getRemoteUrl(remoteVersion);
         Assert.hasText(remoteUrl, I18nMessageUtil.get("i18n.new_version_exists_download_unavailable.4ba7"));
-        // 下载：2.11.13.2 起发布包同时提供 tar.gz（2.12.0 起仅 tar.gz），优先同目录同名 tar.gz，下载失败回退原 zip 地址
+        // 下载：2.11.13.2 起发布包同时提供 tar.gz，2.11.16.5-beta 起仅 tar.gz；仍优先同目录同名 tar.gz，失败回退清单原地址
         File downloadFileFromUrl = downloadPackage(remoteUrl, savePath);
         // 解析压缩包
         File file = JpomManifest.zipFileFind(FileUtil.getAbsolutePath(downloadFileFromUrl), type, savePath);
@@ -89,7 +89,7 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
     /**
      * 下载发布包：优先尝试 tar.gz，失败（404/网络异常等）回退原始下载地址
      *
-     * @param remoteUrl 原始下载地址（当前下载中心配置为 .zip）
+     * @param remoteUrl 原始下载地址（清单主地址 2.11.16.5-beta 起为 .tar.gz，历史版本仍可能是 .zip）
      * @param savePath  下载文件保存路径
      * @return 下载保存的文件
      */
@@ -195,7 +195,7 @@ public class RemoteVersion extends cn.keepbx.jpom.RemoteVersion {
     /**
      * 计算 tar.gz 下载地址：把下载地址的 .zip 后缀替换为 .tar.gz（保留 ?token=... 查询串）。
      * <p>
-     * 地址已经是 .tar.gz/.tgz 或不是 .zip 时原样返回，便于过渡期与 2.12.0 之后统一处理。
+     * 地址已经是 .tar.gz/.tgz 或不是 .zip 时原样返回：保留 zip→tar.gz 兼容推导（历史版本清单仍可能给 .zip）。
      *
      * @param remoteUrl 原始下载地址
      * @return tar.gz 下载地址

@@ -92,14 +92,6 @@ export function machineListGroupWorkspaceSsh(params) {
   })
 }
 
-export function machineSshSaveWorkspaceConfig(params) {
-  return axios({
-    url: '/system/assets/ssh/save-workspace-config',
-    method: 'post',
-    data: params
-  })
-}
-
 /**
  * restHideField by id
  * @param {String} id

@@ -16,12 +16,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.controller.BaseSshFileController;
 import org.dromara.jpom.func.assets.model.MachineSshModel;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.model.data.SshProjectModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.service.sshproject.SshProjectMachineResolver;
 import org.dromara.jpom.service.sshproject.SshProjectService;
 import org.dromara.jpom.util.FileUtils;
+import org.dromara.jpom.util.StringUtil;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,6 +59,8 @@ public class SshProjectFileController extends BaseSshFileController {
     private SshProjectService sshProjectService;
     @Resource
     private SshProjectMachineResolver machineResolver;
+    @Resource
+    private WhitelistChannelService whitelistChannelService;
 
     @Override
     protected <T> T checkConfigPath(String id, BiFunction<MachineSshModel, ItemConfig, T> function) {
@@ -87,9 +91,9 @@ public class SshProjectFileController extends BaseSshFileController {
         List<String> fileDirs = StrUtil.isEmpty(path)
             ? Collections.emptyList()
             : Collections.singletonList(StrUtil.removeSuffix(FileUtil.normalize(StrUtil.SLASH + path), StrUtil.SLASH));
-        List<String> editSuffix = cn.hutool.core.util.StrUtil.isEmpty(machine.getAllowEditSuffix())
-            ? null
-            : com.alibaba.fastjson2.JSON.parseArray(machine.getAllowEditSuffix(), String.class);
+        // 可编辑后缀来自授权条目（资产级默认值 + 本空间覆盖），历史字段只在迁移未完成时兜底
+        List<String> editSuffix = whitelistChannelService.sshSuffix(project.getWorkspaceId(), machine.getId(),
+            () -> StringUtil.jsonConvertArray(machine.getAllowEditSuffix(), String.class));
         List<String> useSuffix = CollUtil.isEmpty(editSuffix) ? DEFAULT_EDIT_SUFFIX : editSuffix;
         return new ItemConfig() {
             @Override

@@ -260,6 +260,16 @@ public class PipelineController extends BaseServerController {
         }
         options.setAutoBuildCron(cron);
         model.setOptionsJson(JSON.toJSONString(options));
+        // 流水线定时执行同样会在服务端主机跑构建/发布：表达式变更要求执行权限（当前值取已保存的 options）
+        String currentCron = null;
+        if (StrUtil.isNotEmpty(id)) {
+            PipelineInfoModel old = pipelineInfoService.getByKey(id, request);
+            if (old != null) {
+                PipelineOptions oldOptions = PipelineOptions.parse(old.getOptionsJson());
+                currentCron = oldOptions == null ? null : oldOptions.cron();
+            }
+        }
+        this.requireExecuteForScheduledExecution(request, cron, currentCron);
         model.setSchemaVersion(PipelineDefinition.CURRENT_SCHEMA_VERSION);
         if (StrUtil.isEmpty(id)) {
             model.setWorkspaceId(getWorkspaceId());

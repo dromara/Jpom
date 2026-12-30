@@ -10,14 +10,20 @@
 package org.dromara.jpom.common.update;
 
 import com.alibaba.fastjson2.JSONObject;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.archivers.tar.TarConstants;
+import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -36,6 +42,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author jpom
  */
 public class AgentPackageResolverTest {
+
+    /**
+     * 测试用 trailer magic（与三端契约一致，16 字节 ASCII）
+     */
+    private static final String TRAILER_MAGIC = "JPOMAGENTMETA001";
+    /**
+     * 测试用构建时间（trailer buildTime）
+     */
+    private static final String BUILD_TIME = "2026-12-13T02:00:00Z";
 
     @TempDir
     Path tempDir;
@@ -110,7 +125,11 @@ public class AgentPackageResolverTest {
 
         AgentPackageInfo info = AgentPackageResolver.inspectPackage(file);
         assertEquals(AgentEngine.GO, info.getEngine());
+        // 旧格式：isGoContainer 语义保持（zip 容器内 agent.json），tar.gz 才算 isGoPackage
         assertTrue(info.isGoContainer());
+        assertFalse(info.isGoPackage());
+        assertTrue(info.isGoAgentPackage());
+        assertEquals(AgentPackageFormat.ZIP, info.getFormat());
         assertEquals("2.11.13", info.getVersion());
         assertEquals("2.11.0", info.getMinVersion());
         assertEquals("linux/amd64", info.getPlatform());
@@ -463,6 +482,216 @@ public class AgentPackageResolverTest {
     }
 
     // ------------------------------------------------------------------
+    // 6. tar.gz 发布包：发布包兼在线升级包（布局 + 可执行文件 trailer）
+    // ------------------------------------------------------------------
+
+    @Test
+    public void inspectGoTarGzPackage() throws IOException {
+        File file = tarGzPackage("agent-go-2.11.16.3-release-linux-amd64.tar.gz", "linux/amd64", "2.11.16.3");
+
+        AgentPackageInfo info = AgentPackageResolver.inspectPackage(file);
+        assertEquals(AgentPackageFormat.TAR_GZ, AgentPackageFormat.detect(file));
+        assertEquals(AgentEngine.GO, info.getEngine());
+        assertTrue(info.isGoPackage());
+        // isGoContainer 保持旧语义：只有 zip 容器内带 agent.json 才算
+        assertFalse(info.isGoContainer());
+        assertTrue(info.isGoAgentPackage());
+        assertEquals(AgentPackageFormat.TAR_GZ, info.getFormat());
+        assertEquals("2.11.16.3", info.getVersion());
+        assertEquals("linux/amd64", info.getPlatform());
+        assertEquals("1.0.0", info.getMinVersion());
+        // trailer 的 buildTime 同时镜像到旧字段 timeStamp（界面「打包时间」列不需要区分载体）
+        assertEquals(BUILD_TIME, info.getBuildTime());
+        assertEquals(BUILD_TIME, info.getTimeStamp());
+        assertNotNull(info.getSha256());
+        assertEquals("agent-go-2.11.16.3-release-linux-amd64.tar.gz", info.getFileName());
+
+        // 结构校验：平台一致时通过；旧版节点（未上报平台）按 linux/amd64 legacy 口径
+        assertNull(AgentPackageResolver.validateGoPackage(file, "linux/amd64"));
+        assertNull(AgentPackageResolver.validateGoPackage(file, null));
+        assertNull(AgentPackageResolver.validateGoPackage(file, " Linux/AMD64 "));
+    }
+
+    @Test
+    public void inspectGoTarGzWindowsPackage() throws IOException {
+        File file = tarGzPackage("agent-go-2.11.16.3-release-windows-amd64.tar.gz", "windows/amd64", "2.11.16.3");
+        AgentPackageInfo info = AgentPackageResolver.inspectPackage(file);
+        assertTrue(info.isGoPackage());
+        assertEquals("windows/amd64", info.getPlatform());
+        assertNull(AgentPackageResolver.validateGoPackage(file, "windows/amd64"));
+    }
+
+    @Test
+    public void inspectGoTarGzRejectsCorruptedTrailer() throws IOException {
+        byte[] binary = appendTrailer(fakeBinary("linux/amd64"), "2.11.16.3", BUILD_TIME, "1.0.0", "linux/amd64");
+
+        // ① body 被改写：trailer 声明的 sha256 与实际内容不一致
+        byte[] tamperedBody = binary.clone();
+        tamperedBody[0] = (byte) (tamperedBody[0] ^ 0xFF);
+        File bodyBroken = writeTarGz("tampered-body.tar.gz", singleBinaryEntries("linux/amd64", tamperedBody));
+        IOException bodyError = assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(bodyBroken));
+        assertTrue(bodyError.getMessage().contains("trailer"));
+        assertNotNull(AgentPackageResolver.validateGoPackage(bodyBroken, "linux/amd64"));
+
+        // ② magic 损坏（尾部 16 字节不再等于 JPOMAGENTMETA001）
+        byte[] tamperedMagic = binary.clone();
+        tamperedMagic[tamperedMagic.length - 1] = (byte) 'X';
+        File magicBroken = writeTarGz("tampered-magic.tar.gz", singleBinaryEntries("linux/amd64", tamperedMagic));
+        assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(magicBroken));
+
+        // ③ json 长度字段被改写：size < 56 + jsonLen，必须拒绝而不是分配巨大内存
+        byte[] tamperedLength = binary.clone();
+        ByteBuffer.wrap(tamperedLength).putLong(tamperedLength.length - 56, 1L << 40);
+        File lengthBroken = writeTarGz("tampered-length.tar.gz", singleBinaryEntries("linux/amd64", tamperedLength));
+        assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(lengthBroken));
+
+        // ④ 裸二进制（没有 trailer）：等价于「无 trailer」，不能当升级包用
+        File noTrailer = writeTarGz("no-trailer.tar.gz", singleBinaryEntries("linux/amd64", fakeBinary("linux/amd64")));
+        IOException noTrailerError = assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(noTrailer));
+        assertTrue(noTrailerError.getMessage().contains("trailer"));
+    }
+
+    @Test
+    public void inspectGoTarGzRejectsUnsafeEntries() throws IOException {
+        String root = "agent-go-2.11.16.3-release-linux-amd64";
+        byte[] binary = appendTrailer(fakeBinary("linux/amd64"), "2.11.16.3", BUILD_TIME, "1.0.0", "linux/amd64");
+
+        // 路径穿越
+        Map<String, byte[]> traversal = new LinkedHashMap<>();
+        traversal.put(root + "/bin/agent", binary);
+        traversal.put(root + "/../evil.sh", "rm -rf".getBytes(StandardCharsets.UTF_8));
+        IOException traversalError = assertThrows(IOException.class,
+            () -> AgentPackageResolver.inspectPackage(writeTarGz("traversal.tar.gz", traversal)));
+        assertTrue(traversalError.getMessage().contains("path traversal"));
+
+        // 绝对路径（驱动盘写法；POSIX 前导 '/' 会被 tar 写出方归一化掉，这里用等价分支覆盖）
+        Map<String, byte[]> absolute = new LinkedHashMap<>();
+        absolute.put(root + "/bin/agent", binary);
+        absolute.put("C:/Windows/System32/evil.exe", "MZ".getBytes(StandardCharsets.UTF_8));
+        IOException absoluteError = assertThrows(IOException.class,
+            () -> AgentPackageResolver.inspectPackage(writeTarGz("absolute.tar.gz", absolute)));
+        assertTrue(absoluteError.getMessage().contains("absolute path"));
+
+        // 符号链接
+        File symlink = tempDir.resolve("symlink.tar.gz").toFile();
+        try (GzipCompressorOutputStream gzip = new GzipCompressorOutputStream(new FileOutputStream(symlink));
+             TarArchiveOutputStream tar = new TarArchiveOutputStream(gzip)) {
+            TarArchiveEntry link = new TarArchiveEntry(root + "/bin/agent", TarConstants.LF_SYMLINK);
+            link.setLinkName("../../etc/passwd");
+            link.setSize(0);
+            tar.putArchiveEntry(link);
+            tar.closeArchiveEntry();
+            tar.finish();
+        }
+        IOException symlinkError = assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(symlink));
+        assertTrue(symlinkError.getMessage().contains("symbolic link"));
+    }
+
+    @Test
+    public void inspectGoTarGzRequiresExactlyOneBinary() throws IOException {
+        byte[] binary = appendTrailer(fakeBinary("linux/amd64"), "2.11.16.3", BUILD_TIME, "1.0.0", "linux/amd64");
+
+        // 缺少 <root>/bin/agent（只有脚本）
+        Map<String, byte[]> noBinary = new LinkedHashMap<>();
+        noBinary.put("agent-go-2.11.16.3-release-linux-amd64/bin/AgentGo.sh", "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8));
+        IOException missing = assertThrows(IOException.class,
+            () -> AgentPackageResolver.inspectPackage(writeTarGz("no-binary.tar.gz", noBinary)));
+        assertTrue(missing.getMessage().contains("missing bin/agent"));
+
+        // 两个顶层目录各带 bin/agent
+        Map<String, byte[]> multiple = new LinkedHashMap<>();
+        multiple.put("agent-a/bin/agent", binary);
+        multiple.put("agent-b/bin/agent", binary);
+        IOException multipleError = assertThrows(IOException.class,
+            () -> AgentPackageResolver.inspectPackage(writeTarGz("multiple.tar.gz", multiple)));
+        assertTrue(multipleError.getMessage().contains("multiple bin/agent"));
+
+        // 没有顶层目录（bin/agent 直接在包根）：布局不符合契约
+        Map<String, byte[]> flat = new LinkedHashMap<>();
+        flat.put("bin/agent", binary);
+        assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(writeTarGz("flat.tar.gz", flat)));
+    }
+
+    @Test
+    public void verifyGoTarGzAgainstNode() throws IOException {
+        File amd64File = tarGzPackage("agent-go-2.11.16.3-release-linux-amd64.tar.gz", "linux/amd64", "2.11.16.3");
+        AgentPackageInfo amd64 = AgentPackageResolver.inspectPackage(amd64File);
+
+        // 正常升级：同平台、包版本更高
+        assertEquals(PackageCheckResult.OK,
+            AgentPackageResolver.verify(amd64, AgentEngine.GO, "linux/amd64", "2.11.16.2", false));
+        // 平台不一致：拒绝（并给出平台对比信息）
+        assertEquals(PackageCheckResult.PLATFORM_MISMATCH,
+            AgentPackageResolver.verify(amd64, AgentEngine.GO, "linux/arm64", "2.11.16.2", false));
+        String mismatch = AgentPackageResolver.validateGoPackage(amd64File, "linux/arm64");
+        assertNotNull(mismatch);
+        assertTrue(mismatch.contains("platform mismatch"));
+        // 同版本
+        assertEquals(PackageCheckResult.SAME_VERSION,
+            AgentPackageResolver.verify(amd64, AgentEngine.GO, "linux/amd64", "2.11.16.3", false));
+        // 降级：默认拒绝，开启 allowed-downgrade 后允许
+        assertEquals(PackageCheckResult.DOWNGRADE,
+            AgentPackageResolver.verify(amd64, AgentEngine.GO, "linux/amd64", "2.11.16.4", false));
+        assertEquals(PackageCheckResult.OK,
+            AgentPackageResolver.verify(amd64, AgentEngine.GO, "linux/amd64", "2.11.16.4", true));
+        // 低于包要求的最低兼容版本
+        AgentPackageInfo requiresHigher = new AgentPackageInfo();
+        requiresHigher.setEngine(AgentEngine.GO);
+        requiresHigher.setVersion("2.11.16.3");
+        requiresHigher.setMinVersion("2.11.16.0");
+        requiresHigher.setPlatform("linux/amd64");
+        assertEquals(PackageCheckResult.MIN_VERSION,
+            AgentPackageResolver.verify(requiresHigher, AgentEngine.GO, "linux/amd64", "2.11.15", false));
+    }
+
+    @Test
+    public void goNodeRejectsJavaPackageButAcceptsTarGz() throws IOException {
+        // Java 插件端发布包：即使引擎判定为 Go 节点，也必须按引擎不匹配拒绝（AC-10 行为不变）
+        Map<String, byte[]> javaEntries = new LinkedHashMap<>();
+        javaEntries.put("META-INF/MANIFEST.MF", manifest("2.11.16.3", "2.11.0"));
+        File javaJar = writeZip("agent-2.11.16.3-release.jar", javaEntries);
+        AgentPackageInfo javaPackage = AgentPackageResolver.inspectPackage(javaJar);
+        assertFalse(javaPackage.isGoAgentPackage());
+        assertEquals(PackageCheckResult.ENGINE_MISMATCH,
+            AgentPackageResolver.verify(javaPackage, AgentEngine.GO, "linux/amd64", "2.11.16.2", false));
+
+        // tar.gz 发布包：Go 节点接受
+        AgentPackageInfo goPackage = AgentPackageResolver.inspectPackage(
+            tarGzPackage("agent-go-2.11.16.3-release-linux-amd64.tar.gz", "linux/amd64", "2.11.16.3"));
+        assertTrue(goPackage.isGoAgentPackage());
+        assertEquals(PackageCheckResult.OK,
+            AgentPackageResolver.verify(goPackage, AgentEngine.GO, "linux/amd64", "2.11.16.2", false));
+        // 反向：tar.gz 也不能发给 Java 节点
+        assertEquals(PackageCheckResult.ENGINE_MISMATCH,
+            AgentPackageResolver.verify(goPackage, AgentEngine.JAVA, "linux/amd64", "2.11.16.2", false));
+    }
+
+    @Test
+    public void goAgentFileNameAndFormatDetect() throws IOException {
+        assertEquals("agent-go-2.11.16.3-release-linux-amd64.tar.gz",
+            AgentPackageResolver.goAgentFileName("v2.11.16.3", "linux/amd64"));
+        assertEquals("agent-go-2.11.16.3-release-windows-amd64.tar.gz",
+            AgentPackageResolver.goAgentFileName("2.11.16.3", "Windows/AMD64"));
+        // 平台为空按 linux/amd64 处理（与旧容器名口径一致）
+        assertEquals("agent-go-2.11.16.3-release-linux-amd64.tar.gz",
+            AgentPackageResolver.goAgentFileName("2.11.16.3", null));
+
+        // 魔法字节分派：不看扩展名
+        File zip = writeZip("renamed.zip", new LinkedHashMap<>());
+        assertEquals(AgentPackageFormat.ZIP, AgentPackageFormat.detect(zip));
+        File tarGz = tarGzPackage("package-without-extension", "linux/amd64", "2.11.16.3");
+        assertEquals(AgentPackageFormat.TAR_GZ, AgentPackageFormat.detect(tarGz));
+        File text = tempDir.resolve("text.bin").toFile();
+        try (FileOutputStream outputStream = new FileOutputStream(text)) {
+            outputStream.write("not a package".getBytes(StandardCharsets.UTF_8));
+        }
+        assertEquals(AgentPackageFormat.UNKNOWN, AgentPackageFormat.detect(text));
+        assertEquals(AgentPackageFormat.UNKNOWN, AgentPackageFormat.detect(null));
+        // 旧格式判定对 tar.gz 恒为 false（容器才带 agent.json）
+        assertFalse(AgentPackageResolver.isGoContainer(tarGz));
+    }
+
+    // ------------------------------------------------------------------
     // helpers
     // ------------------------------------------------------------------
 
@@ -526,6 +755,91 @@ public class AgentPackageResolverTest {
             + "Jpom-Min-Version: " + minVersion + "\r\n"
             + "\r\n";
         return manifest.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 构造 tar.gz 发布包：只放契约要求的条目（唯一 bin/agent + 白名单脚本 + conf/data/logs 等其它目录），
+     * 用于验证「其它条目一律忽略、只读可执行文件 trailer」
+     */
+    private File tarGzPackage(String name, String platform, String version) throws IOException {
+        String root = "agent-go-" + version + "-release-" + platform.replace('/', '-');
+        String binaryName = platform.startsWith("windows/") ? "agent.exe" : "agent";
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put(root + "/bin/" + binaryName,
+            appendTrailer(fakeBinary(platform), version, BUILD_TIME, "1.0.0", platform));
+        entries.put(root + "/bin/AgentGo.sh", "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8));
+        entries.put(root + "/bin/install-service.sh", "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8));
+        entries.put(root + "/conf/application.yml", "server: {}\n".getBytes(StandardCharsets.UTF_8));
+        entries.put(root + "/data/.keep", new byte[]{1});
+        entries.put(root + "/logs/.keep", new byte[]{1});
+        return writeTarGz(name, entries);
+    }
+
+    /**
+     * 只有一个 bin/agent 的 tar.gz（可执行文件字节由调用方给出）
+     */
+    private Map<String, byte[]> singleBinaryEntries(String platform, byte[] binary) {
+        String binaryName = platform.startsWith("windows/") ? "agent.exe" : "agent";
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("agent-go-2.11.16.3-release-linux-amd64/bin/" + binaryName, binary);
+        return entries;
+    }
+
+    /**
+     * 假的 Go 可执行文件本体（含伪 ELF 头与平台串，内容不重要——trailer 才对得上就行）
+     */
+    private byte[] fakeBinary(String platform) {
+        byte[] head = new byte[]{(byte) 0x7F, 'E', 'L', 'F', 2, 1, 1, 0};
+        byte[] tail = ("jpom-agent-" + platform + "-0123456789").getBytes(StandardCharsets.UTF_8);
+        byte[] binary = new byte[head.length + tail.length];
+        System.arraycopy(head, 0, binary, 0, head.length);
+        System.arraycopy(tail, 0, binary, head.length, tail.length);
+        return binary;
+    }
+
+    /**
+     * 按 Trailer v1 契约追加元信息：body + json + 8B 大端长度 + 32B sha256(body) + 16B magic
+     */
+    private byte[] appendTrailer(byte[] body, String version, String buildTime, String minVersion, String platform) {
+        JSONObject json = new JSONObject();
+        json.put("version", version);
+        json.put("buildTime", buildTime);
+        json.put("minVersion", minVersion);
+        json.put("platform", platform);
+        byte[] jsonBytes = json.toJSONString().getBytes(StandardCharsets.UTF_8);
+        ByteBuffer buffer = ByteBuffer.allocate(body.length + jsonBytes.length + 8 + 32 + 16);
+        buffer.put(body);
+        buffer.put(jsonBytes);
+        buffer.putLong(jsonBytes.length);
+        buffer.put(sha256(body));
+        buffer.put(TRAILER_MAGIC.getBytes(StandardCharsets.US_ASCII));
+        return buffer.array();
+    }
+
+    private static byte[] sha256(byte[] data) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(data);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private File writeTarGz(String name, Map<String, byte[]> entries) throws IOException {
+        File file = tempDir.resolve(name).toFile();
+        try (GzipCompressorOutputStream gzip = new GzipCompressorOutputStream(new FileOutputStream(file));
+             TarArchiveOutputStream tar = new TarArchiveOutputStream(gzip)) {
+            tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                byte[] data = entry.getValue();
+                TarArchiveEntry tarEntry = new TarArchiveEntry(entry.getKey());
+                tarEntry.setSize(data.length);
+                tar.putArchiveEntry(tarEntry);
+                tar.write(data);
+                tar.closeArchiveEntry();
+            }
+            tar.finish();
+        }
+        return file;
     }
 
     private File writeZip(String name, Map<String, byte[]> entries) throws IOException {

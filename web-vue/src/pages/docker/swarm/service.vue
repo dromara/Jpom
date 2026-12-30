@@ -22,7 +22,7 @@
       }"
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="loadData" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['serviceId']"
             placeholder="id"
@@ -35,15 +35,15 @@
             class="search-input-item"
             @press-enter="loadData"
           />
-
-          <a-button type="primary" :loading="loading" @click="loadData">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          <a-button type="primary" @click="handleAdd">{{ $t('i18n_d9ac9228e8') }}</a-button>
-          <a-statistic-countdown format="s" :title="$t('i18n_0f8403d07e')" :value="countdownTime" @finish="loadData">
-            <template #suffix>
-              <div style="font-size: 12px">{{ $t('i18n_ee6ce96abb') }}</div>
-            </template>
-          </a-statistic-countdown>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="handleAdd">{{ $t('i18n_d9ac9228e8') }}</a-button>
+            <a-statistic-countdown format="s" :title="$t('i18n_0f8403d07e')" :value="countdownTime" @finish="loadData">
+              <template #suffix>
+                <div style="font-size: 12px">{{ $t('i18n_ee6ce96abb') }}</div>
+              </template>
+            </a-statistic-countdown>
+          </template>
+        </FilterBar>
       </template>
 
       <template #bodyCell="{ column, text, record }">
@@ -610,7 +610,7 @@
 import { dockerSwarmServicesDel, dockerSwarmServicesEdit, dockerSwarmServicesList } from '@/api/docker-swarm'
 import SwarmTask from './task'
 import PullLog from './pull-log'
-import { renderSize } from '@/utils/const'
+import { renderSize, PAGE_DEFAULT_LIST_QUERY } from '@/utils/const'
 
 export default {
   components: { SwarmTask, PullLog },
@@ -718,6 +718,11 @@ export default {
     this.loadData()
   },
   methods: {
+    /** 重置筛选条件：回到默认分页参数并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.loadData()
+    },
     // 加载数据
     loadData() {
       if (!this.visible) {

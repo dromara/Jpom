@@ -108,8 +108,8 @@
                 <a-space>
                   <span>{{ $t('i18n_fa7f6fccfd') }}{{ item.name }}</span>
                   <span>{{ $t('i18n_116d22f2ab') }}{{ item.id }}</span>
-                  <span>{{ $t('i18n_e0fcbca309') }}{{ item.workspaceId }}</span>
-                  <span>{{ $t('i18n_2256690a28') }}{{ item.nodeId }}</span>
+                  <span>{{ $t('i18n_e0fcbca309') }}{{ workspaceName(item.workspaceId) }}</span>
+                  <span>{{ $t('i18n_2256690a28') }}{{ nodeName(item.nodeId) }}</span>
                   <a-button type="primary" size="small" danger @click="openCorrectLonely(item, 'project')">{{
                     $t('i18n_23231543a4')
                   }}</a-button>
@@ -126,8 +126,8 @@
                 ><a-space>
                   <span>{{ $t('i18n_b61a7e3ace') }}{{ item.name }}</span>
                   <span>{{ $t('i18n_d0f53484dc') }}{{ item.id }}</span>
-                  <span>{{ $t('i18n_e0fcbca309') }}{{ item.workspaceId }}</span>
-                  <span>{{ $t('i18n_2256690a28') }}{{ item.nodeId }}</span>
+                  <span>{{ $t('i18n_e0fcbca309') }}{{ workspaceName(item.workspaceId) }}</span>
+                  <span>{{ $t('i18n_2256690a28') }}{{ nodeName(item.nodeId) }}</span>
                   <a-button type="primary" size="small" danger @click="openCorrectLonely(item, 'script')">{{
                     $t('i18n_23231543a4')
                   }}</a-button>
@@ -193,6 +193,7 @@ import { getNodeCache, clearCache } from '@/api/system'
 import TaskStat from '@/pages/system/taskStat'
 import { renderSize } from '@/utils/const'
 import { machineLonelyData, machineCorrectLonelyData, machineListNode } from '@/api/system/assets-machine'
+import { getWorkSpaceListAll } from '@/api/workspace'
 export default {
   components: {
     TaskStat
@@ -211,14 +212,29 @@ export default {
       machineLonelyData: {},
       correctLonelyOpen: false,
       confirmLoading: false,
-      nodeList: []
+      nodeList: [],
+      spaces: []
     }
   },
   mounted() {
     this.loadData()
     this.listMachineLonelyData()
+    getWorkSpaceListAll().then((res) => {
+      if (res.code === 200) {
+        this.spaces = res.data || []
+      }
+    })
   },
   methods: {
+    // 工作空间 id → 名称（名称缺失时回退 id，便于排查）
+    nodeName(nodeId) {
+      const hit = (this.nodeList || []).find((item) => item.id === nodeId)
+      return (hit && hit.name) || nodeId || '-'
+    },
+    workspaceName(workspaceId) {
+      const hit = (this.spaces || []).find((item) => item.id === workspaceId)
+      return (hit && hit.name) || workspaceId || '-'
+    },
     // parseTime,
     renderSize,
     // load data

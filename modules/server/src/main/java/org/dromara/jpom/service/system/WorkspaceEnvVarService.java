@@ -9,6 +9,8 @@
  */
 package org.dromara.jpom.service.system;
 
+import org.dromara.jpom.permission.MethodFeature;
+
 import cn.hutool.core.collection.CollStreamUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
@@ -119,5 +121,11 @@ public class WorkspaceEnvVarService extends BaseWorkspaceService<WorkspaceEnvVar
     @Override
     public String typeName() {
         return getTableName();
+    }
+
+    @Override
+    public MethodFeature triggerIssueMethod() {
+        // 环境变量触发器只读写配置、不执行动作：签发维持 EDIT 口径，不要求执行权限
+        return MethodFeature.NULL;
     }
 }

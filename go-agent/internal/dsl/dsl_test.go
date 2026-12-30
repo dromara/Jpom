@@ -128,7 +128,7 @@ func TestResolveScriptSources(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(libDir, "run.sh"), []byte("echo file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := engine.Resolve(original, &Process{ScriptID: "run.sh"})
+	resolved, err := engine.Resolve(original, &Process{ScriptID: "run.sh"}, "start")
 	if err != nil || resolved.Type != "file" || resolved.Temp {
 		t.Fatalf("resolve project file: %+v %v", resolved, err)
 	}
@@ -136,29 +136,35 @@ func TestResolveScriptSources(t *testing.T) {
 	if err := scriptManager.Add(map[string]any{"id": "node-1", "name": "n", "context": "echo node", "workspaceId": "DEFAULT"}); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err = engine.Resolve(original, &Process{ScriptID: "node-1"})
+	resolved, err = engine.Resolve(original, &Process{ScriptID: "node-1"}, "start")
 	if err != nil || resolved.Type != "script" || !resolved.Temp {
 		t.Fatalf("resolve node script: %+v %v", resolved, err)
 	}
 	_ = os.Remove(resolved.Path)
-	// script library
+	// script library: 裸标记与带括号/引号的写法都要归一化到同一个标记（与 Java 插件端一致）
 	if err := scriptManager.LibrarySave("lib-tag", "echo library", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err = engine.Resolve(original, &Process{ScriptID: "G@lib-tag"})
-	if err != nil || resolved.Type != "library" || !resolved.Temp {
-		t.Fatalf("resolve library: %+v %v", resolved, err)
+	for _, scriptID := range []string{"G@lib-tag", "G@(\"lib-tag\")", "G@(lib-tag)", "G@（lib-tag）"} {
+		resolved, err = engine.Resolve(original, &Process{ScriptID: scriptID}, "restart")
+		if err != nil || resolved.Type != "library" || !resolved.Temp {
+			t.Fatalf("resolve library %q: %+v %v", scriptID, resolved, err)
+		}
+		_ = os.Remove(resolved.Path)
 	}
-	_ = os.Remove(resolved.Path)
 	// missing
-	if _, err := engine.Resolve(original, &Process{ScriptID: "missing.sh"}); err == nil {
+	if _, err := engine.Resolve(original, &Process{ScriptID: "missing.sh"}, "start"); err == nil {
 		t.Fatal("missing project file must fail")
 	}
-	if _, err := engine.Resolve(original, &Process{ScriptID: "G@missing"}); err == nil {
+	if _, err := engine.Resolve(original, &Process{ScriptID: "G@missing"}, "restart"); err == nil {
 		t.Fatal("missing library must fail")
+	} else if !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("missing library message must name the tag: %v", err)
 	}
-	if _, err := engine.Resolve(original, &Process{ScriptID: ""}); err == nil {
+	if _, err := engine.Resolve(original, &Process{ScriptID: ""}, "status"); err == nil {
 		t.Fatal("empty scriptId must fail")
+	} else if !strings.Contains(err.Error(), "status") {
+		t.Fatalf("empty scriptId message must name the process: %v", err)
 	}
 }
 
@@ -262,4 +268,123 @@ func TestRegisterIsIdempotent(t *testing.T) {
 	manager := script.NewManager(instance)
 	Register(manager)
 	Register(manager)
+}
+
+// TestParseInlineScript 校验内联 script 的解析：单行与多行块都要识别，且 scriptId 可以缺省。
+func TestParseInlineScript(t *testing.T) {
+	content, err := Parse(yamlText(
+		"run:",
+		"  start:",
+		"    script: echo inline-start",
+		"  status:",
+		"    script: |",
+		"      systemctl is-active demo",
+		"      echo running:0",
+		"    scriptArgs: status",
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := content.Process("start"); got == nil || got.Script != "echo inline-start" || got.ScriptID != "" {
+		t.Fatalf("inline start process: %+v", got)
+	}
+	status := content.Process("status")
+	if status == nil {
+		t.Fatal("status process missing")
+	}
+	if !strings.Contains(status.Script, "systemctl is-active demo") || !strings.Contains(status.Script, "echo running:0") {
+		t.Fatalf("multi-line inline script: %q", status.Script)
+	}
+	if status.ScriptArgs != "status" {
+		t.Fatalf("scriptArgs must still work with inline script: %+v", status)
+	}
+}
+
+// TestResolveInlineScript 校验内联脚本解析为临时脚本文件、优先于 scriptId，且内容原样落盘。
+func TestResolveInlineScript(t *testing.T) {
+	instance := testApp(t)
+	engine := NewEngine(script.NewManager(instance))
+	original := map[string]any{"id": "p1", "name": "dsl", "workspaceId": "DEFAULT", "lib": "lib"}
+
+	resolved, err := engine.Resolve(original, &Process{Script: "echo inline-ok"}, "start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Type != "inline" || !resolved.Temp || resolved.Path == "" {
+		t.Fatalf("inline resolve: %+v", resolved)
+	}
+	body, readErr := os.ReadFile(resolved.Path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !strings.Contains(string(body), "echo inline-ok") {
+		t.Fatalf("inline script body: %q", string(body))
+	}
+	_ = os.Remove(resolved.Path)
+
+	// 同时写 script 与 scriptId 时内联优先（与 Java 插件端同序）
+	resolved, err = engine.Resolve(original, &Process{Script: "echo priority", ScriptID: "missing.sh"}, "start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Type != "inline" {
+		t.Fatalf("inline must win over scriptId: %+v", resolved)
+	}
+	_ = os.Remove(resolved.Path)
+
+	// 两者都空仍然报错，且点名流程
+	if _, err := engine.Resolve(original, &Process{}, "status"); err == nil {
+		t.Fatal("blank script and scriptId must fail")
+	} else if !strings.Contains(err.Error(), "status") {
+		t.Fatalf("blank source message must name the process: %v", err)
+	}
+}
+
+// TestResolveInlineScriptKeepsWhitespace 校验内联脚本落盘内容与配置逐字一致（只去掉「仅空白」的判定），
+// 与 Java 插件端行为对齐：写入原文，不用 TrimSpace 之后的内容。
+func TestResolveInlineScriptKeepsWhitespace(t *testing.T) {
+	instance := testApp(t)
+	engine := NewEngine(script.NewManager(instance))
+	original := map[string]any{"id": "p1", "name": "dsl", "workspaceId": "DEFAULT", "lib": "lib"}
+	raw := "\n  echo keep-leading-space\n"
+	resolved, err := engine.Resolve(original, &Process{Script: raw}, "start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, readErr := os.ReadFile(resolved.Path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(body) != raw {
+		t.Fatalf("inline script must be written verbatim, want %q got %q", raw, string(body))
+	}
+	_ = os.Remove(resolved.Path)
+
+	// 只含空白视为未配置：与 Java 侧 isNotBlank 判定一致
+	if _, err := engine.Resolve(original, &Process{Script: "   \n\t"}, "start"); err == nil {
+		t.Fatal("blank-only script must be treated as missing")
+	}
+}
+
+// TestResolveInlineScriptCarriesArgsAndEnv 校验内联脚本同样携带 scriptArgs/scriptEnv，
+// 与被替换下来的 scriptId 来源保持同一执行语义。
+func TestResolveInlineScriptCarriesArgsAndEnv(t *testing.T) {
+	instance := testApp(t)
+	engine := NewEngine(script.NewManager(instance))
+	original := map[string]any{"id": "p1", "name": "dsl", "workspaceId": "DEFAULT", "lib": "lib"}
+	resolved, err := engine.Resolve(original, &Process{
+		Script:     "echo args-env",
+		ScriptArgs: "start --flag",
+		ScriptEnv:  map[string]string{"BOOT_ACTIVE": "test"},
+	}, "start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Type != "inline" || resolved.Args != "start --flag" {
+		t.Fatalf("inline process must keep scriptArgs: %+v", resolved)
+	}
+	if resolved.Env["BOOT_ACTIVE"] != "test" {
+		t.Fatalf("inline process must keep scriptEnv: %+v", resolved.Env)
+	}
+	_ = os.Remove(resolved.Path)
 }

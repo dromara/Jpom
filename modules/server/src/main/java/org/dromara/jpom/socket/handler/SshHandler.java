@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.i18n.I18nThreadUtil;
 import org.dromara.jpom.func.assets.model.MachineSshModel;
+import org.dromara.jpom.func.whitelist.WhitelistChannelMigration;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.model.data.SshModel;
 import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.permission.ClassFeature;
@@ -223,6 +225,10 @@ public class SshHandler extends BaseTerminalHandler {
         private final ChannelShell channel;
         private final SshModel sshItem;
         private final MachineSshModel machineSshModel;
+        /**
+         * 禁止执行的命令片段（来自授权条目，会话建立时解析一次）
+         */
+        private final List<String> denyCommands;
         private final StringBuilder nowLineInput = new StringBuilder();
         private final KeyEventCycle keyEventCycle = new KeyEventCycle();
         /**
@@ -260,6 +266,13 @@ public class SshHandler extends BaseTerminalHandler {
             this.inputStream = channel.getInputStream();
             this.outputStream = channel.getOutputStream();
             keyEventCycle.setCharset(machineSshModel.charset());
+            if (sshModel == null) {
+                this.denyCommands = Collections.emptyList();
+            } else {
+                WhitelistChannelService channelService = SpringUtil.getBean(WhitelistChannelService.class);
+                this.denyCommands = channelService.sshDenyCommands(sshModel.getWorkspaceId(), sshModel.getMachineSshId(),
+                    () -> WhitelistChannelMigration.splitCommands(sshModel.getNotAllowedCommand()));
+            }
         }
 
         void startRead() throws JSchException {
@@ -457,10 +470,10 @@ public class SshHandler extends BaseTerminalHandler {
                     nowLineInput.setLength(0);
                 }
                 // sshItem 可能为空
-                refuse = sshItem == null || SshModel.checkInputItem(sshItem, join);
+                refuse = sshItem == null || SshModel.checkInputItem(denyCommands, join);
             } else {
                 // 复制输出
-                refuse = sshItem == null || SshModel.checkInputItem(sshItem, msg);
+                refuse = sshItem == null || SshModel.checkInputItem(denyCommands, msg);
             }
             // 执行命令行记录
             keyEventCycle.read(text -> {

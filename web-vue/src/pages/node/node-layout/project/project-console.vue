@@ -86,6 +86,9 @@
                         <EditOutlined /> {{ $t('i18n_e0ba3b9145') }}
                       </a-button>
                     </template>
+                    <template v-else-if="item.type === 'inline'">
+                      <a-button type="link" size="small" disabled="">{{ $t('i18n_560a860f15') }}</a-button>
+                    </template>
                     <template v-else-if="item.type === 'library'">
                       <a-button type="link" size="small" disabled=""
                         >{{ $t('i18n_91a10b8776') }}{{ item.scriptId }}</a-button
@@ -217,9 +220,7 @@ export default {
     socketUrl() {
       return getWebSocketUrl(
         '/socket/console',
-        `id=${this.id}&nodeId=${
-          this.nodeId
-        }&type=console&workspaceId=${this.getWorkspaceId()}`
+        `id=${this.id}&nodeId=${this.nodeId}&type=console&workspaceId=${this.getWorkspaceId()}`
       )
     },
     // 日志文件下拉列表：默认控制台日志 + 项目配置的日志文件

@@ -65,14 +65,6 @@ export function machineListGroupWorkspaceFtp(params) {
   })
 }
 
-export function machineFtpSaveWorkspaceConfig(params) {
-  return axios({
-    url: '/system/assets/ftp/save-workspace-config',
-    method: 'post',
-    data: params
-  })
-}
-
 /**
  * restHideField by id
  * @param {String} id

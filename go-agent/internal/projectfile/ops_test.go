@@ -510,3 +510,38 @@ func TestJavaStyleErrorPaths(t *testing.T) {
 		t.Fatalf("download display path: want %q got %q", want, display)
 	}
 }
+
+// TestReadFileRejectsTooLarge 锁死「在线查看不整读」：超限返回 405 业务错误，
+// 且提示里带文件体积与上限（把实现改回 os.ReadFile 时本用例必失败）。
+func TestReadFileRejectsTooLarge(t *testing.T) {
+	service, base := testService(t)
+	lib := createProject(t, service, base, "P1", "proj", nil)
+	target := filepath.Join(lib, "big.log")
+	writeFile(t, target, strings.Repeat("0123456789abcdef", 1024))
+
+	service.app.Config.Jpom.Project.File.MaxViewBytes = 1024
+	_, err := service.ReadFile("P1", "", "big.log")
+	if err == nil {
+		t.Fatalf("超过 max-view-bytes 时必须拒绝整读")
+	}
+	localized, ok := err.(*LocalizedError)
+	if !ok {
+		t.Fatalf("expected LocalizedError, got %T: %v", err, err)
+	}
+	if localized.HTTPCode() != 405 || localized.I18nKey() != "i18n.file_too_large_to_view.9c4d" {
+		t.Fatalf("unexpected error: code=%d key=%s text=%s", localized.HTTPCode(), localized.I18nKey(), localized.Error())
+	}
+	if !strings.Contains(localized.Error(), "16.0 KB") || !strings.Contains(localized.Error(), "1.0 KB") {
+		t.Fatalf("提示应包含文件体积与上限: %s", localized.Error())
+	}
+
+	// 调大上限后必须仍能正常读取原文
+	service.app.Config.Jpom.Project.File.MaxViewBytes = 1 << 20
+	content, err := service.ReadFile("P1", "", "big.log")
+	if err != nil {
+		t.Fatalf("read under limit: %v", err)
+	}
+	if content != strings.Repeat("0123456789abcdef", 1024) {
+		t.Fatalf("内容被改动")
+	}
+}

@@ -211,6 +211,7 @@
               </a-button>
             </div>
             <div>{{ $t('i18n_6a359e2ab3') }}</div>
+            <div>{{ $t('i18n_7ef0591290') }}</div>
             <!-- </a-space> -->
           </template>
           <a-form-item-rest>

@@ -12,7 +12,6 @@ package proc
 
 import (
 	"fmt"
-	"os"
 	"runtime"
 	"strings"
 
@@ -131,57 +130,6 @@ func DecodeString(charset string, data []byte) (string, error) {
 		return "", err
 	}
 	return string(decoded), nil
-}
-
-// ReadAllWithCharset 读取整个文件并按字符集解码为文本。
-func ReadAllWithCharset(path, charset string) (string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	return DecodeString(charset, data)
-}
-
-// TailLinesCharset 读取文件最后 n 行，并按字符集解码（等价 WS 控制台日志初始读取）。
-func TailLinesCharset(path string, n int, charset string) ([]string, error) {
-	content, err := ReadAllWithCharset(path, charset)
-	if err != nil {
-		return nil, err
-	}
-	lines := SplitLines(content)
-	if n > 0 && len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	return lines, nil
-}
-
-// ReadLinesFromCharset 从第 startLine 行（1 基）开始读取并最多保留 max 行，
-// 返回日志行、下次起始行号、总行数（等价 Java FileUtils.readLogFile 的 LimitQueue 语义）。
-func ReadLinesFromCharset(path string, startLine, max int, charset string) ([]string, int, int, error) {
-	if startLine < 1 {
-		startLine = 1
-	}
-	if max <= 0 {
-		max = 1000
-	}
-	content, err := ReadAllWithCharset(path, charset)
-	if err != nil {
-		return nil, startLine, 0, err
-	}
-	lines := SplitLines(content)
-	queue := make([]string, 0, max)
-	for index, line := range lines {
-		lineNo := index + 1
-		if lineNo < startLine {
-			continue
-		}
-		if len(queue) == max {
-			queue = queue[1:]
-		}
-		queue = append(queue, line)
-	}
-	total := len(lines)
-	return queue, total + 1, total, nil
 }
 
 // SplitLines 按行拆分文本（保留空行、去掉行尾 CR）。

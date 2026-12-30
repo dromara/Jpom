@@ -52,7 +52,7 @@
               {{ item.name }}
             </a-select-option>
           </a-select>
-          <template #help v-if="!sshList.length">
+          <template v-if="!sshList.length" #help>
             {{ $t('i18n_ssh_project_ssh_empty_help_9f31') }}
           </template>
         </a-form-item>
@@ -251,7 +251,10 @@ export default {
         this.sshList.push({
           id: this.temp.sshId || this.temp.machineSshId,
           machineSshId: this.temp.machineSshId,
-          name: (this.temp.sshName || this.temp.machineSshId || this.temp.sshId) + ' ' + this.$t('i18n_ssh_project_ssh_missing_d2a8')
+          name:
+            (this.temp.sshName || this.temp.machineSshId || this.temp.sshId) +
+            ' ' +
+            this.$t('i18n_ssh_project_ssh_missing_d2a8')
         })
         this.temp.sshId = this.temp.sshId || this.temp.machineSshId
       }

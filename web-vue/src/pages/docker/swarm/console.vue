@@ -25,7 +25,7 @@
   >
     <template #title>
       <!-- 集群控制台 -->
-      <a-menu v-model:selectedKeys="menuKeyArray" mode="horizontal" class="docker-menu" @click="menuClick">
+      <a-menu v-model:selected-keys="menuKeyArray" mode="horizontal" class="docker-menu" @click="menuClick">
         <a-menu-item key="node">
           <span class="nav-text">{{ $t('i18n_957c1b1c50') }}</span>
         </a-menu-item>

@@ -11,11 +11,14 @@ package org.dromara.jpom.func.assets.controller;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
+import javax.annotation.Resource;
 import java.util.List;
 import java.util.function.BiFunction;
 import lombok.extern.slf4j.Slf4j;
+import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.assets.model.MachineFtpModel;
+import org.dromara.jpom.func.whitelist.service.WhitelistChannelService;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.SystemPermission;
@@ -35,6 +38,21 @@ import org.springframework.web.bind.annotation.RestController;
 @Slf4j
 @SystemPermission
 public class MachineFtpFileController extends BaseFtpFileController {
+
+    @Resource
+    private WhitelistChannelService whitelistChannelService;
+
+    /**
+     * 资产级页面没有「当前工作空间」上下文，只取全局默认值
+     *
+     * @param machineFtpModel 资产
+     * @return 后缀
+     */
+    private List<String> effectiveSuffix(MachineFtpModel machineFtpModel) {
+        return whitelistChannelService.ftpSuffix(ServerConst.WORKSPACE_GLOBAL, machineFtpModel.getId(),
+            () -> StringUtil.jsonConvertArray(machineFtpModel.getAllowEditSuffix(), String.class));
+    }
+
     @Override
     protected <T> T checkConfigPath(String id, BiFunction<MachineFtpModel, ItemConfig, T> function) {
         MachineFtpModel machineFtpModel = machineFtpServer.getByKey(id, false);
@@ -42,7 +60,7 @@ public class MachineFtpFileController extends BaseFtpFileController {
         return function.apply(machineFtpModel, new ItemConfig() {
             @Override
             public List<String> allowEditSuffix() {
-                return StringUtil.jsonConvertArray(machineFtpModel.getAllowEditSuffix(), String.class);
+                return effectiveSuffix(machineFtpModel);
             }
 
             @Override
@@ -61,7 +79,7 @@ public class MachineFtpFileController extends BaseFtpFileController {
         return function.apply(machineFtpModel, new ItemConfig() {
             @Override
             public List<String> allowEditSuffix() {
-                return StringUtil.jsonConvertArray(machineFtpModel.getAllowEditSuffix(), String.class);
+                return effectiveSuffix(machineFtpModel);
             }
 
             @Override

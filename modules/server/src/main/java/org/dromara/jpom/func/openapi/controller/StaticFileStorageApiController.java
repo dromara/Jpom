@@ -30,6 +30,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -58,7 +59,7 @@ public class StaticFileStorageApiController extends BaseDownloadApiController {
         StaticFileStorageModel storageModel = staticFileStorageService.getByKey(id);
         Assert.notNull(storageModel, I18nMessageUtil.get("i18n.file_not_found.d952"));
 
-        Assert.state(StrUtil.equals(token, storageModel.getTriggerToken()), I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, storageModel.getTriggerToken()), I18nMessageUtil.get("i18n.invalid_or_expired_token.bc43"));
         //
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, staticFileStorageService.typeName());
         //

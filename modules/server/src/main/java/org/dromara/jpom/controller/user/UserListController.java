@@ -11,7 +11,6 @@ package org.dromara.jpom.controller.user;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.lang.Validator;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.keepbx.jpom.IJsonMessage;
@@ -36,6 +35,8 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
+import org.dromara.jpom.common.CryptoUtil;
+import org.dromara.jpom.util.PasswordUtil;
 
 /**
  * 用户列表
@@ -106,10 +107,10 @@ public class UserListController extends BaseServerController {
         UserModel userModel = this.parseUser(create);
         JSONObject result = new JSONObject();
         if (create) {
-            String randomPwd = RandomUtil.randomString(UserModel.SALT_LEN);
+            String randomPwd = CryptoUtil.randomString(UserModel.AUTO_PASSWORD_LEN);
             String sha1Pwd = SecureUtil.sha1(randomPwd);
             userModel.setSalt(userService.generateSalt());
-            userModel.setPassword(SecureUtil.sha1(sha1Pwd + userModel.getSalt()));
+            userModel.setPassword(PasswordUtil.encode(sha1Pwd));
             userModel.setSource("jpom");
             userService.insert(userModel);
             result.put("randomPwd", randomPwd);
@@ -260,7 +261,7 @@ public class UserListController extends BaseServerController {
         Assert.state(!userModel.isSuperSystemUser(), I18nMessageUtil.get("i18n.super_admin_cannot_reset_password_this_way.0761"));
         //不支持重置演示账号
         Assert.state(!userModel.isRealDemoUser(), I18nMessageUtil.get("i18n.demo_account_not_support_reset_password.a595"));
-        String randomPwd = RandomUtil.randomString(UserModel.SALT_LEN);
+        String randomPwd = CryptoUtil.randomString(UserModel.AUTO_PASSWORD_LEN);
         String sha1Pwd = SecureUtil.sha1(randomPwd);
         userService.updatePwd(id, sha1Pwd);
         //

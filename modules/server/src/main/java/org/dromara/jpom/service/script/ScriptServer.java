@@ -175,4 +175,10 @@ public class ScriptServer extends BaseGlobalOrWorkspaceService<ScriptModel> impl
             }
         }
     }
+
+    @Override
+    public String triggerWorkspaceId(String dataId) {
+        ScriptModel data = super.getByKey(dataId);
+        return data == null ? null : data.getWorkspaceId();
+    }
 }

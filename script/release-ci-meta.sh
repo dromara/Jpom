@@ -24,8 +24,8 @@
 #   INPUT_TARGET_PREFIX  目标路径前缀（POC/灰度用，如 ci-test；空=正式 release|beta 目录）
 #   INPUT_DRY_RUN        true|false（默认 false；只构建不上传）
 #   INPUT_DEEP_VERIFY    true|false（默认 false）
-#   INPUT_LEGACY_ZIP     true|false（默认 true；过渡期同时构建/上传旧客户端在线升级用的 zip）
-#   JPOM_LEGACY_ZIP      INPUT_LEGACY_ZIP 的兜底来源（GitHub 仓库变量，默认 true）
+#   INPUT_LEGACY_ZIP     true|false（默认 false；zip 已下线，仅一次性兜底时置 true）
+#   JPOM_LEGACY_ZIP      INPUT_LEGACY_ZIP 的兜底来源（GitHub 仓库变量，默认 false）
 #   GITHUB_EVENT_NAME    workflow_dispatch|push
 #   GITHUB_REF           refs/tags/v2.11.13 / refs/heads/dev
 #   GITHUB_REF_NAME      v2.11.13 / dev
@@ -53,8 +53,8 @@ version_input="${INPUT_VERSION:-}"
 target_prefix="${INPUT_TARGET_PREFIX:-}"
 dry_run="${INPUT_DRY_RUN:-false}"
 deep_verify="${INPUT_DEEP_VERIFY:-false}"
-# 过渡窗口内默认同时产出 zip，兼容旧客户端在线升级；过渡窗口结束后可关闭
-legacy_zip_input="${INPUT_LEGACY_ZIP:-${JPOM_LEGACY_ZIP:-true}}"
+# zip 兼容包已下线（2.11.16.5-beta 起）：默认只产 tar.gz；仅需一次性兜底时显式置 INPUT_LEGACY_ZIP/JPOM_LEGACY_ZIP=true
+legacy_zip_input="${INPUT_LEGACY_ZIP:-${JPOM_LEGACY_ZIP:-false}}"
 public_base="${JPOM_DOWNLOAD_BASE:-https://pub-a46506c7e8ff43fabc4c1ce8e5faffcb.r2.dev}"
 public_base="${public_base%/}"
 

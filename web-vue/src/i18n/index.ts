@@ -111,6 +111,12 @@ export const changeLang = async (langKey: string) => {
   }
 
   dayjs.locale(langKey)
+  // 同步 <html lang>：此前静态写死 en，切到中文后读屏/浏览器翻译仍按英文处理
+  if (typeof document !== 'undefined') {
+    // langKey 是内部 key（zh-cn），html 的 lang 属性要 BCP47（zh-CN / en-US）
+    const bcp47: Record<string, string> = { 'zh-cn': 'zh-CN', 'zh-hk': 'zh-HK', 'zh-tw': 'zh-TW', 'en-us': 'en-US' }
+    document.documentElement.setAttribute('lang', bcp47[langKey] || langKey)
+  }
   lang.isLoad = true
   return lang.antdLang
 }

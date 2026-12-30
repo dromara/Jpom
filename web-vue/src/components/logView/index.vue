@@ -28,49 +28,46 @@
             <a-col>
               <slot name="before"></slot>
             </a-col>
-
-            <a-col v-if="extendBar" style="padding-left: 10px">
-              <a-space>
-                <a-tooltip :title="$t('i18n_65f66dfe97')">
-                  <a-button type="primary" size="small" @click="clearLogCache"
-                    ><DeleteOutlined />{{ $t('i18n_288f0c404c') }}</a-button
-                  >
-                </a-tooltip>
-                <!-- <a-tooltip title="内容超过边界自动换行">
-                  <a-switch v-model="temp.wordBreak" checked-children="自动换行" un-checked-children="不换行" @change="onChange" />
-                </a-tooltip> -->
-                <a-tooltip :title="$t('i18n_0693e17fc1')">
-                  <a-switch
-                    v-model:checked="temp.logScroll"
-                    :checked-children="$t('i18n_e0ce74fcac')"
-                    :un-checked-children="$t('i18n_18b34cf50d')"
-                    @change="onChange"
-                  />
-                </a-tooltip>
-              </a-space>
-            </a-col>
           </a-row>
         </template>
       </a-page-header>
     </template>
 
-    <viewPre ref="viewPre" :height="`calc(${style.bodyStyle.height} - 40px)`" :config="temp"></viewPre>
+    <log-toolbar
+      v-model:query="query"
+      v-model:wrap="temp.wrap"
+      v-model:font-size="temp.fontSize"
+      v-model:auto-scroll="temp.logScroll"
+      :total="stats.total"
+      :matched="stats.matched"
+      @copy="onCopy"
+      @export="onExport"
+      @clear="clearLogCache"
+    />
+    <viewPre
+      ref="viewPre"
+      class="log-panel"
+      :height="`calc(${style.bodyStyle.height} - 76px)`"
+      :query="query"
+      :wrap="temp.wrap"
+      :font-size="temp.fontSize"
+      :config="temp"
+      @stats="onStats"
+    ></viewPre>
   </CustomModal>
 </template>
 <script>
 import viewPre from './view-pre'
+import logToolbar from './toolbar'
 import { mapState } from 'pinia'
 import { useGuideStore } from '@/stores/guide'
+import { copyText } from '@/utils/clipboard'
 export default {
   name: 'LogView',
   components: {
-    viewPre
-    // VNodes: {
-    //   functional: true,
-    //   render: (h, ctx) => ctx.props.vnodes,
-    // },
+    viewPre,
+    logToolbar
   },
-
   props: {
     titleName: {
       type: String,
@@ -80,6 +77,7 @@ export default {
       type: String,
       default: '0'
     },
+    /** 兼容旧调用：工具栏已内置按钮，此参数不再控制显隐 */
     extendBar: {
       type: Boolean,
       default: true
@@ -94,19 +92,26 @@ export default {
     return {
       temp: {
         logScroll: true,
-        // 自动换行
-        wordBreak: false
+        wrap: false,
+        fontSize: 12
       },
+      query: '',
+      stats: { total: 0, matched: 0 },
       visibleModel: false
     }
   },
   computed: {
     ...mapState(useGuideStore, ['getFullscreenViewLogStyle']),
-    regModifier() {
-      return this.regModifiers.join('')
-    },
     style() {
       return this.getFullscreenViewLogStyle()
+    }
+  },
+  watch: {
+    temp: {
+      deep: true,
+      handler() {
+        localStorage.setItem('log-view-cache', JSON.stringify(this.temp))
+      }
     }
   },
   created() {
@@ -116,20 +121,41 @@ export default {
     const cacheJson = localStorage.getItem('log-view-cache') || '{}'
     try {
       const cacheData = JSON.parse(cacheJson)
-      this.temp = Object.assign({}, this.temp, cacheData)
+      this.temp = Object.assign({}, this.temp, {
+        logScroll: cacheData.logScroll !== false,
+        wrap: cacheData.wrap === true,
+        fontSize: cacheData.fontSize || this.temp.fontSize
+      })
     } catch (e) {
       console.error(e)
     }
   },
   methods: {
+    onStats(stats) {
+      this.stats = stats
+    },
     appendLine(data) {
       this.$refs.viewPre?.appendLine(data)
     },
     clearLogCache() {
       this.$refs.viewPre?.clearLogCache()
+      this.stats = { total: 0, matched: 0 }
     },
-    onChange() {
-      localStorage.setItem('log-view-cache', JSON.stringify(this.temp))
+    onCopy() {
+      const text = this.$refs.viewPre?.getText() || ''
+      return copyText(text).then((ok) => {
+        // 成功/失败用不同文案：此前两处都提示「复制」，失败时会被误读成复制成功
+        if (ok) {
+          $message.success(this.$t('i18n_1e961c3b5c'))
+        } else {
+          $message.error(this.$t('i18n_43b25fd785'))
+        }
+      })
+    },
+    onExport() {
+      const text = this.$refs.viewPre?.getText() || ''
+      const name = (this.titleName || 'log').replace(/[\\/:*?"<>|]/g, '_')
+      import('@/utils/clipboard').then(({ downloadText }) => downloadText(`${name}-${Date.now()}.log`, text))
     },
     close() {
       this.visibleModel = false
@@ -139,10 +165,7 @@ export default {
 }
 </script>
 <style scoped>
-.log-filter {
-  padding: 0 10px;
-  padding-top: 0;
-  padding-bottom: 10px;
-  line-height: 0;
+.log-panel {
+  margin-top: 8px;
 }
 </style>

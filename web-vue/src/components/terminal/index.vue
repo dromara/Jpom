@@ -20,11 +20,10 @@
   </div>
 </template>
 <script>
-import 'xterm/css/xterm.css'
-import 'xterm/lib/xterm.js'
-import { Terminal } from 'xterm'
-import { FitAddon } from 'xterm-addon-fit'
-import { AttachAddon } from 'xterm-addon-attach'
+import '@xterm/xterm/css/xterm.css'
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import { AttachAddon } from '@xterm/addon-attach'
 
 // https://blog.csdn.net/qq_41840688/article/details/108636267
 

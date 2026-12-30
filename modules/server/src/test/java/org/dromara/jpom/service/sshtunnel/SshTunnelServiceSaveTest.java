@@ -98,6 +98,15 @@ class SshTunnelServiceSaveTest {
     }
 
     @Test
+    void wildcardListenAddressIsRejectedOnSave() {
+        SshTunnelModel model = this.newModel();
+        model.setType("DYNAMIC");
+        model.setListenAddress("0.0.0.0");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> this.service.saveItem(model, this.request));
+        Mockito.verify(this.service, Mockito.never()).insert(Mockito.any(SshTunnelModel.class));
+    }
+
+    @Test
     void listenPortConflictIsRejected() {
         SshModel sshModel = new SshModel("ssh-1");
         sshModel.setMachineSshId("machine-1");

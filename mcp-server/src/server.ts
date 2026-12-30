@@ -19,7 +19,7 @@ export interface CreateServerOptions {
   client?: JpomClient;
 }
 
-const INSTRUCTIONS = `Jpom MCP server. Jpom is a lightweight DevOps platform (server + agents) for builds, deployments, projects, scripts, assets, monitoring and logs.
+const INSTRUCTIONS = `Jpom MCP server. Jpom is a lightweight DevOps platform (server + agents) for builds, pipelines, SSH projects/tunnels, deployments, projects, scripts, assets, monitoring and logs.
 
 Configuration comes from the process environment:
 - JPOM_BASE_URL: Jpom server URL, e.g. http://127.0.0.1:2122

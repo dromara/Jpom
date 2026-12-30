@@ -9,7 +9,6 @@
  */
 package org.dromara.jpom.common.update;
 
-import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -18,10 +17,11 @@ import org.dromara.jpom.util.PlatformUtil;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
@@ -33,9 +33,19 @@ import java.util.zip.ZipFile;
 /**
  * 插件端在线升级包解析与兼容性校验工具
  *
- * <p>纯工具类，不依赖 Spring/数据库，便于单元测试。Go 版升级包（CONTRACT-UPGRADE 方案 B）
- * 使用 jar 作为运输容器：容器内 go-agent/agent.json 提供版本、最低兼容版本、平台与
- * 可执行文件 sha256；容器 MANIFEST 仍然保留，以兼容旧版 Server 的 JpomManifest#checkJpomJar。</p>
+ * <p>纯工具类，不依赖 Spring/数据库，便于单元测试。</p>
+ *
+ * <p>升级包有两种载体，按文件头魔法字节分派（{@link AgentPackageFormat#detect(File)}），
+ * 不依赖扩展名：</p>
+ * <ul>
+ *     <li>zip/jar 容器：Go 插件端旧格式升级容器（容器内 go-agent/agent.json 提供版本、最低兼容版本、
+ *     平台与可执行文件 sha256，MANIFEST 保留以兼容旧版 Server 的 JpomManifest#checkJpomJar）
+ *     与 Java 插件端发布包（MANIFEST 提供元信息）；</li>
+ *     <li>tar.gz：Go 插件端发布包兼在线升级包，元信息在包内 {@code <root>/bin/agent} 尾部 trailer。</li>
+ * </ul>
+ *
+ * <p>具体读取逻辑在 {@link ZipAgentPackageReader} 与 {@link TarGzAgentPackageReader}，
+ * 本类只负责分派与「包 ↔ 节点」兼容校验，业务代码不再按扩展名/引擎分叉。</p>
  *
  * @author jpom
  * @since 2.11.13
@@ -47,11 +57,14 @@ public final class AgentPackageResolver {
      */
     public static final String GO_CONTAINER_MANIFEST = "go-agent/agent.json";
     /**
-     * Go 升级容器文件名前缀
+     * Go 插件端包文件名前缀（发布包 agent-go-&lt;ver&gt;-release-... 与旧格式升级容器
+     * agent-go-&lt;ver&gt;-upgrade-... 共用；包类型只由内容判定，不看文件名）
      */
     public static final String GO_UPGRADE_FILE_PREFIX = "agent-go-";
     /**
      * Go 升级容器文件名后缀（linux/amd64 兼容别名；多平台使用 {@code -upgrade-<os>-<arch>.jar}）
+     *
+     * <p>旧格式：2.x 继续可读，下一个大版本移除（DEPRECATED-REMOVAL-3.0）。</p>
      */
     public static final String GO_UPGRADE_FILE_SUFFIX = "-upgrade.jar";
     /**
@@ -274,40 +287,45 @@ public final class AgentPackageResolver {
     }
 
     /**
-     * 解析升级包信息（jar 或 zip）
-     *
-     * @param file 升级包文件
-     * @return 包信息
-     * @throws IOException 读取失败（不是合法的 zip/jar 等）
+     * 载体格式 --> 读取器（装配点：新增载体只需在此注册一行）
      */
-    public static AgentPackageInfo inspectPackage(File file) throws IOException {
-        AgentPackageInfo info = new AgentPackageInfo();
-        info.setFileName(file.getName());
-        info.setSize(file.length());
-        try (ZipFile zipFile = new ZipFile(file)) {
-            ZipEntry goManifest = findEntry(zipFile, GO_CONTAINER_MANIFEST);
-            if (goManifest != null) {
-                info.setEngine(AgentEngine.GO);
-                parseGoManifest(zipFile, goManifest, info);
-                return info;
-            }
-            ZipEntry javaManifest = findEntry(zipFile, "META-INF/MANIFEST.MF");
-            if (javaManifest != null) {
-                try (InputStream inputStream = zipFile.getInputStream(javaManifest)) {
-                    Manifest manifest = new Manifest(inputStream);
-                    Attributes attributes = manifest.getMainAttributes();
-                    info.setEngine(AgentEngine.JAVA);
-                    info.setVersion(normalizeVersion(attributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION)));
-                    info.setTimeStamp(StrUtil.trimToNull(attributes.getValue("Jpom-Timestamp")));
-                    info.setMinVersion(StrUtil.trimToNull(attributes.getValue("Jpom-Min-Version")));
-                }
-            }
-            return info;
+    private static final Map<AgentPackageFormat, AgentPackageReader> READERS = registerReaders();
+
+    private static Map<AgentPackageFormat, AgentPackageReader> registerReaders() {
+        AgentPackageReader[] readers = {new ZipAgentPackageReader(), new TarGzAgentPackageReader()};
+        Map<AgentPackageFormat, AgentPackageReader> map = new EnumMap<>(AgentPackageFormat.class);
+        for (AgentPackageReader reader : readers) {
+            map.put(reader.format(), reader);
         }
+        return Collections.unmodifiableMap(map);
     }
 
     /**
-     * 判断文件是否是 Go 升级容器（zip 内包含 go-agent/agent.json）
+     * 解析升级包信息（按文件头魔法分派：zip/jar 容器或 tar.gz 发布包）
+     *
+     * <p>无法识别的字节内容仍交给 zip 读取器，保持历史「打不开就是包损坏」的提示口径；
+     * tar.gz 分支会校验包布局（唯一 bin/agent、无路径穿越/符号链接）与可执行文件尾部 trailer
+     * （magic、长度、body sha256）。</p>
+     *
+     * @param file 升级包文件
+     * @return 包信息
+     * @throws IOException 读取失败（不是合法的 zip/jar/tar.gz、缺少元信息、trailer 校验失败等）
+     */
+    public static AgentPackageInfo inspectPackage(File file) throws IOException {
+        AgentPackageFormat format = AgentPackageFormat.detect(file);
+        if (format == AgentPackageFormat.UNKNOWN) {
+            format = AgentPackageFormat.ZIP;
+        }
+        AgentPackageReader reader = READERS.get(format);
+        return reader.read(file);
+    }
+
+    /**
+     * 判断文件是否是 Go 升级容器（旧格式：zip 内包含 go-agent/agent.json）
+     *
+     * <p>语义保持不变（只认 zip/jar 容器）：tar.gz 发布包不是「容器」，
+     * 需要判断任意载体的 Go 包时用 {@link #inspectPackage(File)} 后看
+     * {@link AgentPackageInfo#isGoAgentPackage()}。</p>
      *
      * @param file 文件
      * @return true 是 Go 容器
@@ -316,8 +334,11 @@ public final class AgentPackageResolver {
         if (file == null || !file.isFile()) {
             return false;
         }
+        if (AgentPackageFormat.detect(file) == AgentPackageFormat.TAR_GZ) {
+            return false;
+        }
         try (ZipFile zipFile = new ZipFile(file)) {
-            return findEntry(zipFile, GO_CONTAINER_MANIFEST) != null;
+            return ZipAgentPackageReader.findEntry(zipFile, GO_CONTAINER_MANIFEST) != null;
         } catch (IOException e) {
             return false;
         }
@@ -425,6 +446,26 @@ public final class AgentPackageResolver {
     }
 
     /**
+     * Go 插件端发布包文件名：agent-go-&lt;version&gt;-release-&lt;os&gt;-&lt;arch&gt;.tar.gz
+     *
+     * <p>2.11.16.3 起发布包同时就是在线升级包，服务端下载后按这个名字落盘，便于与旧格式
+     * agent-go-&lt;version&gt;-upgrade-&lt;os&gt;-&lt;arch&gt;.jar 区分（同一槽位内按包内容判定格式）。</p>
+     *
+     * @param version  版本号（可带 v 前缀）
+     * @param platform 平台（os/arch），为空按 linux/amd64 处理
+     * @return 发布包文件名
+     */
+    public static String goAgentFileName(String version, String platform) {
+        String normalized = normalizePlatform(platform);
+        if (StrUtil.isBlank(normalized)) {
+            normalized = DEFAULT_PLATFORM;
+        }
+        int index = normalized.indexOf('/');
+        return StrUtil.format("{}{}-release-{}-{}.tar.gz",
+            GO_UPGRADE_FILE_PREFIX, normalizeVersion(version), normalized.substring(0, index), normalized.substring(index + 1));
+    }
+
+    /**
      * 从 Java 插件端下载地址推导同版本目录下的 Go 升级容器地址。
      *
      * <p>下载中心（d2.jpom.download / R2 / 授权下载域名）会把同一版本的全部产物放在同一目录，
@@ -511,6 +552,45 @@ public final class AgentPackageResolver {
     }
 
     /**
+     * 校验 Go 发布包（tar.gz）结构与平台
+     *
+     * <p>结构部分（唯一 {@code <root>/bin/agent}、无路径穿越/符号链接、可执行文件 trailer 与
+     * body sha256）已由 {@link TarGzAgentPackageReader} 在解析时校验；这里补「平台必须等于期望平台」
+     * 这一步——平台来自 trailer，节点平台为空（旧版节点未上报）时按 linux/amd64 legacy 口径比较，
+     * 与 {@link #verify(AgentPackageInfo, AgentEngine, String, String, boolean)} 保持一致。</p>
+     *
+     * @param file             发布包文件
+     * @param expectedPlatform 期望平台（os/arch），可为空（按 linux/amd64 legacy 处理）
+     * @return null 表示通过，否则为失败原因（供日志/错误文案拼接）
+     */
+    public static String validateGoPackage(File file, String expectedPlatform) {
+        AgentPackageInfo info;
+        try {
+            info = inspectPackage(file);
+        } catch (IOException e) {
+            return "invalid tar.gz: " + e.getMessage();
+        }
+        if (!info.isGoPackage()) {
+            return "not a Go agent tar.gz package: " + info.getFileName();
+        }
+        if (StrUtil.isBlank(info.getVersion())) {
+            return "missing trailer version";
+        }
+        String packagePlatform = normalizePlatform(info.getPlatform());
+        if (StrUtil.isBlank(packagePlatform)) {
+            return "missing platform in trailer";
+        }
+        String expected = normalizePlatform(expectedPlatform);
+        if (StrUtil.isBlank(expected)) {
+            expected = DEFAULT_PLATFORM;
+        }
+        if (!StrUtil.equals(expected, packagePlatform)) {
+            return StrUtil.format("platform mismatch: package {}, expected {}", packagePlatform, expected);
+        }
+        return null;
+    }
+
+    /**
      * 校验 Go 升级容器结构（不依赖旧 Server 的 JpomManifest#checkJpomJar）
      *
      * <p>旧 Server 的 checkJpomJar 使用 JarClassLoader 从 jar 根加载 Main-Class；Go 容器的
@@ -537,7 +617,7 @@ public final class AgentPackageResolver {
      */
     public static String validateGoContainer(File file, String expectedPlatform) {
         try (ZipFile zipFile = new ZipFile(file)) {
-            ZipEntry manifestEntry = findEntry(zipFile, "META-INF/MANIFEST.MF");
+            ZipEntry manifestEntry = ZipAgentPackageReader.findEntry(zipFile, "META-INF/MANIFEST.MF");
             if (manifestEntry == null) {
                 return "missing META-INF/MANIFEST.MF";
             }
@@ -550,15 +630,15 @@ public final class AgentPackageResolver {
                 || StrUtil.isBlank(attributes.getValue("Jpom-Min-Version"))) {
                 return "missing MANIFEST version/timeStamp/minVersion";
             }
-            if (findEntry(zipFile, "BOOT-INF/classes/org/dromara/jpom/JpomAgentApplication.class") == null) {
+            if (ZipAgentPackageReader.findEntry(zipFile, "BOOT-INF/classes/org/dromara/jpom/JpomAgentApplication.class") == null) {
                 return "missing BOOT-INF/classes/org/dromara/jpom/JpomAgentApplication.class";
             }
-            ZipEntry goManifest = findEntry(zipFile, GO_CONTAINER_MANIFEST);
+            ZipEntry goManifest = ZipAgentPackageReader.findEntry(zipFile, GO_CONTAINER_MANIFEST);
             if (goManifest == null) {
                 return "missing " + GO_CONTAINER_MANIFEST;
             }
             AgentPackageInfo info = new AgentPackageInfo();
-            parseGoManifest(zipFile, goManifest, info);
+            ZipAgentPackageReader.parseGoManifest(zipFile, goManifest, info);
             if (StrUtil.isBlank(info.getVersion())) {
                 return "missing go-agent version";
             }
@@ -574,7 +654,7 @@ public final class AgentPackageResolver {
             }
             String expectedBinary = platformExecutableName(containerPlatform);
             if (StrUtil.isNotBlank(expectedBinary)) {
-                return findEntry(zipFile, expectedBinary) == null ? "missing " + expectedBinary : null;
+                return ZipAgentPackageReader.findEntry(zipFile, expectedBinary) == null ? "missing " + expectedBinary : null;
             }
             // legacy 容器（未声明 platform）：保持旧行为，要求存在任意 go-agent/bin 可执行文件
             java.util.Enumeration<? extends ZipEntry> entries = zipFile.entries();
@@ -583,7 +663,7 @@ public final class AgentPackageResolver {
                 if (entry.isDirectory()) {
                     continue;
                 }
-                String name = normalizeEntryName(entry.getName()).toLowerCase(Locale.ROOT);
+                String name = ZipAgentPackageReader.normalizeEntryName(entry.getName()).toLowerCase(Locale.ROOT);
                 if (StrUtil.startWith(name, GO_BIN_DIR + "go-agent")) {
                     return null;
                 }
@@ -594,44 +674,4 @@ public final class AgentPackageResolver {
         }
     }
 
-    private static String normalizeEntryName(String entryName) {
-        String name = entryName;
-        while (name.startsWith("./")) {
-            name = name.substring(2);
-        }
-        return name;
-    }
-
-    private static void parseGoManifest(ZipFile zipFile, ZipEntry goManifest, AgentPackageInfo info) throws IOException {
-        String content;
-        try (InputStream inputStream = zipFile.getInputStream(goManifest)) {
-            content = IoUtil.read(inputStream, StandardCharsets.UTF_8);
-        }
-        JSONObject meta = StrUtil.isBlank(content) ? null : JSONObject.parseObject(content);
-        if (meta == null) {
-            return;
-        }
-        info.setVersion(normalizeVersion(meta.getString("version")));
-        info.setTimeStamp(StrUtil.trimToNull(meta.getString("timeStamp")));
-        info.setMinVersion(StrUtil.trimToNull(meta.getString("minVersion")));
-        info.setPlatform(StrUtil.trimToNull(meta.getString("platform")));
-        String sha256 = StrUtil.trimToNull(meta.getString("sha256"));
-        info.setSha256(StrUtil.isEmpty(sha256) ? null : sha256.toLowerCase());
-    }
-
-    private static ZipEntry findEntry(ZipFile zipFile, String name) {
-        ZipEntry entry = zipFile.getEntry(name);
-        if (entry != null) {
-            return entry;
-        }
-        // 兼容 ./go-agent/agent.json 与大小写差异（不同打包工具行为）
-        java.util.Enumeration<? extends ZipEntry> entries = zipFile.entries();
-        while (entries.hasMoreElements()) {
-            ZipEntry current = entries.nextElement();
-            if (StrUtil.equalsIgnoreCase(normalizeEntryName(current.getName()), name)) {
-                return current;
-            }
-        }
-        return null;
-    }
 }

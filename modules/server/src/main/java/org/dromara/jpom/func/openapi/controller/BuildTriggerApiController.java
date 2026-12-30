@@ -9,6 +9,7 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
+import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.date.SystemClock;
 import cn.hutool.core.io.FileUtil;
@@ -59,6 +60,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.dromara.jpom.common.CryptoUtil;
 
 /**
  * @author bwcx_jzy
@@ -72,6 +74,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
     private final BuildInfoService buildInfoService;
     private final BuildExecuteService buildExecuteService;
     private final TriggerTokenLogServer triggerTokenLogServer;
+    private final TriggerUrlAssembler triggerUrlAssembler;
     /**
      * 等待执行构建的队列
      */
@@ -79,10 +82,12 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
 
     public BuildTriggerApiController(BuildInfoService buildInfoService,
                                      BuildExecuteService buildExecuteService,
-                                     TriggerTokenLogServer triggerTokenLogServer) {
+                                     TriggerTokenLogServer triggerTokenLogServer,
+                                     TriggerUrlAssembler triggerUrlAssembler) {
         this.buildInfoService = buildInfoService;
         this.buildExecuteService = buildExecuteService;
         this.triggerTokenLogServer = triggerTokenLogServer;
+        this.triggerUrlAssembler = triggerUrlAssembler;
     }
 
 
@@ -120,8 +125,10 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
         UserModel userModel = this.triggerTokenLogServer.getUserByToken(token, buildInfoService.typeName());
         //
         Assert.notNull(userModel, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"));
+        // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
+        triggerUrlAssembler.requireExecutePermission(buildInfoService, id, token, userModel, request);
 
-        Assert.state(StrUtil.equals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
+        Assert.state(CryptoUtil.constantTimeEquals(token, item.getTriggerToken()), I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"));
         // 构建外部参数
         Object[] parametersEnv = this.buildParametersEnv(request, null);
         Integer delay1 = Convert.toInt(delay, 0);
@@ -196,9 +203,16 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
                     return;
                 }
                 //
-                if (!StrUtil.equals(token, item.getTriggerToken())) {
+                if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
                     String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
                     jsonObject.put("msg", value);
+                    return;
+                }
+                try {
+                    // 执行端二次校验：签发人权限已撤销时该条按失败返回，不影响其它条目
+                    triggerUrlAssembler.requireExecutePermission(buildInfoService, id, token, userModel, request);
+                } catch (RuntimeException e) {
+                    jsonObject.put("msg", e.getMessage());
                     return;
                 }
                 // 更新字段
@@ -308,7 +322,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
             return;
         }
         //
-        if (!StrUtil.equals(token, item.getTriggerToken())) {
+        if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
             ServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), ContentType.TEXT_PLAIN.getValue());
             return;
         }
@@ -360,7 +374,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
             return jsonObject;
         }
         //
-        if (!StrUtil.equals(token, item.getTriggerToken())) {
+        if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
             String value = I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976");
             jsonObject.put("msg", value);
             return jsonObject;

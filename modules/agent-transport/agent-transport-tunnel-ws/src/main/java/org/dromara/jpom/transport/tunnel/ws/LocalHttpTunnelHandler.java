@@ -20,6 +20,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -101,7 +102,7 @@ public class LocalHttpTunnelHandler implements TunnelRequestHandler {
             }
             if (request.getHeaders() != null) {
                 for (Map.Entry<String, String> entry : request.getHeaders().entrySet()) {
-                    if (entry.getKey() == null || SKIP_REQUEST_HEADERS.contains(entry.getKey().toLowerCase())) {
+                    if (entry.getKey() == null || SKIP_REQUEST_HEADERS.contains(entry.getKey().toLowerCase(Locale.ROOT))) {
                         continue;
                     }
                     connection.setRequestProperty(entry.getKey(), StrUtil.nullToEmpty(entry.getValue()));
@@ -124,7 +125,7 @@ public class LocalHttpTunnelHandler implements TunnelRequestHandler {
             Map<String, String> headers = new LinkedHashMap<>();
             for (Map.Entry<String, java.util.List<String>> entry : connection.getHeaderFields().entrySet()) {
                 String name = entry.getKey();
-                if (name == null || SKIP_RESPONSE_HEADERS.contains(name.toLowerCase())) {
+                if (name == null || SKIP_RESPONSE_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
                     continue;
                 }
                 if (entry.getValue() != null && !entry.getValue().isEmpty()) {

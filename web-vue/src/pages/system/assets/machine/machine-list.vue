@@ -46,7 +46,7 @@
       "
     >
       <template #title>
-        <a-space wrap class="search-box">
+        <FilterBar :loading="loading" @search="getMachineList" @reset="resetFilter">
           <a-input
             v-model:value="listQuery['%name%']"
             class="search-input-item"
@@ -97,29 +97,26 @@
             <a-select-option value="modifyTimeMillis">{{ $t('i18n_a001a226fd') }}</a-select-option>
             <a-select-option value="createTimeMillis">{{ $t('i18n_eca37cb072') }}</a-select-option>
           </a-select>
-          <a-button :loading="loading" type="primary" @click="getMachineList">{{ $t('i18n_e5f71fc31e') }}</a-button>
-          <a-button type="primary" @click="addMachine">{{ $t('i18n_66ab5e9f24') }}</a-button>
-
-          <a-dropdown v-if="tableSelections && tableSelections.length">
-            <template #overlay>
-              <a-menu>
-                <a-menu-item key="1" @click="syncToWorkspaceShow()">
-                  {{ $t('i18n_5c89a5353d') }}
-                </a-menu-item>
-                <a-menu-item key="2" @click="syncNodeWhiteConfig">
-                  {{ $t('i18n_542a0e7db4') }}
-                </a-menu-item>
-                <a-menu-item key="3" @click="syncNodeConfig">
-                  {{ $t('i18n_51c92e6956') }}
-                </a-menu-item>
-              </a-menu>
-            </template>
-            <a-button type="primary"> {{ $t('i18n_7f7c624a84') }} <DownOutlined /> </a-button>
-          </a-dropdown>
-          <a-tooltip v-else :title="$t('i18n_98cd2bdc03')">
-            <a-button :disabled="true" type="primary"> {{ $t('i18n_7f7c624a84') }}<DownOutlined /></a-button>
-          </a-tooltip>
-        </a-space>
+          <template #actions>
+            <a-button type="primary" @click="addMachine">{{ $t('i18n_66ab5e9f24') }}</a-button>
+            <a-dropdown v-if="tableSelections && tableSelections.length">
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item key="1" @click="syncToWorkspaceShow()">
+                    {{ $t('i18n_5c89a5353d') }}
+                  </a-menu-item>
+                  <a-menu-item key="3" @click="syncNodeConfig">
+                    {{ $t('i18n_51c92e6956') }}
+                  </a-menu-item>
+                </a-menu>
+              </template>
+              <a-button type="primary"> {{ $t('i18n_7f7c624a84') }} <DownOutlined /> </a-button>
+            </a-dropdown>
+            <a-tooltip v-else :title="$t('i18n_98cd2bdc03')">
+              <a-button :disabled="true" type="primary"> {{ $t('i18n_7f7c624a84') }}<DownOutlined /></a-button>
+            </a-tooltip>
+          </template>
+        </FilterBar>
       </template>
       <template #tableHelp>
         <a-tooltip>
@@ -134,6 +131,20 @@
         </a-tooltip>
       </template>
       <template #tableBodyCell="{ column, text, record }">
+        <template v-if="column.dataIndex === 'workspaces'">
+          <a-tooltip v-if="assignMap[record.id] && assignMap[record.id].length">
+            <template #title>
+              <div v-for="item in assignMap[record.id]" :key="item.workspaceId + item.objectId">
+                {{ item.workspaceName }} / {{ item.objectName }}
+              </div>
+            </template>
+            <a-space :size="2" wrap>
+              <a-tag v-for="item in assignMap[record.id].slice(0, 2)" :key="item.workspaceId">{{ item.workspaceName }}</a-tag>
+              <a-tag v-if="assignMap[record.id].length > 2">+{{ assignMap[record.id].length - 2 }}</a-tag>
+            </a-space>
+          </a-tooltip>
+          <span v-else>-</span>
+        </template>
         <template v-if="column.dataIndex === 'name'">
           <a-tooltip :title="text">
             <a-button style="padding: 0" type="link" size="small" @click="showMachineInfo(record)">
@@ -184,8 +195,8 @@
         <template v-else-if="column.dataIndex === 'operation'">
           <a-space>
             <a-button type="primary" size="small" @click="handleEdit(record)">{{ $t('i18n_95b351c862') }}</a-button>
-            <a-button type="primary" size="small" @click="syncToWorkspaceShow(record)">{{
-              $t('i18n_e39de3376e')
+            <a-button type="primary" size="small" @click="openAssetWs(record)">{{
+              $t('i18n_asset_assign_entry')
             }}</a-button>
             <a-button type="primary" danger size="small" @click="deleteMachineInfo(record)">{{
               $t('i18n_2f4aaddde3')
@@ -321,6 +332,25 @@
     <!-- </template> -->
     <!-- </a-card> -->
     <!-- 编辑区 -->
+    <!-- 工作空间分配与授权（统一入口：分配 / 关联 / 授权 合并） -->
+    <CustomDrawer
+      v-if="assetWsVisible"
+      destroy-on-close
+      placement="right"
+      width="760"
+      :title="`${$t('i18n_asset_assign_entry')} · ${assetWsRow.name || ''}`"
+      :open="assetWsVisible"
+      @close="assetWsVisible = false"
+    >
+      <assetWorkspaceDrawer
+        v-if="assetWsVisible"
+        type="machine"
+        :asset-id="assetWsRow.id"
+        :asset-name="assetWsRow.name"
+        @close="assetWsVisible = false"
+      />
+    </CustomDrawer>
+
     <CustomModal
       v-if="editVisible"
       v-model:open="editVisible"
@@ -539,37 +569,30 @@
     />
 
     <!-- 分配到其他工作空间 -->
-    <CustomModal
+    <CustomDrawer
       v-if="syncToWorkspaceVisible"
       v-model:open="syncToWorkspaceVisible"
       destroy-on-close
-      :confirm-loading="confirmLoading"
-      :title="$t('i18n_ef8525efce')"
-      :mask-closable="false"
-      @ok="handleSyncToWorkspace"
+      placement="right"
+      width="600"
+      :title="$t('i18n_asset_assign_batch')"
+      :open="syncToWorkspaceVisible"
+      @close="syncToWorkspaceVisible = false"
     >
-      <a-form :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-        <a-form-item :label="$t('i18n_b4a8c78284')" name="workspaceId">
-          <a-select
-            v-model:value="temp.workspaceId"
-            show-search
-            :filter-option="
-              (input, option) => {
-                const children = option.children && option.children()
-                return (
-                  children &&
-                  children[0].children &&
-                  children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                )
-              }
-            "
-            :placeholder="$t('i18n_b3bda9bf9e')"
-          >
-            <a-select-option v-for="item in workspaceList" :key="item.id">{{ item.name }}</a-select-option>
-          </a-select>
-        </a-form-item>
-      </a-form>
-    </CustomModal>
+      <assetAssignBatch
+        v-if="syncToWorkspaceVisible"
+        type="machine"
+        :ids="batchIds"
+        :items="batchItems"
+        :swarm-id="batchSwarmId"
+        @done="
+          () => {
+            syncToWorkspaceVisible = false
+            loadData()
+          }
+        "
+      />
+    </CustomDrawer>
 
     <!-- 查看机器关联节点 -->
     <CustomModal
@@ -598,64 +621,6 @@
           </template>
         </a-list>
       </a-space>
-    </CustomModal>
-    <!-- 分发节点授权 -->
-    <CustomModal
-      v-if="whiteConfigVisible"
-      v-model:open="whiteConfigVisible"
-      destroy-on-close
-      :confirm-loading="confirmLoading"
-      width="50%"
-      :title="$t('i18n_e19cc5ed70')"
-      :mask-closable="false"
-      @ok="onSubmitWhitelist"
-    >
-      <a-alert
-        :message="`${$t('i18n_6fa1229ea9')},${$t('i18n_acf14aad3c')},${$t('i18n_332ba869d9')}`"
-        style="margin-top: 10px; margin-bottom: 20px"
-        banner
-      />
-      <a-form ref="editWhiteForm" :model="temp" :label-col="{ span: 6 }" :wrapper-col="{ span: 14 }">
-        <a-form-item :label="$t('i18n_04edc35414')">
-          <a-select
-            v-model:value="temp.templateNodeId"
-            show-search
-            :filter-option="
-              (input, option) => {
-                const children = option.children && option.children()
-                return (
-                  children &&
-                  children[0].children &&
-                  children[0].children.toLowerCase().indexOf(input.toLowerCase()) >= 0
-                )
-              }
-            "
-            :placeholder="$t('i18n_8d92fb62a7')"
-            @change="(id) => loadWhitelistData(id)"
-          >
-            <a-select-option v-for="item in templateNodeList" :key="item.id" :value="item.id">
-              {{ item.name }}
-            </a-select-option>
-          </a-select>
-        </a-form-item>
-        <a-form-item :label="$t('i18n_aabdc3b7c0')" name="project">
-          <a-textarea
-            v-model:value="temp.project"
-            :rows="5"
-            style="resize: none"
-            :placeholder="$t('i18n_631d5b88ab')"
-          />
-        </a-form-item>
-
-        <a-form-item :label="$t('i18n_649231bdee')" name="allowEditSuffix">
-          <a-textarea
-            v-model:value="temp.allowEditSuffix"
-            :rows="5"
-            style="resize: none"
-            :placeholder="$t('i18n_afa8980495')"
-          />
-        </a-form-item>
-      </a-form>
     </CustomModal>
     <!-- 分发机器配置 -->
     <CustomModal
@@ -727,7 +692,6 @@ import {
   machineDistribute,
   machineListNode,
   machineListTemplateNode,
-  saveWhitelist,
   saveNodeConfig,
   tunnelOnlineMachines,
   tunnelMachineStatus
@@ -743,10 +707,13 @@ import {
   // getCachePageLimit
 } from '@/utils/const'
 import CustomSelect from '@/components/customSelect'
+import assetWorkspaceDrawer from '@/pages/system/assets/asset-workspace-drawer.vue'
+import assetAssignBatch from '@/pages/system/assets/asset-assign-batch.vue'
 import { useAppStore } from '@/stores/app'
 import { mapState } from 'pinia'
 import machineInfo from './machine-func'
 import { getWorkSpaceListAll } from '@/api/workspace'
+import { loadAssignMap } from '@/utils/workspace-assign'
 // import Upgrade from "@/pages/node/node-layout/system/upgrade.vue";
 
 import { getWhiteList } from '@/api/node-system'
@@ -755,6 +722,8 @@ import codeEditor from '@/components/codeEditor'
 
 export default {
   components: {
+    assetAssignBatch,
+    assetWorkspaceDrawer,
     CustomSelect,
     machineInfo,
 
@@ -768,6 +737,11 @@ export default {
       list: [],
       groupList: [],
       loading: true,
+      assetWsVisible: false,
+      assetWsRow: {},
+      batchIds: '',
+      batchSwarmId: '',
+      assignMap: {},
       editVisible: false,
       // 当前编辑机器是否通过反向隧道在线（决定「通讯方式」旁的提示）
       tunnelOnline: false,
@@ -790,6 +764,11 @@ export default {
           dataIndex: 'name',
           width: 150,
           ellipsis: true
+        },
+        {
+          title: this.$t('i18n_wl_bound_workspaces'),
+          dataIndex: 'workspaces',
+          width: 200
         },
         {
           title: this.$t('i18n_cdc478d90c'),
@@ -928,13 +907,18 @@ export default {
       ],
 
       tableSelections: [],
-      whiteConfigVisible: false,
       nodeConfigVisible: false,
       templateNodeList: [],
       confirmLoading: false
     }
   },
   computed: {
+    batchItems() {
+      const ids = (this.batchIds || '').split(',').filter(Boolean)
+      return (this.list || [])
+        .filter((row) => ids.includes(row.id))
+        .map((row) => ({ id: row.id, name: row.name, kind: 'machine' }))
+    },
     ...mapState(useAppStore, ['getCollapsed']),
     // 通讯方式（0 自动 / 1 仅反向隧道 / 2 仅正向拉取）
     connectModeValue() {
@@ -978,6 +962,11 @@ export default {
     this.getMachineList()
   },
   methods: {
+    /** 重置筛选条件：清空筛选字段并重新查询（FilterBar 的重置按钮） */
+    resetFilter() {
+      this.listQuery = Object.assign({}, PAGE_DEFAULT_LIST_QUERY)
+      this.getMachineList()
+    },
     parseTime,
     // 通讯方式展示
     connectModeLabel(mode) {
@@ -1037,9 +1026,20 @@ export default {
         if (res.code === 200) {
           this.list = res.data.result
           this.listQuery.total = res.data.total
+          this.refreshAssignMap()
         }
         this.loading = false
       })
+    },
+    // 已分配到哪些工作空间（列表列）
+    refreshAssignMap() {
+      loadAssignMap('machine', this.list || []).then((map) => {
+        this.assignMap = map
+      })
+    },
+    openAssetWs(record) {
+      this.assetWsRow = { ...record }
+      this.assetWsVisible = true
     },
     // 分页、排序、筛选变化时触发
     changePage(pagination, filters, sorter) {
@@ -1151,41 +1151,9 @@ export default {
     },
     // 同步到其他工作情况
     syncToWorkspaceShow(item) {
+      this.batchIds = item ? item.id : (this.tableSelections || []).join(',')
+      this.batchSwarmId = item && item.swarmId ? item.swarmId : ''
       this.syncToWorkspaceVisible = true
-      this.loadWorkSpaceListAll()
-      if (item) {
-        this.temp = {
-          ids: item.id
-        }
-      }
-    },
-    handleSyncToWorkspace() {
-      if (!this.temp.workspaceId) {
-        $notification.warn({
-          message: this.$t('i18n_b3bda9bf9e')
-        })
-        return false
-      }
-      if (!this.temp.ids) {
-        this.temp = { ...this.temp, ids: this.tableSelections.join(',') }
-        this.tableSelections = []
-      }
-      // 同步
-      this.confirmLoading = true
-      machineDistribute(this.temp)
-        .then((res) => {
-          if (res.code == 200) {
-            $notification.success({
-              message: res.msg
-            })
-
-            this.syncToWorkspaceVisible = false
-            return false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
     },
     // 显示节点版本信息
     showMachineUpgrade(item) {
@@ -1218,64 +1186,6 @@ export default {
       window.open(newpage.href, '_blank')
     },
 
-    syncNodeWhiteConfig() {
-      if (!this.tableSelections || this.tableSelections.length <= 0) {
-        $notification.warn({
-          message: this.$t('i18n_d82b19148f')
-        })
-        return
-      }
-      machineListTemplateNode().then((res) => {
-        //
-        if (res.code === 200) {
-          if (res.data && res.data.length) {
-            this.whiteConfigVisible = true
-            this.templateNodeList = res.data
-            this.temp = {
-              ...this.temp,
-              templateNodeId: this.templateNodeList[0].id
-            }
-            this.loadWhitelistData(this.temp.templateNodeId)
-          } else {
-            $notification.warn({
-              message: this.$t('i18n_d7ef19d05b')
-            })
-          }
-        }
-      })
-    },
-
-    // 加载节点授权分发配置
-    loadWhitelistData(id) {
-      getWhiteList({
-        machineId: id
-      }).then((res) => {
-        if (res.code === 200 && res.data) {
-          this.temp = Object.assign({}, this.temp, res.data)
-          // { ...thie.temp,res.data };
-        }
-      })
-    },
-    onSubmitWhitelist() {
-      this.confirmLoading = true
-      saveWhitelist({
-        ...this.temp,
-        ids: this.tableSelections.join(',')
-      })
-        .then((res) => {
-          if (res.code === 200) {
-            // 成功
-            $notification.success({
-              message: res.msg
-            })
-            this.tableSelections = []
-            this.whiteConfigVisible = false
-          }
-        })
-        .finally(() => {
-          this.confirmLoading = false
-        })
-    },
     syncNodeConfig() {
       if (!this.tableSelections || this.tableSelections.length <= 0) {
         $notification.warn({
