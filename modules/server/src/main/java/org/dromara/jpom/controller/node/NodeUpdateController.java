@@ -197,15 +197,29 @@ public class NodeUpdateController extends BaseServerController {
         FileUtil.move(successFile, agentPath, true);
         //
         String path = FileUtil.file(agentPath, successFile.getName()).getAbsolutePath();
+        File uploadFile = FileUtil.file(path);
+        // 包载体（zip/jar、tar.gz）与插件端引擎（Java、Go）是两个独立维度：Java 插件端发布包自 2.11.14 起
+        // 同样是 tar.gz（内含 lib/agent*.jar，没有 bin/agent），不能按文件头把 tar.gz 一律当成 Go 插件端包。
+        // 先按包内容识别引擎再分派：Go 走发布包/升级容器校验，Java 走 zipFileFind + checkJpomJar。
+        // 分派必须早于 JpomManifest.zipFileFind——它按 Java 发布包布局找 lib/agent*.jar，Go 包没有该结构。
+        AgentPackageFormat format = AgentPackageFormat.detect(uploadFile);
+        AgentEngine actualEngine = AgentPackageResolver.resolveUploadEngine(uploadFile);
+        if (actualEngine == null) {
+            FileUtil.del(path);
+            return new JsonMessage<>(405, StrUtil.format(I18nMessageUtil.get("i18n.invalid_agent_upgrade_package.4b1e"), uploadFile.getName()));
+        }
+        // 用户显式选择了目标类型时先校验引擎，避免「选 Go 包却上传了 Java 包」被静默存到别的槽位；
+        // Go 的平台校验在拿到包内容声明的平台后再做（见下）
+        IJsonMessage<String> declaredEngineError = this.checkDeclaredPackage(engine, null, actualEngine, null);
+        if (declaredEngineError != null) {
+            FileUtil.del(path);
+            return declaredEngineError;
+        }
         // Go 插件端包：新格式是 tar.gz 发布包（按包布局 + 二进制 trailer 校验），旧格式是升级容器
         // （容器内 go-agent/agent.json；旧 Server 的 checkJpomJar 要求 Main-Class 可从 jar 根加载，
-        // 容器空壳 class 位于 BOOT-INF/classes 时无法加载，这里不依赖该检查）。载体按文件头判定，
-        // 不看扩展名：改名后的包不会因为后缀被静默存进另一个槽位。
-        // 注意：这一步必须早于 JpomManifest.zipFileFind——后者按 Java 发布包布局找 lib/agent*.jar，
-        // Go 发布包（tar.gz）里没有该结构，先 zipFileFind 会把合法的 Go 包当成「不是安装包」拒掉
-        AgentPackageFormat format = AgentPackageFormat.detect(FileUtil.file(path));
-        if (format == AgentPackageFormat.TAR_GZ || AgentPackageResolver.isGoContainer(FileUtil.file(path))) {
-            File file = FileUtil.file(path);
+        // 容器空壳 class 位于 BOOT-INF/classes 时无法加载，这里不依赖该检查）
+        if (actualEngine == AgentEngine.GO) {
+            File file = uploadFile;
             String invalidKey = format == AgentPackageFormat.TAR_GZ
                 ? "i18n.invalid_go_agent_upgrade_package.9c3e"
                 : "i18n.invalid_go_agent_upgrade_container.0755";
@@ -234,15 +248,10 @@ public class NodeUpdateController extends BaseServerController {
             agentPackageService.save(AgentEngine.GO, file, packageInfo.getVersion(), packageInfo.getTimeStamp(), expectedPlatform);
             return JsonMessage.success(I18nMessageUtil.get("i18n.upload_success.a769"));
         }
-        // 解析压缩包（Java 插件端发布包：zip 里找 lib/agent*.jar，jar 直接用）
+        // Java 插件端发布包（zip / tar.gz 里找 lib/agent*.jar，jar 直接用）
         File file = JpomManifest.zipFileFind(path, Type.Agent, agentPath.getAbsolutePath());
         path = FileUtil.getAbsolutePath(file);
         // Java 插件端升级包：保持原有 checkJpomJar 校验与保存行为
-        IJsonMessage<String> declaredError = this.checkDeclaredPackage(engine, platform, AgentEngine.JAVA, null);
-        if (declaredError != null) {
-            FileUtil.del(path);
-            return declaredError;
-        }
         JsonMessage<Tuple> error = JpomManifest.checkJpomJar(path, Type.Agent, false);
         if (!error.success()) {
             FileUtil.del(path);

@@ -53,6 +53,8 @@ DEFAULT_TESTS=(
 	AgentUpgradeOverviewServiceTest
 	# Go 插件端包载体（tar.gz 兼作升级包 ↔ 旧 jar 容器）与二进制 trailer 校验（2026-12-13 去 jar 中间态）
 	AgentPackageResolverTest
+	# 上传升级包按包内容识别引擎：Java 发布包 tar.gz 不得被送进 Go 布局校验（2026-12-30 优质用户群 2.11.17 回归）
+	NodeUpdateControllerUploadAgentTest
 	AgentPackageResolverCapabilityTest
 	# 版本清单里的 Go 升级容器地址解析（jpom-core RemoteVersion）：auth/顶层、token 替换、平台 key 兼容
 	RemoteVersionGoUrlTest

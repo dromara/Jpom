@@ -345,6 +345,44 @@ public final class AgentPackageResolver {
     }
 
     /**
+     * 按包内容识别上传包所属的插件端引擎（不看扩展名、不看载体格式）
+     *
+     * <p>包载体（zip/jar、tar.gz）与插件端引擎（Java、Go）是两个独立维度：Java 插件端发布包自
+     * 2.11.14 起同样是 tar.gz（内含 {@code lib/agent*.jar}，没有 {@code bin/agent}），Go 插件端
+     * 发布包也是 tar.gz（内含 {@code <root>/bin/agent[.exe]}）；zip/jar 既可能是 Java 插件端包，
+     * 也可能是 Go 旧格式升级容器（容器内 {@code go-agent/agent.json}）。</p>
+     *
+     * <p>上传入口必须用本方法按包内容判定引擎，不能按文件头把 tar.gz 一律当成 Go 包
+     * （2026-12-13 的回归：Java 发布包 tar.gz 被送进 Go 布局校验，报 missing bin/agent）。</p>
+     *
+     * @param file 上传的包
+     * @return 引擎；tar.gz 内容无法识别（既没有 {@code bin/agent} 也没有 {@code lib/agent*.jar}）
+     * 或归档损坏时返回 null
+     */
+    public static AgentEngine resolveUploadEngine(File file) {
+        if (file == null || !file.isFile()) {
+            return null;
+        }
+        AgentPackageFormat format = AgentPackageFormat.detect(file);
+        if (format == AgentPackageFormat.TAR_GZ) {
+            try {
+                if (TarGzAgentPackageReader.hasAgentBinary(file)) {
+                    return AgentEngine.GO;
+                }
+                if (TarGzAgentPackageReader.hasJavaAgentJar(file)) {
+                    return AgentEngine.JAVA;
+                }
+            } catch (IOException e) {
+                return null;
+            }
+            return null;
+        }
+        // zip/jar 与无法识别的字节：保持历史行为（Go 容器按 Go 处理，其余交给 Java 分支的
+        // zipFileFind / checkJpomJar 报「不是安装包」或校验失败）
+        return isGoContainer(file) ? AgentEngine.GO : AgentEngine.JAVA;
+    }
+
+    /**
      * 校验升级包与节点是否兼容（无节点平台信息，按 legacy 规则处理）
      *
      * @param info             升级包信息
