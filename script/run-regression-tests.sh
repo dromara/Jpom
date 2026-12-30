@@ -290,6 +290,8 @@ DEFAULT_TESTS=(
 	NodeUpgradeChannelTest
 	# IP 归属地：xdb 校验/原子替换/无库降级/更新失败保留旧库（2026-12-29）
 	IpRegionServiceTest
+	# 报告 #15：docker-cli 不得再引入 Bouncy Castle jdk15on 旧版（server 包只允许 jdk18on 1.86）
+	BouncyCastleVersionGuardTest
 )
 
 MVN_BIN=${MVN:-mvn}
