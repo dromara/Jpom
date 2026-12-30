@@ -53,6 +53,8 @@ DEFAULT_TESTS=(
 	AgentUpgradeOverviewServiceTest
 	# Go 插件端包载体（tar.gz 兼作升级包 ↔ 旧 jar 容器）与二进制 trailer 校验（2026-12-13 去 jar 中间态）
 	AgentPackageResolverTest
+	# 上传升级包按包内容识别引擎：Java 发布包 tar.gz 不得被送进 Go 布局校验（2026-12-30 优质用户群 2.11.17 回归）
+	NodeUpdateControllerUploadAgentTest
 	AgentPackageResolverCapabilityTest
 	# 版本清单里的 Go 升级容器地址解析（jpom-core RemoteVersion）：auth/顶层、token 替换、平台 key 兼容
 	RemoteVersionGoUrlTest
@@ -284,12 +286,18 @@ DEFAULT_TESTS=(
 	AgentIsolationDiagnosticsTest
 	# 脚本模板同步的节点归属：nodeIds 批量入口必须按当前工作空间解析节点，跨空间节点在落库/转发前拒绝，删除时跳过脏数据（VC-CVD-02496）
 	ScriptControllerNodeSyncScopeTest
+	# 脚本模板悬空绑定：节点已不存在时编辑弹窗保持可编辑（nodeMissing），跨空间节点仍只读
+	ScriptControllerMissingNodeTest
 	# 工作空间环境变量的 nodeIds 同族口径：先校验后落库、缺失节点不空指针（与脚本同源修复）
 	WorkspaceEnvVarControllerNodeScopeTest
+	# 节点「解绑」与「删除」共用引用校验：存在脚本模板/项目缓存时不可解绑，否则留下悬空 nodeIds
+	NodeEditControllerUnbindRefGuardTest
 	# 在线升级通道选择与结果判定：隧道通道无二进制帧必须降级 HTTP 分片上传、成功必须以 /info 版本为准（F-1/F-2）
 	NodeUpgradeChannelTest
 	# IP 归属地：xdb 校验/原子替换/无库降级/更新失败保留旧库（2026-12-29）
 	IpRegionServiceTest
+	# 报告 #15：docker-cli 不得再引入 Bouncy Castle jdk15on 旧版（server 包只允许 jdk18on 1.86）
+	BouncyCastleVersionGuardTest
 )
 
 MVN_BIN=${MVN:-mvn}

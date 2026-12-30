@@ -692,8 +692,66 @@ public class AgentPackageResolverTest {
     }
 
     // ------------------------------------------------------------------
+    // 7. 上传包引擎判定：载体（zip/jar、tar.gz）与引擎（Java、Go）是两个维度
+    // ------------------------------------------------------------------
+
+    @Test
+    public void resolveUploadEngineJavaReleaseTarGz() throws IOException {
+        // Java 插件端发布包（根目录 bin/conf/lib，lib 下 agent-<ver>.jar，没有 bin/agent）：
+        // 2.11.17 上传入口按文件头把 tar.gz 判成 Go 包，送进 Go 布局校验报 missing bin/agent
+        File file = javaReleaseTarGz("agent-2.11.17-release.tar.gz", "2.11.17");
+        assertEquals(AgentEngine.JAVA, AgentPackageResolver.resolveUploadEngine(file));
+        // 同一个文件对 Go 读取器仍不是合法 Go 包（按 bin/agent 布局校验失败），用于证明分派不能按载体
+        IOException error = assertThrows(IOException.class, () -> AgentPackageResolver.inspectPackage(file));
+        assertTrue(error.getMessage().contains("bin/agent"));
+    }
+
+    @Test
+    public void resolveUploadEngineGoReleaseTarGz() throws IOException {
+        File file = tarGzPackage("agent-go-2.11.17-release-linux-amd64.tar.gz", "linux/amd64", "2.11.17");
+        assertEquals(AgentEngine.GO, AgentPackageResolver.resolveUploadEngine(file));
+    }
+
+    @Test
+    public void resolveUploadEngineZipAndJar() throws IOException {
+        // Go 旧格式升级容器（zip 内 go-agent/agent.json）判 Go
+        Map<String, byte[]> goEntries = new LinkedHashMap<>();
+        goEntries.put("go-agent/agent.json",
+            goAgentJson("2.11.13", "2.11.0", "linux/amd64", null).getBytes(StandardCharsets.UTF_8));
+        assertEquals(AgentEngine.GO, AgentPackageResolver.resolveUploadEngine(writeZip("go-container.jar", goEntries)));
+        // Java 插件端 jar / 发布包判 Java
+        Map<String, byte[]> javaEntries = new LinkedHashMap<>();
+        javaEntries.put("META-INF/MANIFEST.MF", manifest("2.11.17", "2.11.0"));
+        assertEquals(AgentEngine.JAVA, AgentPackageResolver.resolveUploadEngine(writeZip("agent-2.11.17-release.jar", javaEntries)));
+    }
+
+    @Test
+    public void resolveUploadEngineUnknownTarGzReturnsNull() throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("README.txt", "hello".getBytes(StandardCharsets.UTF_8));
+        File file = writeTarGz("unknown.tar.gz", entries);
+        // 既没有 bin/agent 也没有 lib/agent*.jar：无法判定，不能猜成 Java 或 Go
+        assertNull(AgentPackageResolver.resolveUploadEngine(file));
+        assertNull(AgentPackageResolver.resolveUploadEngine(null));
+        assertNull(AgentPackageResolver.resolveUploadEngine(tempDir.resolve("missing.tar.gz").toFile()));
+    }
+
+    // ------------------------------------------------------------------
     // helpers
     // ------------------------------------------------------------------
+
+    /**
+     * 构造 Java 插件端发布包 tar.gz（与 modules/agent 的 release.xml 打包结构一致：根目录 bin/conf/lib，
+     * lib 下 agent-&lt;ver&gt;.jar，没有 bin/agent）
+     */
+    private File javaReleaseTarGz(String name, String version) throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("bin/Agent.sh", "#!/bin/sh\necho java agent\n".getBytes(StandardCharsets.UTF_8));
+        entries.put("bin/Service.sh", "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8));
+        entries.put("conf/application.yml", "jpom:\n".getBytes(StandardCharsets.UTF_8));
+        entries.put("lib/agent-" + version + ".jar", "fake-jar".getBytes(StandardCharsets.UTF_8));
+        return writeTarGz(name, entries);
+    }
 
     private JSONObject info(JSONObject manifest, String engine, String jarFile) {
         return info(manifest, engine, jarFile, null, null);

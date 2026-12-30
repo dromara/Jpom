@@ -142,6 +142,17 @@ public class NodeEditController extends BaseServerController {
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<String> del(@ValidatorItem String id, HttpServletRequest request) {
         this.checkDataBind(id, request, I18nMessageUtil.get("i18n.delete_action.2f4a"));
+        this.checkNodeReference(id, request);
+        this.delNodeData(id, request);
+        return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
+    }
+
+    /**
+     * 节点被删除/解绑前确认没有数据还按 nodeId 引用着它：流水线的构建/命令阶段可指定节点执行，
+     * 项目缓存与脚本模板缓存直接存 nodeId。解绑用的是同一套删除语义，也必须过这一关，
+     * 否则会留下悬空的 nodeIds（脚本模板编辑页只能显示「未知(数据丢失)」且整块只读）
+     */
+    private void checkNodeReference(String id, HttpServletRequest request) {
         // 流水线的构建/命令阶段可以指定节点执行，删节点前必须确认没有流水线在用它
         pipelineReferenceFinder.assertNotReferenced(PipelineReferenceKind.NODE, id, request);
         //
@@ -160,9 +171,6 @@ public class NodeEditController extends BaseServerController {
             boolean exists = nodeScriptServer.exists(nodeScriptCacheModel);
             Assert.state(!exists, I18nMessageUtil.get("i18n.script_template_exists.3f86"));
         }
-        //
-        this.delNodeData(id, request);
-        return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
     }
 
     private void checkDataBind(String id, HttpServletRequest request, String msg) {
@@ -202,6 +210,7 @@ public class NodeEditController extends BaseServerController {
     @Feature(method = MethodFeature.DEL)
     public IJsonMessage<String> unbind(String id, HttpServletRequest request) {
         this.checkDataBind(id, request, I18nMessageUtil.get("i18n.unbind.6633"));
+        this.checkNodeReference(id, request);
         //
         projectInfoCacheService.delCache(id, request);
         nodeScriptServer.delCache(id, request);

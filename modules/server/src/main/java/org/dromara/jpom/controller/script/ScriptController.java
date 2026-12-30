@@ -239,7 +239,10 @@ public class ScriptController extends BaseServerController {
                 JSONObject jsonObject = new JSONObject();
                 NodeModel nodeModel = nodeService.getByKey(s);
                 if (nodeModel == null) {
+                    // 节点记录已不存在（被删除或解绑）：这是可以清掉的悬空绑定，不是「跨工作空间只读」
                     jsonObject.put("nodeName", I18nMessageUtil.get("i18n.unknown_data_loss.5a24"));
+                    jsonObject.put("nodeId", s);
+                    jsonObject.put("nodeMissing", true);
                 } else {
                     jsonObject.put("nodeName", nodeModel.getName());
                     jsonObject.put("nodeId", nodeModel.getId());
@@ -250,9 +253,13 @@ public class ScriptController extends BaseServerController {
                 return jsonObject;
             })
             .collect(Collectors.toList());
-        // 判断是否可以编辑节点
+        // 判断是否可以编辑节点：只有节点还在、但不属于当前工作空间的绑定才需要在原始空间处理；
+        // 节点已经不存在的悬空绑定必须保持可编辑，否则弹窗整块只读，用户无法移除
         boolean prohibitSync = nodeList.stream()
             .anyMatch(jsonObject -> {
+                if (Boolean.TRUE.equals(jsonObject.getBoolean("nodeMissing"))) {
+                    return false;
+                }
                 String workspaceId11 = (String) jsonObject.get("workspaceId");
                 return !StrUtil.equals(workspaceId11, workspaceId);
             });

@@ -23,6 +23,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
+import java.util.function.Predicate;
 
 /**
  * tar.gz 载体读取器（Go 插件端发布包兼在线升级包）
@@ -193,7 +195,7 @@ class TarGzAgentPackageReader implements AgentPackageReader {
      * @param name 归一化后的条目名
      * @return true 是可执行文件
      */
-    private boolean isAgentBinary(String name) {
+    static boolean isAgentBinary(String name) {
         String[] segments = StrUtil.splitToArray(name, '/');
         if (segments.length != 3) {
             return false;
@@ -204,6 +206,72 @@ class TarGzAgentPackageReader implements AgentPackageReader {
         // 大小写敏感：Go 端按平台精确匹配 bin/agent[.exe]，服务端不再放宽，避免「服务端收、节点拒」。
         String fileName = segments[2];
         return StrUtil.equals(AGENT_BINARY, fileName) || StrUtil.equals(AGENT_BINARY_EXE, fileName);
+    }
+
+    /**
+     * 判断 tar.gz 是否是 Go 插件端发布包（含唯一 {@code <root>/bin/agent[.exe]}）
+     *
+     * <p>只做包布局判定，不做 trailer / 平台校验（校验在 {@link #read(File)} 与
+     * {@code AgentPackageResolver#validateGoPackage}）；上传入口据此按包内容区分 Java 与 Go 包，
+     * 不能按文件头把 tar.gz 一律当成 Go 包（Java 插件端发布包自 2.11.14 起同样是 tar.gz，
+     * 内含 {@code lib/agent*.jar}，没有 {@code bin/agent}）。</p>
+     *
+     * @param file tar.gz 文件
+     * @return true 是 Go 插件端发布包布局
+     * @throws IOException 归档损坏
+     */
+    static boolean hasAgentBinary(File file) throws IOException {
+        return scanEntries(file, TarGzAgentPackageReader::isAgentBinary);
+    }
+
+    /**
+     * 判断 tar.gz 是否是 Java 插件端发布包（含 {@code lib/agent*.jar}）
+     *
+     * <p>匹配口径与 {@code JpomManifest#tarGzFileFind} 的提取规则保持一致（根目录下
+     * {@code lib/agent*.jar}，大小写不敏感），否则会被判定为 Java 包却在提取时找不到 jar。</p>
+     *
+     * @param file tar.gz 文件
+     * @return true 是 Java 插件端发布包布局
+     * @throws IOException 归档损坏
+     */
+    static boolean hasJavaAgentJar(File file) throws IOException {
+        return scanEntries(file, rawName -> {
+            String name = rawName.replace('\\', '/');
+            while (name.startsWith("/")) {
+                name = name.substring(1);
+            }
+            String lower = name.toLowerCase(Locale.ROOT);
+            return lower.startsWith("lib/agent") && lower.endsWith(".jar");
+        });
+    }
+
+    /**
+     * 流式扫描 tar.gz 条目名，命中即返回（不解包、不落盘）
+     *
+     * @param file    tar.gz 文件
+     * @param matcher 条目名匹配器（入参为归一化后的条目名）
+     * @return true 命中
+     * @throws IOException 归档损坏
+     */
+    private static boolean scanEntries(File file, Predicate<String> matcher) throws IOException {
+        try (InputStream inputStream = new BufferedInputStream(new FileInputStream(file));
+             GzipCompressorInputStream gzip = new GzipCompressorInputStream(inputStream);
+             TarArchiveInputStream tar = new TarArchiveInputStream(gzip)) {
+            TarArchiveEntry entry;
+            while ((entry = tar.getNextTarEntry()) != null) {
+                if (entry.isDirectory() || entry.isSymbolicLink() || entry.isLink()) {
+                    continue;
+                }
+                String name = normalizeEntryName(entry.getName());
+                if (StrUtil.isEmpty(name)) {
+                    continue;
+                }
+                if (matcher.test(name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private File writeTempEntry(TarArchiveInputStream tar, TarArchiveEntry entry) throws IOException {
