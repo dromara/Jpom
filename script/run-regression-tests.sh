@@ -370,7 +370,7 @@ else
 	test_filter=$(IFS=,; echo "${DEFAULT_TESTS[*]}")
 	# 额外测试不拼进这条超长 -Dtest（surefire 2.22 在超长列表下会静默跳过尾部类，2026-11-25 实测），
 	# 改为后面单独一条 mvn 命令执行，见文末「运行额外测试」。
-	mvn_args+=(-Dmaven.test.skip=false -DskipTests=false -Dtest="$test_filter" -DfailIfNoTests=false)
+	mvn_args+=(-Dmaven.test.skip=false -DskipTests=false -Dtest="$test_filter" -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false)
 	echo "==> 运行回归测试：${test_filter}"
 fi
 if [ "$OFFLINE" = "1" ]; then
