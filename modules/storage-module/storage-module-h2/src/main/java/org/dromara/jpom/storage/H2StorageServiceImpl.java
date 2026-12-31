@@ -38,6 +38,8 @@ import org.springframework.util.Assert;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
@@ -97,9 +99,40 @@ public class H2StorageServiceImpl implements IStorageService {
         setting.set("url", dbUrl);
         // 安全检查
         dbSecurityCheck(dbExtConfig);
+        // H2 旧版本文件格式：启动时自动迁移（旧库先备份；迁移或校验失败时原库不被改动）
+        this.migrateLegacyFileIfNeeded(dbExtConfig, dbUrl);
         this.dsFactory = DSFactory.create(setting);
         this.dbUrl = dbUrl;
         return this.dsFactory;
+    }
+
+    /**
+     * H2 旧版本（2.1.x 文件格式）数据库自动迁移。
+     * <p>仅自动处理本地默认库文件，且只有「打开报旧文件格式错误」才进入迁移流程。</p>
+     */
+    private void migrateLegacyFileIfNeeded(DbExtConfig dbExtConfig, String dbUrl) {
+        if (StrUtil.isNotBlank(dbExtConfig.getUrl())) {
+            // 自定义 JDBC 地址不做自动迁移
+            return;
+        }
+        File dbFile = FileUtil.file(StorageServiceFactory.getInstance().dbLocalPath(), this.getDbName() + ".mv.db");
+        if (!FileUtil.exist(dbFile)) {
+            return;
+        }
+        String user = dbExtConfig.userName();
+        String pwd = dbExtConfig.userPwd();
+        try (Connection ignored = DriverManager.getConnection(dbUrl, user, pwd)) {
+            return;
+        } catch (SQLException e) {
+            if (!H2LegacyMigration.isLegacyFileFormat(e)) {
+                log.debug("H2 数据库打开失败（非旧版本文件格式，跳过自动迁移）：{}", e.getMessage());
+                return;
+            }
+        }
+        if (!Boolean.TRUE.equals(dbExtConfig.getH2LegacyAutoMigrate())) {
+            throw new JpomRuntimeException(I18nMessageUtil.get("i18n.h2_legacy_migration_disabled.c7d3"));
+        }
+        H2LegacyMigration.migrate(dbFile, dbUrl, user, pwd);
     }
 
     public DSFactory getDsFactory() {

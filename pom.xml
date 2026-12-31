@@ -52,11 +52,16 @@
 
         <!-- 由 Spring Boot 4.2.1 托管的版本（spring-framework/tomcat/logback/snakeyaml/commons-lang3/h2/mysql/postgresql/lombok/junit/mockito 等）
              一律不在此覆盖，版本真源 = spring-boot-dependencies。本块只保留 Boot 未托管的第三方依赖。 -->
-        <hutool.version>5.8.48</hutool.version>
+        <hutool.version>5.9.0</hutool.version>
         <fastjson2.version>2.0.67</fastjson2.version>
-        <!-- 数据兼容：H2 2.2+ 的存储文件格式（write format 3）无法打开 2.1.x 创建的 *.mv.db（实测 2.5.252 报 90048-252），
-             升级会让既有 H2 数据打不开，需要配套迁移工具（旧版 SCRIPT TO + 新版 RUNSCRIPT FROM）后才能升。本迁移保留 2.1.214。 -->
-        <h2.version>2.1.214</h2.version>
+        <!-- H2 改为跟随 Boot 4.2.1 托管版本（2.5.252）：老库（2.1.x 文件格式）由服务端启动时自动迁移
+             （旧版驱动 SCRIPT 导出 → 新版 RUNSCRIPT 导入，含备份/校验/回滚），见 H2StorageServiceImpl。
+             不再在本文件覆盖 h2.version。 -->
+        <!-- 以下为 Boot 4.2.1 BOM 托管但 Central 已有更新补丁的依赖，按「最新稳定」原则显式覆盖；
+             逐项经过编译/单测/回归验证，见 archive/2026-12-jdk25-upgrade/dependency-audit-2026-12-31.md。 -->
+        <logback.version>1.6.10</logback.version>
+        <commons-codec.version>1.23.0</commons-codec.version>
+        <mariadb.version>4.0.0</mariadb.version>
         <!-- com.alibaba:fastjson（fastjson1 兼容包）必须与 fastjson2 核心同版本，否则会被 dependencyManagement 钉回旧核心版本造成混版 -->
         <fastjson-version>2.0.67</fastjson-version>
         <jna-version>5.19.1</jna-version>

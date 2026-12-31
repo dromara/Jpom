@@ -51,4 +51,38 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!--
+              H2 旧版数据库（2.1.x 文件格式）自动迁移用的旧驱动：只在迁移时通过隔离 ClassLoader 加载，
+              不进入运行时 classpath（运行时用 Boot 托管的新版 H2）。产物落在 classes/h2-legacy/h2-2.1.214.jar。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <id>copy-h2-legacy-driver</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.h2database</groupId>
+                                    <artifactId>h2</artifactId>
+                                    <version>2.1.214</version>
+                                    <destFileName>h2-2.1.214.jar</destFileName>
+                                    <outputDirectory>${project.build.outputDirectory}/h2-legacy</outputDirectory>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
 </project>

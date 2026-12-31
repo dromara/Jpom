@@ -95,6 +95,10 @@ public class DbExtConfig implements InitializingBean {
      */
     private Boolean showSql = false;
     /**
+     * H2 旧版本数据库文件（2.1.x 等旧 MVStore 文件格式）在启动时是否自动迁移为新格式
+     */
+    private Boolean h2LegacyAutoMigrate = true;
+    /**
      * 表前缀
      */
     private String tablePrefix = "";
