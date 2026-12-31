@@ -276,8 +276,9 @@ export default {
       })
       return {
         tooltip: { trigger: 'axis' },
-        legend: { data: series.map((item) => item.name) },
-        grid: { left: '1%', right: '2%', bottom: '1%', containLabel: true },
+        legend: { data: series.map((item) => item.name), top: 0, left: 'center', type: 'scroll' },
+        // 图例固定在顶部一行，grid 预留 40px，避免图例与曲线/坐标区重叠
+        grid: { left: '1%', right: '2%', top: 40, bottom: '1%', containLabel: true },
         xAxis: { type: 'category', boundaryGap: false, data: scales },
         yAxis: { type: 'value' },
         series
