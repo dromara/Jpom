@@ -182,7 +182,7 @@ jobs:
       - name: 设置 Node.js 18
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '20'
           cache: npm
           # package-lock.json 未纳入版本库（.gitignore），用 package.json 作为缓存 key
           cache-dependency-path: web-vue/package.json
