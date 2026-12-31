@@ -101,7 +101,7 @@
             <artifactId>hutool-captcha</artifactId>
         </dependency>
 
-        <!-- IP 归属地离线库（开源 Apache-2.0，3.3.7 为最后一个 Java 8 兼容版本，支持 v4/v6 双 xdb） -->
+        <!-- IP 归属地离线库（开源 Apache-2.0，支持 v4/v6 双 xdb） -->
         <dependency>
             <groupId>org.lionsoul</groupId>
             <artifactId>ip2region</artifactId>

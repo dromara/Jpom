@@ -23,7 +23,7 @@ concurrency:
 
 env:
   NODE_VERSION: '18'
-  JAVA_VERSION: '8'
+  JAVA_VERSION: '25'
 
 jobs:
   static:

@@ -36,7 +36,7 @@
       <img src="https://app.codacy.com/project/badge/Grade/843b953f1446449c9a075e44ea778336" alt="Codacy grade">
     </a>
     <a target="_blank" href="https://jpom.top/">
-        <img src="https://img.shields.io/badge/JDK-1.8.0_40+-green.svg" alt="JDK 8+">
+        <img src="https://img.shields.io/badge/JDK-25+-green.svg" alt="JDK 25+">
     </a>
 </p>
 
@@ -311,7 +311,7 @@ docker run -d --name jpom-server --restart=always -p 2122:2122 \
 <a name="install-build"></a>
 ### 方式四：⌨️ 编译安装
 
-**环境要求**：JDK 8、Maven 3.6+、Node.js 18。
+**环境要求**：JDK 25、Maven 3.6+、Node.js 18。
 
 > ⚠️ 构建顺序不能颠倒：必须先构建前端，再打包后端，否则管理页面会 404 或显示旧页面。
 

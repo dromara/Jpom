@@ -79,20 +79,23 @@ if [ -z "$JAVA" ]; then
   exit 1
 fi
 
-# Spring Boot 4.2 / Jakarta EE 11 基线为 JDK 25：低于 25 直接拒绝启动并给出指引
-java_version=$($JAVA -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')
-if [ -z "$java_version" ]; then
-  java_version=$($JAVA -version 2>&1 | awk '/version/ {print $3; exit}')
-fi
-java_major=$(echo "$java_version" | awk -F. '{ if ($1 == "1") print $2; else print $1 }')
-case "$java_major" in
-  ''|*[!0-9]*) ;;
-  *)
-    if [ "$java_major" -lt 25 ]; then
-      errorExit "Jpom requires JDK 25 or later, but current Java is ${java_version}. Please install JDK 25+ and point JAVA_HOME/PATH to it. 需要 JDK 25 或更高版本，请安装后重启。"
-    fi
-    ;;
-esac
+# Spring Boot 4.2 / Jakarta EE 11 基线为 JDK 25：低于 25 直接拒绝启动并给出指引（仅 start 时校验；stop/status 不需要 JDK 25）
+function checkJavaVersion() {
+  local java_version java_major
+  java_version=$($JAVA -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')
+  if [ -z "$java_version" ]; then
+    java_version=$($JAVA -version 2>&1 | awk '/version/ {print $3; exit}')
+  fi
+  java_major=$(echo "$java_version" | awk -F. '{ if ($1 == "1") print $2; else print $1 }')
+  case "$java_major" in
+    ''|*[!0-9]*) ;;
+    *)
+      if [ "$java_major" -lt 25 ]; then
+        errorExit "Jpom requires JDK 25 or later, but current Java is ${java_version}. Please install JDK 25+ and point JAVA_HOME/PATH to it. 需要 JDK 25 或更高版本，请安装后重启。"
+      fi
+      ;;
+  esac
+}
 
 Java64Str=$($JAVA -version 2>&1 | grep -E '64-bit|64-Bit')
 JAVA_OPTS="$JAVA_OPTS -Xss512k -XX:-OmitStackTraceInFastThrow -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=$LogPath"
@@ -204,6 +207,7 @@ checkCgroupOwnership() {
 }
 
 function start() {
+  checkJavaVersion
   echo $PID_TAG
   # check running
   pid=$(getPid)

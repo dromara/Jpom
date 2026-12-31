@@ -65,7 +65,7 @@ jobs:
       - name: 'Verify Gitee raw entries'
         run: |
           set -euo pipefail
-          for version in 8 11 21; do
+          for version in 8 11 21 25; do
             url="https://gitee.com/dromara/Jpom/raw/download_link/jdk/${version}/x64"
             code=000
             for _ in 1 2 3; do

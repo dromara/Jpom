@@ -368,9 +368,29 @@ public class JpomManifest {
      */
     public static File getRunPath() {
         URL location = ClassUtil.getLocation(JpomApplication.getAppClass());
-        String file = location.getFile();
+        return FileUtil.file(parseRunPath(location.toString()));
+    }
+
+    /**
+     * 从 class 位置 URL 解析 jar（或 classes 目录）路径。
+     * <p>
+     * 兼容 Spring Boot 可执行 jar 的嵌套 URL：
+     * </p>
+     * <ul>
+     *     <li>Boot 2.x/3.x：{@code jar:file:/path/app.jar!/BOOT-INF/classes!/org/...}</li>
+     *     <li>Boot 4.x：{@code jar:nested:/path/app.jar/!BOOT-INF/classes/!/org/...}（嵌套 URL 协议改为 nested）</li>
+     * </ul>
+     *
+     * @param location class 位置 URL 字符串
+     * @return jar 文件（或 classes 目录）路径
+     */
+    static String parseRunPath(String location) {
+        String file = StrUtil.nullToEmpty(location);
+        file = StrUtil.removePrefix(file, "jar:");
+        file = StrUtil.removePrefix(file, "nested:");
+        file = StrUtil.removePrefix(file, "file:");
         String before = StrUtil.subBefore(file, "!", false);
-        return FileUtil.file(before);
+        return StrUtil.removeSuffix(before, "/");
     }
 
     /**

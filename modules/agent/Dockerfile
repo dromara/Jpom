@@ -8,7 +8,7 @@
 # See the Mulan PSL v2 for more details.
 #
 
-FROM maven:3.9.6-eclipse-temurin-8 as builder
+FROM maven:3.10.3-eclipse-temurin-25 as builder
 WORKDIR /target/dependency
 COPY . .
 
@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.m2 sh ./script/replaceVersion.sh ${USE_JPOM
 
 RUN --mount=type=cache,target=/root/.m2 mvn -B -e -T 1C clean package -pl modules/agent -am -Dmaven.test.skip=true -Dmaven.compile.fork=true -s script/settings.xml
 
-FROM openjdk:8
+FROM eclipse-temurin:25-jre
 ARG BUILD_DATE
 ARG JPOM_VERSION
 ARG TEMP_VERSION=""

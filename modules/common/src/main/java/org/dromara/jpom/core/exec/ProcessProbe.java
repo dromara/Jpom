@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 进程探针：pid 获取、子孙进程枚举、存活判断、信号发送（JDK 8 实现）
+ * 进程探针：pid 获取、子孙进程枚举、存活判断、信号发送
  * <p>
  * 与 {@link ProcessTree} 的分工：本类只做「读」与「发信号」，不决定终止策略——
  * 策略（进程组还是逐 pid、宽限期多久、何时补刀）全部在 {@link ProcessTree}，

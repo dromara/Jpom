@@ -36,7 +36,7 @@
       <img src="https://app.codacy.com/project/badge/Grade/843b953f1446449c9a075e44ea778336" alt="Codacy grade">
     </a>
     <a target="_blank" href="https://jpom.top/">
-        <img src="https://img.shields.io/badge/JDK-1.8.0_40+-green.svg" alt="JDK 8+">
+        <img src="https://img.shields.io/badge/JDK-25+-green.svg" alt="JDK 25+">
     </a>
 </p>
 
@@ -311,7 +311,7 @@ docker run -d --name jpom-server --restart=always -p 2122:2122 \
 <a name="install-build"></a>
 ### Option 4: ⌨️ Build from source
 
-**Requirements**: JDK 8, Maven 3.6+, Node.js 18.
+**Requirements**: JDK 25, Maven 3.6+, Node.js 18.
 
 > ⚠️ The build order must not be reversed: build the frontend first, then package the backend; otherwise the management page will return 404 or display stale pages.
 
