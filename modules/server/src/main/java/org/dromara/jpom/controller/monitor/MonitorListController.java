@@ -15,16 +15,23 @@ import cn.hutool.core.lang.Validator;
 import cn.hutool.core.util.EnumUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.db.Entity;
+import cn.hutool.db.sql.Condition;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSON;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.common.validator.ValidatorItem;
 import org.dromara.jpom.common.validator.ValidatorRule;
+import org.dromara.jpom.dialect.DialectUtil;
 import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.MonitorModel;
 import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.monitor.MonitorCheckResult;
+import org.dromara.jpom.monitor.MonitorChecker;
+import org.dromara.jpom.monitor.MonitorCheckerRegistry;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
@@ -39,7 +46,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -53,19 +64,26 @@ import java.util.concurrent.TimeUnit;
 @Feature(cls = ClassFeature.MONITOR)
 public class MonitorListController extends BaseServerController {
 
+    private static final int TEST_RATE_LIMIT_PER_MINUTE = 30;
+    private static final long TEST_RATE_WINDOW_MILLIS = TimeUnit.MINUTES.toMillis(1);
+
     private final MonitorService monitorService;
     private final DbMonitorNotifyLogService dbMonitorNotifyLogService;
     private final UserService userService;
     private final ProjectInfoCacheService projectInfoCacheService;
+    private final MonitorCheckerRegistry monitorCheckerRegistry;
+    private final Map<String, TestRateWindow> testRateWindows = new ConcurrentHashMap<>();
 
     public MonitorListController(MonitorService monitorService,
                                  DbMonitorNotifyLogService dbMonitorNotifyLogService,
                                  UserService userService,
-                                 ProjectInfoCacheService projectInfoCacheService) {
+                                 ProjectInfoCacheService projectInfoCacheService,
+                                 MonitorCheckerRegistry monitorCheckerRegistry) {
         this.monitorService = monitorService;
         this.dbMonitorNotifyLogService = dbMonitorNotifyLogService;
         this.userService = userService;
         this.projectInfoCacheService = projectInfoCacheService;
+        this.monitorCheckerRegistry = monitorCheckerRegistry;
     }
 
     /**
@@ -76,7 +94,16 @@ public class MonitorListController extends BaseServerController {
     @RequestMapping(value = "getMonitorList", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<MonitorModel>> getMonitorList(HttpServletRequest request) {
-        PageResultDto<MonitorModel> pageResultDto = monitorService.listPage(request);
+        PageResultDto<MonitorModel> pageResultDto = monitorService.listPageByMonitorType(request);
+        List<MonitorModel> result = pageResultDto.getResult();
+        if (result != null) {
+            for (MonitorModel monitorModel : result) {
+                if (StrUtil.isBlank(monitorModel.getMonitorType())) {
+                    // 老数据没有类型字段，按项目监控返回
+                    monitorModel.setMonitorType(MonitorModel.MonitorType.project.name());
+                }
+            }
+        }
         return JsonMessage.success("", pageResultDto);
     }
 
@@ -117,28 +144,41 @@ public class MonitorListController extends BaseServerController {
                                               String useLanguage,
                                               Integer silenceTime,
                                               String silenceUnit,
+                                              String monitorType,
+                                              String targets,
                                               HttpServletRequest request) {
         String status = getParameter("status");
         String autoRestart = getParameter("autoRestart");
+        MonitorModel.MonitorType type = MonitorModel.MonitorType.of(monitorType);
 
         JSONArray jsonArray = JSONArray.parseArray(notifyUser);
-//		List<String> notifyUsers = jsonArray.toJavaList(String.class);
-        List<String> notifyUserList = jsonArray.toJavaList(String.class);
+        List<String> notifyUserList = jsonArray == null ? null : jsonArray.toJavaList(String.class);
         if (CollUtil.isNotEmpty(notifyUserList)) {
             for (String userId : notifyUserList) {
                 Assert.state(userService.exists(new UserModel(userId)), I18nMessageUtil.get("i18n.no_user_specified.6650") + userId);
             }
         }
-        String projects = getParameter("projects");
-        JSONArray projectsArray = JSONArray.parseArray(projects);
-        List<MonitorModel.NodeProject> nodeProjects = projectsArray.toJavaList(MonitorModel.NodeProject.class);
-        Assert.notEmpty(nodeProjects, I18nMessageUtil.get("i18n.at_least_one_node_required.a290"));
-        for (MonitorModel.NodeProject nodeProject : nodeProjects) {
-            Assert.notEmpty(nodeProject.getProjects(), I18nMessageUtil.get("i18n.at_least_one_project_required.2bbd"));
-            for (String project : nodeProject.getProjects()) {
-                boolean exists = projectInfoCacheService.exists(nodeProject.getNode(), project);
-                Assert.state(exists, I18nMessageUtil.get("i18n.no_project_specified.0076") + project);
+        List<MonitorModel.NodeProject> nodeProjects = null;
+        List<MonitorModel.MonitorTarget> monitorTargets = null;
+        if (type == MonitorModel.MonitorType.project) {
+            String projects = getParameter("projects");
+            JSONArray projectsArray = JSONArray.parseArray(projects);
+            nodeProjects = projectsArray == null ? null : projectsArray.toJavaList(MonitorModel.NodeProject.class);
+            Assert.notEmpty(nodeProjects, I18nMessageUtil.get("i18n.at_least_one_node_required.a290"));
+            for (MonitorModel.NodeProject nodeProject : nodeProjects) {
+                Assert.notEmpty(nodeProject.getProjects(), I18nMessageUtil.get("i18n.at_least_one_project_required.2bbd"));
+                for (String project : nodeProject.getProjects()) {
+                    boolean exists = projectInfoCacheService.exists(nodeProject.getNode(), project);
+                    Assert.state(exists, I18nMessageUtil.get("i18n.no_project_specified.0076") + project);
+                }
             }
+        } else {
+            try {
+                monitorTargets = JSONArray.parseArray(targets, MonitorModel.MonitorTarget.class);
+            } catch (Exception e) {
+                throw new IllegalArgumentException(I18nMessageUtil.get("i18n.monitor_target_format_invalid.c81a"));
+            }
+            Assert.notEmpty(monitorTargets, I18nMessageUtil.get("i18n.monitor_targets_required.82c9"));
         }
         //
         // 设置参数
@@ -150,10 +190,11 @@ public class MonitorListController extends BaseServerController {
         boolean start = "on".equalsIgnoreCase(status);
         MonitorModel monitorModel;
         if (StrUtil.isEmpty(id)) {
-            // 新增监控
+            // 新增监控：绑定当前请求工作空间，后续校验与检测均按该工作空间隔离
             monitorModel = new MonitorModel();
+            monitorModel.setWorkspaceId(monitorService.getCheckUserWorkspace(request));
         } else {
-            // 编辑监控：按当前工作空间校验归属，避免跨工作空间编辑其它空间的监控
+            // 编辑监控：按当前工作空间校验归属，沿用数据已有的 workspaceId，避免被请求头改写
             monitorModel = monitorService.getByKey(id, request);
             Assert.notNull(monitorModel, I18nMessageUtil.get("i18n.no_corresponding_data.4703"));
         }
@@ -166,7 +207,16 @@ public class MonitorListController extends BaseServerController {
         // 监控定时执行同样属于「让它自己跑」：表达式变更要求执行权限
         this.requireExecuteForScheduledExecution(request, execCron, monitorModel.getExecCron());
         monitorModel.setExecCron(this.checkCron(execCron));
-        monitorModel.projects(nodeProjects);
+        monitorModel.setMonitorType(type.name());
+        if (type == MonitorModel.MonitorType.project) {
+            monitorModel.projects(nodeProjects);
+            monitorModel.targets(null);
+        } else {
+            monitorModel.projects(null);
+            monitorModel.targets(monitorTargets);
+            // 类型化目标校验：不合法配置直接拒绝保存
+            monitorCheckerRegistry.get(type).validate(monitorModel);
+        }
         monitorModel.setStatus(start);
         monitorModel.setWebhook(webhook);
         monitorModel.setUseLanguage(useLanguage);
@@ -185,6 +235,105 @@ public class MonitorListController extends BaseServerController {
         }
 
         monitorService.updateById(monitorModel, request);
+        // 通用更新会忽略 null 字段，切换类型后需显式清空另一侧字段
+        String clearField = type == MonitorModel.MonitorType.project ? "targets" : "projects";
+        this.clearMonitorField(monitorModel.getId(), monitorService.getCheckUserWorkspace(request), clearField);
         return JsonMessage.success(I18nMessageUtil.get("i18n.modify_success.69be"));
+    }
+
+    /**
+     * 清空监控的指定字段
+     *
+     * @param id          监控 id
+     * @param workspaceId 工作空间 id
+     * @param fieldName   字段名
+     */
+    private void clearMonitorField(String id, String workspaceId, String fieldName) {
+        Entity update = Entity.create();
+        update.set(DialectUtil.wrapField(fieldName), null);
+        Entity where = Entity.create();
+        String idField = DialectUtil.wrapField("id");
+        where.set(idField, new Condition(idField, "=", id));
+        String workspaceField = DialectUtil.wrapField("workspaceId");
+        where.set(workspaceField, new Condition(workspaceField, "=", workspaceId));
+        monitorService.update(update, where);
+    }
+
+    /**
+     * 立即检测单个监控目标（不落库、不改告警状态、不写检测历史）
+     *
+     * @param monitorType 监控类型
+     * @param target      单个目标 JSON
+     * @param request     请求
+     * @return 检测结果
+     */
+    @RequestMapping(value = "testMonitorTarget", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.EDIT)
+    public IJsonMessage<Map<String, Object>> testMonitorTarget(String monitorType,
+                                                               String target,
+                                                               HttpServletRequest request) {
+        MonitorModel.MonitorType type = MonitorModel.MonitorType.of(monitorType);
+        if (type == MonitorModel.MonitorType.project) {
+            return JsonMessage.fail(I18nMessageUtil.get("i18n.monitor_detect_not_supported.2881"));
+        }
+        String workspaceId = monitorService.getCheckUserWorkspace(request);
+        if (!this.tryAcquireTestRate(workspaceId)) {
+            return JsonMessage.fail(I18nMessageUtil.get("i18n.monitor_detect_too_frequent.68db"));
+        }
+        MonitorModel.MonitorTarget monitorTarget;
+        try {
+            monitorTarget = JSON.parseObject(target, MonitorModel.MonitorTarget.class);
+        } catch (Exception e) {
+            return JsonMessage.fail(I18nMessageUtil.get("i18n.monitor_target_format_invalid.c81a"));
+        }
+        if (monitorTarget == null) {
+            return JsonMessage.fail(I18nMessageUtil.get("i18n.monitor_target_format_invalid.c81a"));
+        }
+        MonitorModel monitorModel = new MonitorModel();
+        monitorModel.setWorkspaceId(workspaceId);
+        monitorModel.setMonitorType(type.name());
+        monitorModel.targets(Collections.singletonList(monitorTarget));
+        MonitorChecker checker = monitorCheckerRegistry.get(type);
+        checker.validate(monitorModel);
+        List<MonitorCheckResult> results = checker.check(monitorModel);
+        if (CollUtil.isEmpty(results)) {
+            return JsonMessage.fail(I18nMessageUtil.get("i18n.monitor_detect_failed.186d"));
+        }
+        MonitorCheckResult result = results.get(0);
+        Map<String, Object> data = new HashMap<>(8);
+        data.put("targetKey", result.getTargetKey());
+        data.put("targetName", result.getTargetName());
+        data.put("ok", result.isOk());
+        data.put("title", result.getTitle());
+        data.put("content", result.getContent());
+        data.put("metrics", result.getMetrics());
+        return JsonMessage.success("", data);
+    }
+
+    /**
+     * 立即检测按工作空间限频（30 次/分钟）
+     *
+     * @param workspaceId 工作空间 ID
+     * @return true 允许本次检测
+     */
+    private boolean tryAcquireTestRate(String workspaceId) {
+        TestRateWindow window = testRateWindows.computeIfAbsent(workspaceId, key -> new TestRateWindow());
+        synchronized (window) {
+            long now = System.currentTimeMillis();
+            if (now - window.startTime >= TEST_RATE_WINDOW_MILLIS) {
+                window.startTime = now;
+                window.count = 0;
+            }
+            if (window.count >= TEST_RATE_LIMIT_PER_MINUTE) {
+                return false;
+            }
+            window.count++;
+            return true;
+        }
+    }
+
+    private static class TestRateWindow {
+        private long startTime;
+        private int count;
     }
 }

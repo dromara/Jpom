@@ -286,6 +286,8 @@ public class ProjectManageControl extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<ProjectInfoCacheModel>> getProjectInfo(HttpServletRequest request) {
         PageResultDto<ProjectInfoCacheModel> modelPageResultDto = projectInfoCacheService.listPage(request);
+        // 触发器 token 是免登录凭据，不随列表元数据下发
+        modelPageResultDto.each(item -> item.setTriggerToken(null));
         return JsonMessage.success("", modelPageResultDto);
     }
 

@@ -86,6 +86,104 @@ export function getMonitorLogList(params) {
 }
 
 /**
+ * 立即检测单个监控目标（不入库、不改告警状态）
+ * @param {
+ *  monitorType: 监控类型 project/http/ssl/port/node
+ *  target: 单个目标 JSON 字符串
+ * } params
+ */
+export function testMonitorTarget(params) {
+  return axios({
+    url: '/monitor/testMonitorTarget',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 监控检测历史（分页）
+ * @param {
+ *  page: 页码
+ *  limit: 每页条数
+ *  monitorId: 监控 ID
+ *  monitorType: 监控类型
+ *  targetKey: 目标标识
+ *  status: 状态 1 正常 0 异常
+ *  startTime: 开始时间（毫秒时间戳）
+ *  endTime: 结束时间（毫秒时间戳）
+ * } params
+ */
+export function getMonitorCheckLog(params) {
+  return axios({
+    url: '/monitor/getMonitorCheckLog',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
+ * 监控检测曲线数据（按时间升序）
+ * @param {
+ *  monitorId: 监控 ID
+ *  targetKey: 目标标识（可选）
+ *  hours: 最近 N 小时（默认 24，最大 168）
+ * } params
+ */
+export function getMonitorCheckChart(params) {
+  return axios({
+    url: '/monitor/getMonitorCheckChart',
+    method: 'post',
+    data: params
+  })
+}
+
+/** 监控类型与展示文案的 i18n key 映射（空/未知按 project 处理） */
+export const MONITOR_TYPE_I18N = {
+  project: 'i18n_d2ff1a1655',
+  http: 'i18n_f6f8c2221d',
+  ssl: 'i18n_bcbdb02617',
+  port: 'i18n_4bc3fb4b21',
+  node: 'i18n_45215e93e2'
+}
+
+/** 归一化监控类型：空/未知返回 project */
+export function normalizeMonitorType(monitorType) {
+  return MONITOR_TYPE_I18N[monitorType] ? monitorType : 'project'
+}
+
+/** 解析目标 JSON（非法或空返回空数组） */
+export function parseMonitorTargets(targets) {
+  if (!targets) {
+    return []
+  }
+  try {
+    const list = typeof targets === 'string' ? JSON.parse(targets) : targets
+    return Array.isArray(list) ? list : []
+  } catch (e) {
+    return []
+  }
+}
+
+/** 计算目标标识（与检测历史记录里的 targetKey 对齐） */
+export function monitorTargetKey(monitorType, target) {
+  if (!target) {
+    return ''
+  }
+  switch (normalizeMonitorType(monitorType)) {
+    case 'http':
+      return target.url || ''
+    case 'ssl':
+      return `${target.host || ''}:${target.port || 443}`
+    case 'port':
+      return `${target.host || ''}:${target.port || 80}`
+    case 'node':
+      return target.nodeId || ''
+    default:
+      return ''
+  }
+}
+
+/**
  * 操作监控日志列表
  */
 export function getMonitorOperateLogList() {

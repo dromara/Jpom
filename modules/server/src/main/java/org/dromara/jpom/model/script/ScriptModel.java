@@ -11,6 +11,8 @@ package org.dromara.jpom.model.script;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.dromara.jpom.JpomApplication;
@@ -59,6 +61,8 @@ public class ScriptModel extends BaseWorkspaceModel {
     /**
      * 触发器 token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
 
     public void setDefArgs(String defArgs) {

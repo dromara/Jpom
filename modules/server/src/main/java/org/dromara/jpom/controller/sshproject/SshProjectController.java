@@ -110,6 +110,8 @@ public class SshProjectController extends BaseServerController {
         String workspaceId = sshProjectService.getCheckUserWorkspace(request);
         BaseDbService.putForcedFilter(paramMap, "workspaceId", workspaceId);
         PageResultDto<SshProjectModel> page = sshProjectService.listPage(paramMap);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+        page.each(item -> item.setTriggerToken(null));
         sshProjectService.fillSshName(page.getResult());
         return JsonMessage.success("", page);
     }
@@ -126,6 +128,8 @@ public class SshProjectController extends BaseServerController {
     public IJsonMessage<SshProjectModel> item(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.ssh_project_not_exist.5d18") String id,
                                               HttpServletRequest request) {
         SshProjectModel item = sshProjectService.getItem(id, request);
+        // 触发器 token 不随详情元数据下发
+        item.setTriggerToken(null);
         sshProjectService.fillSshName(Collections.singletonList(item));
         return JsonMessage.success("", item);
     }
@@ -140,6 +144,28 @@ public class SshProjectController extends BaseServerController {
     @PostMapping(value = "save", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.EDIT)
     public IJsonMessage<String> save(SshProjectModel model, HttpServletRequest request) {
+        boolean incomingAutoStart = Boolean.TRUE.equals(model.getAutoStart());
+        if (StrUtil.isNotEmpty(model.getId())) {
+            SshProjectModel current = sshProjectService.getByKey(model.getId(), request);
+            if (current != null) {
+                boolean currentAutoStart = Boolean.TRUE.equals(current.getAutoStart());
+                // 开关自动启动本身是开启自动执行路径，与定时表达式「从无到有」同一口径
+                boolean enablingAutoStart = !currentAutoStart && incomingAutoStart;
+                boolean autoRunnable = currentAutoStart || incomingAutoStart || StrUtil.isNotEmpty(current.getTriggerToken());
+                boolean contentChanged = !StrUtil.equals(StrUtil.trimToNull(current.getDslContent()), StrUtil.trimToNull(model.getDslContent()))
+                    || !StrUtil.equals(current.getTemplateKey(), model.getTemplateKey())
+                    || !StrUtil.equals(StrUtil.trimToNull(current.getPath()), StrUtil.trimToNull(model.getPath()))
+                    || !StrUtil.equals(current.getSshId(), StrUtil.emptyToDefault(model.getSshId(), current.getSshId()))
+                    || !StrUtil.equals(current.getMachineSshId(), StrUtil.emptyToDefault(model.getMachineSshId(), current.getMachineSshId()));
+                if (enablingAutoStart) {
+                    contentChanged = true;
+                }
+                this.requireExecuteForAutoRunnableContent(request, autoRunnable, contentChanged);
+            }
+        } else if (incomingAutoStart) {
+            // 新建 autoStart 项目：自动启动任务随后会执行其 start 钩子，创建即需执行权限
+            this.requireExecuteForAutoRunnableContent(request, true, true);
+        }
         sshProjectService.saveItem(model, request);
         return JsonMessage.success(I18nMessageUtil.get("i18n.operation_succeeded.3313"));
     }

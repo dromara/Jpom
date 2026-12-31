@@ -10,6 +10,8 @@
 package org.dromara.jpom.model.data;
 
 import cn.hutool.core.annotation.PropIgnore;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -84,6 +86,8 @@ public class BuildInfoModel extends BaseGroupModel {
     /**
      * 触发器token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
     /**
      * 额外信息，JSON 字符串格式

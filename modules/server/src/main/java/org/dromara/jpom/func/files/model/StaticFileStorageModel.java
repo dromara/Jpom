@@ -11,6 +11,8 @@ package org.dromara.jpom.func.files.model;
 
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -88,6 +90,8 @@ public class StaticFileStorageModel extends BaseUserModifyDbModel implements IFi
     /**
      * 触发器 token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
 
     @Override

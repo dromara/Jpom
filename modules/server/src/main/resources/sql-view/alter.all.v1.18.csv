@@ -1,0 +1,8 @@
+alterType,tableName,name,type,len,defaultValue,comment,notNull
+ADD,MONITOR_INFO,monitorType,String,20,,监控类型名称(project/http/ssl/port/node)，空=项目监控,false
+ADD,MONITOR_INFO,targets,TEXT,,,非项目监控的目标列表JSON,false
+ADD,MONITOR_INFO,lastCheckTime,Long,,,最近一次检测时间,false
+ADD,MONITOR_INFO,lastCheckResult,String,500,,最近一次检测结果摘要,false
+ADD,MONITORNOTIFYLOG,monitorType,String,20,,监控类型,false
+ADD,MONITORNOTIFYLOG,targetKey,String,500,,监控目标标识,false
+ADD,MONITORNOTIFYLOG,targetName,String,200,,监控目标名称,false

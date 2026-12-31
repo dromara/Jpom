@@ -1,0 +1,14 @@
+tableName,name,type,len,defaultValue,notNull,primaryKey,comment,tableComment
+MONITOR_CHECK_LOG,id,String,50,,true,true,id,监控检测历史记录
+MONITOR_CHECK_LOG,createTimeMillis,Long,,,false,false,数据创建时间,
+MONITOR_CHECK_LOG,modifyTimeMillis,Long,,,false,false,数据修改时间,
+MONITOR_CHECK_LOG,modifyUser,String,50,,false,false,修改人,
+MONITOR_CHECK_LOG,workspaceId,String,50,,false,false,所属工作空间,
+MONITOR_CHECK_LOG,monitorId,String,50,,false,false,监控ID,
+MONITOR_CHECK_LOG,monitorType,String,20,,false,false,监控类型名称(project/http/ssl/port/node),
+MONITOR_CHECK_LOG,targetKey,String,500,,false,false,监控目标标识,
+MONITOR_CHECK_LOG,targetName,String,200,,false,false,监控目标名称,
+MONITOR_CHECK_LOG,status,TINYINT,,,false,false,检测状态 1 正常 0 异常,
+MONITOR_CHECK_LOG,summary,String,500,,false,false,检测结果摘要,
+MONITOR_CHECK_LOG,metrics,TEXT,,,false,false,指标JSON,
+MONITOR_CHECK_LOG,checkTime,Long,,,false,false,检测时间毫秒,

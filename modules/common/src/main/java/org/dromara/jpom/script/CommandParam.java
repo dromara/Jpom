@@ -134,6 +134,21 @@ public class CommandParam extends BaseJsonModel {
             }).orElse(StrUtil.EMPTY);
     }
 
+    /**
+     * 判断两份默认参数是否等价
+     * <p>
+     * 历史数据与不同入口的存储写法不一致：空值可能是 null、空串或 {@code []}，旧版逐行数据与 JSON 数组也可能等价。
+     * 统一按落库前的归一化口径（{@link #convertToParam(String)}）比较，避免「内容未变」被误判为变更。
+     * </p>
+     *
+     * @param left  待比较的默认参数
+     * @param right 待比较的默认参数
+     * @return true 表示等价
+     */
+    public static boolean sameDefArgs(String left, String right) {
+        return StrUtil.equals(convertToParam(left), convertToParam(right));
+    }
+
     public static List<CommandParam> convertLineStr(String defArgs) {
         List<String> list = StrUtil.splitTrim(defArgs, StrUtil.SPACE);
         return Optional.ofNullable(list)

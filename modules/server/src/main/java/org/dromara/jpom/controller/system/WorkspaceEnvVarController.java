@@ -79,6 +79,8 @@ public class WorkspaceEnvVarController extends BaseServerController {
     public IJsonMessage<PageResultDto<WorkspaceEnvVarModel>> list(HttpServletRequest request) {
         PageResultDto<WorkspaceEnvVarModel> listPage = workspaceEnvVarService.listPage(request);
         listPage.each(workspaceEnvVarModel -> {
+            // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 单独签发
+            workspaceEnvVarModel.setTriggerToken(null);
             Integer privacy = workspaceEnvVarModel.getPrivacy();
             if (privacy != null && privacy == 1) {
                 workspaceEnvVarModel.setValue(StrUtil.EMPTY);
@@ -97,6 +99,7 @@ public class WorkspaceEnvVarController extends BaseServerController {
     public IJsonMessage<List<WorkspaceEnvVarModel>> allList(HttpServletRequest request) {
         List<WorkspaceEnvVarModel> list = workspaceEnvVarService.listByWorkspace(request);
         list.forEach(workspaceEnvVarModel -> {
+            workspaceEnvVarModel.setTriggerToken(null);
             Integer privacy = workspaceEnvVarModel.getPrivacy();
             if (privacy != null && privacy == 1) {
                 workspaceEnvVarModel.setValue(StrUtil.EMPTY);

@@ -8,6 +8,8 @@
  * See the Mulan PSL v2 for more details.
  */
 package org.dromara.jpom.model.data;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -52,5 +54,7 @@ public class CommandModel extends BaseWorkspaceModel {
     /**
      * 触发器 token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
 }

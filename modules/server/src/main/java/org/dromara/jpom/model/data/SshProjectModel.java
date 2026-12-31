@@ -10,6 +10,8 @@
 package org.dromara.jpom.model.data;
 
 import cn.hutool.core.annotation.PropIgnore;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.dromara.jpom.db.TableName;
@@ -68,6 +70,8 @@ public class SshProjectModel extends BaseWorkspaceModel {
     /**
      * 触发器 token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
     /**
      * 排序

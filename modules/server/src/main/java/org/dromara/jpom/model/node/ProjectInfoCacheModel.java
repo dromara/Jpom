@@ -8,6 +8,8 @@
  * See the Mulan PSL v2 for more details.
  */
 package org.dromara.jpom.model.node;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -81,6 +83,8 @@ public class ProjectInfoCacheModel extends BaseNodeGroupModel {
     /**
      * 触发器 token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
 
     @Override
