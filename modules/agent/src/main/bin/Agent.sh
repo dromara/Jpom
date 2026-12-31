@@ -91,7 +91,7 @@ function checkJavaVersion() {
     ''|*[!0-9]*) ;;
     *)
       if [ "$java_major" -lt 25 ]; then
-        errorExit "Jpom requires JDK 25 or later, but current Java is ${java_version}. Please install JDK 25+ and point JAVA_HOME/PATH to it. 需要 JDK 25 或更高版本，请安装后重启。"
+        errorExit "Jpom requires JDK 25 or later, but current Java is ${java_version}. Please install JDK 25+ and point JAVA_HOME/PATH to it. 需要 JDK 25 或更高版本，请安装后重启。需要 JDK 25 或更高版本，請安裝後重新啟動。"
       fi
       ;;
   esac

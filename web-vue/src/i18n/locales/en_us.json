@@ -3705,5 +3705,6 @@
   "i18n_73e82552c8": "Target",
   "i18n_cbf87d062f": "Add target",
   "i18n_b5688eb85e": "This account lacks the \"Edit\" permission in the current workspace and cannot edit monitors. Contact an administrator to grant the \"Edit\" permission.",
-  "i18n_f5600d49f9": "This account lacks the \"Delete\" permission in the current workspace and cannot delete monitors. Contact an administrator to grant the \"Delete\" permission."
+  "i18n_f5600d49f9": "This account lacks the \"Delete\" permission in the current workspace and cannot delete monitors. Contact an administrator to grant the \"Delete\" permission.",
+  "i18n_jdk25_upgrade_requirement": "Starting from 2.11.17.3, JDK 25 is required: install JDK 25 on the server and all Java agent nodes before upgrading, otherwise the service will fail to start"
 }

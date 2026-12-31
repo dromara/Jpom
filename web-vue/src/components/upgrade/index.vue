@@ -11,6 +11,12 @@
 -->
 <template>
   <div>
+    <a-alert
+      style="margin-bottom: 12px"
+      type="warning"
+      show-icon
+      :message="$t('i18n_jdk25_upgrade_requirement')"
+    />
     <a-timeline>
       <a-timeline-item>
         <span

@@ -61,6 +61,7 @@ if "%JPOM_JAVA_MAJOR%"=="1" for /f "tokens=2 delims=." %%m in ("%JPOM_JAVA_VERSI
 if not "%JPOM_JAVA_MAJOR%"=="" if %JPOM_JAVA_MAJOR% LSS 25 (
     echo [ERROR] Jpom requires JDK 25 or later, but current Java is %JPOM_JAVA_VERSION%. Please install JDK 25+ and point JAVA_HOME/PATH to it.
     echo [ERROR] 需要 JDK 25 或更高版本，请安装后重启。
+    echo [ERROR] 需要 JDK 25 或更高版本，請安裝後重新啟動。
     exit /b 1
 )
 set JAVA_OPTS= %JAVA_OPTS% --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED
