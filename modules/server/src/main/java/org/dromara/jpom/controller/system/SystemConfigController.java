@@ -103,7 +103,14 @@ public class SystemConfigController extends BaseServerController {
             try {
                 String content = IoUtil.read(resource.getInputStream(), CharsetUtil.CHARSET_UTF_8);
                 jsonObject.put("content", content);
-                jsonObject.put("file", FileUtil.getAbsolutePath(resource.getFile()));
+                String filePath;
+                try {
+                    filePath = FileUtil.getAbsolutePath(resource.getFile());
+                } catch (IOException e) {
+                    // 资源在可执行 jar 内（无文件系统路径）时 getFile() 会失败，回退为资源描述，避免整个接口 500
+                    filePath = resource.getDescription();
+                }
+                jsonObject.put("file", filePath);
                 return JsonMessage.success("", jsonObject);
             } catch (IOException e) {
                 throw Lombok.sneakyThrow(e);
