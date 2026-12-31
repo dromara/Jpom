@@ -17,7 +17,7 @@ import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
 import org.dromara.jpom.plugins.JschLogger;
 import org.dromara.jpom.ssh.JschDockerHttpClient;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 

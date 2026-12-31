@@ -26,7 +26,7 @@ import cn.hutool.core.util.EnumUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -66,8 +66,8 @@ import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
@@ -560,7 +560,7 @@ public class ProjectManageControl extends BaseServerController {
             "webHooks",
             "autoStart", "outGivingProject");
         while (true) {
-            Map<String, String> paramMap = ServletUtil.getParamMap(request);
+            Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
             // 强制空间隔离：与列表语义一致，仅导出「当前空间 + GLOBAL」，并剔除客户端同字段参数（审计 P1-2）
             BaseDbService.putForcedFilter(paramMap, "workspaceId:in",
                 workspace + StrUtil.COMMA + ServerConst.WORKSPACE_GLOBAL);

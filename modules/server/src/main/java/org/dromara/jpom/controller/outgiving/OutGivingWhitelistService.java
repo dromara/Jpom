@@ -20,7 +20,7 @@ import org.dromara.jpom.service.node.NodeService;
 import org.dromara.jpom.service.system.SystemParametersServer;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.stream.Collectors;

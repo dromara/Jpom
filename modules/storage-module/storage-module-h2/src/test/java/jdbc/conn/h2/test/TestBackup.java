@@ -11,7 +11,8 @@ package jdbc.conn.h2.test;
 
 import org.h2.tools.Backup;
 import org.h2.tools.ConvertTraceFile;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
 
@@ -19,6 +20,8 @@ import java.sql.SQLException;
  * @author bwcx_jzy
  * @since 2022/1/18
  */
+@Disabled("遗留手工脚本：依赖本机固定路径的 trace 文件")
+
 public class TestBackup {
 
 	@Test

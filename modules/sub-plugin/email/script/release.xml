@@ -27,7 +27,7 @@
 			<scope>runtime</scope>
 
 			<includes>
-				<include>com.sun.mail:javax.mail</include>
+				<include>org.eclipse.angus:angus-mail</include>
 			</includes>
 
 		</dependencySet>

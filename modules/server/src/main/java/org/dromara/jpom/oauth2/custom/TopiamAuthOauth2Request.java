@@ -43,7 +43,7 @@ public class TopiamAuthOauth2Request extends AuthDefaultRequest {
 
 
     @Override
-    protected AuthToken getAccessToken(AuthCallback authCallback) {
+    public AuthToken getAccessToken(AuthCallback authCallback) {
         String body = getAccessToken(authCallback.getCode());
         JSONObject response = JSONObject.parseObject(body);
         checkResponse(response);
@@ -57,7 +57,7 @@ public class TopiamAuthOauth2Request extends AuthDefaultRequest {
     }
 
     @Override
-    protected AuthUser getUserInfo(AuthToken authToken) {
+    public AuthUser getUserInfo(AuthToken authToken) {
         String body = doGetUserInfo(authToken);
         JSONObject result = JSONObject.parseObject(body);
         checkResponse(result);

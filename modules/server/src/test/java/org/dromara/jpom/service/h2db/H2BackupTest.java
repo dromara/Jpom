@@ -13,7 +13,7 @@ import org.dromara.jpom.ApplicationStartTest;
 import org.dromara.jpom.service.dblog.BackupInfoService;
 import org.junit.jupiter.api.Test;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * @author bwcx_jzy

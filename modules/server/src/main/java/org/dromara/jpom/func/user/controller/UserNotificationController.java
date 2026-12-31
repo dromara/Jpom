@@ -9,7 +9,7 @@
  */
 package org.dromara.jpom.func.user.controller;
 
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * @author bwcx_jzy1
@@ -67,7 +67,7 @@ public class UserNotificationController {
     @PostMapping(value = "save", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.EDIT)
     public IJsonMessage<UserNotificationDto> saveNotification(HttpServletRequest request) {
-        UserNotificationDto userNotification = ServletUtil.toBean(request, UserNotificationDto.class, true);
+        UserNotificationDto userNotification = JakartaServletUtil.toBean(request, UserNotificationDto.class, true);
         Assert.notNull(userNotification, I18nMessageUtil.get("i18n.configure_user_notification.250d"));
         userNotification.verify();
         systemParametersServer.upsert(KEY, userNotification, "");

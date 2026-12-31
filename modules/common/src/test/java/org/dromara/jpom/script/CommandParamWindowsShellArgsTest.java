@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.script;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -23,11 +23,11 @@ public class CommandParamWindowsShellArgsTest {
 
     @Test
     public void testSafeArgs() {
-        Assert.assertTrue(CommandParam.isWindowsShellSafeArg("1"));
-        Assert.assertTrue(CommandParam.isWindowsShellSafeArg("--name=value"));
-        Assert.assertTrue(CommandParam.isWindowsShellSafeArg("C:\\Program Files\\Jpom"));
-        Assert.assertTrue(CommandParam.isWindowsShellSafeArg("a b"));
-        Assert.assertTrue(CommandParam.isWindowsShellSafeArg(null));
+        Assertions.assertTrue(CommandParam.isWindowsShellSafeArg("1"));
+        Assertions.assertTrue(CommandParam.isWindowsShellSafeArg("--name=value"));
+        Assertions.assertTrue(CommandParam.isWindowsShellSafeArg("C:\\Program Files\\Jpom"));
+        Assertions.assertTrue(CommandParam.isWindowsShellSafeArg("a b"));
+        Assertions.assertTrue(CommandParam.isWindowsShellSafeArg(null));
     }
 
     @Test
@@ -35,7 +35,7 @@ public class CommandParamWindowsShellArgsTest {
         String chars = "&|<>^%!\"()\r\n\0\t\u007f";
         for (int i = 0; i < chars.length(); i++) {
             String arg = "x" + chars.charAt(i) + "y";
-            Assert.assertFalse("应拒绝元字符：" + chars.charAt(i), CommandParam.isWindowsShellSafeArg(arg));
+            Assertions.assertFalse(CommandParam.isWindowsShellSafeArg(arg), "应拒绝元字符：" + chars.charAt(i));
         }
     }
 
@@ -43,9 +43,9 @@ public class CommandParamWindowsShellArgsTest {
     public void testCheckThrowsOnInjectionArgs() {
         try {
             CommandParam.checkWindowsShellArgs(Arrays.asList("1", "&", "whoami", ">", "E:\\poc.txt"));
-            Assert.fail("含 cmd 元字符的参数必须被拒绝");
+            Assertions.fail("含 cmd 元字符的参数必须被拒绝");
         } catch (IllegalArgumentException e) {
-            Assert.assertNotNull(e.getMessage());
+            Assertions.assertNotNull(e.getMessage());
         }
     }
 
@@ -60,18 +60,18 @@ public class CommandParamWindowsShellArgsTest {
     public void testJsonArrayArgsAreParsedAndValidated() {
         String args = "[{\"value\":\"1\"},{\"value\":\"&\"},{\"value\":\"whoami\"}]";
         List<String> list = CommandParam.toCommandList(args);
-        Assert.assertEquals(Arrays.asList("1", "&", "whoami"), list);
+        Assertions.assertEquals(Arrays.asList("1", "&", "whoami"), list);
         try {
             CommandParam.checkWindowsShellArgs(list);
-            Assert.fail("JSON 数组中的元字符参数必须被拒绝");
+            Assertions.fail("JSON 数组中的元字符参数必须被拒绝");
         } catch (IllegalArgumentException e) {
-            Assert.assertNotNull(e.getMessage());
+            Assertions.assertNotNull(e.getMessage());
         }
     }
 
     @Test
     public void testParseDoesNotAlterArgsForOtherPlatforms() {
         String args = "[{\"value\":\"100%\"},{\"value\":\"a&b\"}]";
-        Assert.assertEquals(Arrays.asList("100%", "a&b"), CommandParam.toCommandList(args));
+        Assertions.assertEquals(Arrays.asList("100%", "a&b"), CommandParam.toCommandList(args));
     }
 }

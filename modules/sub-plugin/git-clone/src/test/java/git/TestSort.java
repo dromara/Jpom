@@ -13,7 +13,8 @@ import cn.hutool.core.comparator.VersionComparator;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -26,6 +27,8 @@ import java.util.stream.Collectors;
  * @author bwcx_jzy
  * @since 2023/9/15
  */
+@Disabled("遗留手工脚本：读取本机 WeChat 文件目录")
+
 public class TestSort {
 
     @Test

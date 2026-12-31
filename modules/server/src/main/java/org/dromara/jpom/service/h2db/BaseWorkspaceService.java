@@ -17,7 +17,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
 import cn.hutool.db.sql.Direction;
 import cn.hutool.db.sql.Order;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.Const;
@@ -32,7 +32,7 @@ import org.dromara.jpom.service.user.UserBindWorkspaceService;
 import org.springframework.util.Assert;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -200,7 +200,7 @@ public abstract class BaseWorkspaceService<T extends BaseWorkspaceModel> extends
     @Override
     public PageResultDto<T> listPage(HttpServletRequest request) {
         // 验证工作空间权限
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         String workspaceId = this.getCheckUserWorkspace(request);
         //Assert.hasText(workspaceId, "此接口需要传workspaceId！");
         // 强制条件优先：先剔除客户端传入的同字段参数（workspaceId:in / %workspaceId% 等），再注入服务端校验过的空间
@@ -253,7 +253,7 @@ public abstract class BaseWorkspaceService<T extends BaseWorkspaceModel> extends
     public static String getWorkspaceId(HttpServletRequest request) {
         String workspaceId = request.getParameter(Const.WORKSPACE_ID_REQ_HEADER);
         if (StrUtil.isEmpty(workspaceId)) {
-            workspaceId = ServletUtil.getHeader(request, Const.WORKSPACE_ID_REQ_HEADER, CharsetUtil.CHARSET_UTF_8);
+            workspaceId = JakartaServletUtil.getHeader(request, Const.WORKSPACE_ID_REQ_HEADER, CharsetUtil.CHARSET_UTF_8);
         }
         return StrUtil.emptyToDefault(workspaceId, Const.WORKSPACE_DEFAULT_ID);
     }

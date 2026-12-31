@@ -33,7 +33,7 @@ import org.dromara.jpom.system.JpomRuntimeException;
 import org.h2.jdbc.JdbcSQLNonTransientConnectionException;
 import org.h2.jdbc.JdbcSQLNonTransientException;
 import org.h2.mvstore.MVStoreException;
-import org.springframework.boot.autoconfigure.h2.H2ConsoleProperties;
+import org.springframework.boot.h2console.autoconfigure.H2ConsoleProperties;
 import org.springframework.util.Assert;
 
 import java.io.File;

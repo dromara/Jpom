@@ -13,9 +13,9 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
 import lombok.Lombok;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -34,13 +34,13 @@ import java.util.regex.Pattern;
  * @since 2024/6/13
  */
 @Deprecated
-@Ignore("i18n 工具链已弃用（2026-11-18）：反向还原（key→中文）会改写源码，禁止再运行")
+@Disabled("i18n 工具链已弃用（2026-11-18）：反向还原（key→中文）会改写源码，禁止再运行")
 public class RestoreI18nTest {
     private final Charset charset = CharsetUtil.CHARSET_UTF_8;
     private File rootFile;
     private File zhPropertiesFile;
 
-    @Before
+    @BeforeEach
     public void before() throws Exception {
         File file = new File("");
         String rootPath = file.getAbsolutePath();

@@ -11,7 +11,7 @@ package org.dromara.jpom.controller.sshproject;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONArray;
@@ -49,8 +49,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -99,7 +99,7 @@ public class SshProjectController extends BaseServerController {
     @PostMapping(value = "list", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<SshProjectModel>> list(HttpServletRequest request) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         // 兼容前端表格组件的 current/pageSize 命名
         if (!paramMap.containsKey("page") && paramMap.containsKey("current")) {
             paramMap.put("page", paramMap.get("current"));

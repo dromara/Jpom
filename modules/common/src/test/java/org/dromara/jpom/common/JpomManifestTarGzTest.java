@@ -12,27 +12,27 @@ package org.dromara.jpom.common;
 import cn.hutool.extra.spring.SpringUtil;
 import cn.keepbx.jpom.Type;
 import org.apache.commons.compress.compressors.gzip.GzipCompressorOutputStream;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.MessageSource;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.context.support.StaticMessageSource;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * {@link JpomManifest#zipFileFind(String, Type, String)} 发布包解析行为级测试。
@@ -45,18 +45,41 @@ import static org.junit.Assert.fail;
  */
 public class JpomManifestTarGzTest {
 
+    @TempDir
+    File temporaryFolder;
+
+    private File newFolder(String name) {
+        File folder = new File(temporaryFolder, name);
+        folder.mkdirs();
+        return folder;
+    }
+
+    private File newFile(String name) {
+        File file = new File(temporaryFolder, name);
+        try {
+            File parent = file.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+            if (!file.exists()) {
+                file.createNewFile();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return file;
+    }
+
     private static final int TAR_BLOCK_SIZE = 512;
 
     private static final byte[] JAR_CONTENT = "fake-jar-content".getBytes(StandardCharsets.UTF_8);
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     /**
      * I18nMessageUtil 的 MessageSource 为懒加载，非法包报错会用到；这里初始化一个
      * 最小 Spring 上下文并用 code 兜底，避免单测环境缺少 MessageSource 而报无关错误。
      */
-    @BeforeClass
+    @BeforeAll
     public static void initI18nContext() {
         if (SpringUtil.getApplicationContext() != null) {
             return;
@@ -71,13 +94,13 @@ public class JpomManifestTarGzTest {
 
     @Test
     public void testTarGzFindServerJar() throws IOException {
-        File packageFile = temporaryFolder.newFile("server-9.9.9-release.tar.gz");
+        File packageFile = newFile("server-9.9.9-release.tar.gz");
         writeTarGz(packageFile,
             "./conf/application.yml",
             "./lib/agent-9.9.9.jar",
             "./lib/server-9.9.9.jar",
             "./bin/Server.sh");
-        File savePath = temporaryFolder.newFolder("save-tar-gz");
+        File savePath = newFolder("save-tar-gz");
         File jarFile = JpomManifest.zipFileFind(packageFile.getAbsolutePath(), Type.Server, savePath.getAbsolutePath());
         assertEquals("server-9.9.9.jar", jarFile.getName());
         assertEquals(savePath.getAbsolutePath(), jarFile.getAbsoluteFile().getParent());
@@ -86,12 +109,12 @@ public class JpomManifestTarGzTest {
 
     @Test
     public void testTgzFindAgentJarWithoutDotPrefix() throws IOException {
-        File packageFile = temporaryFolder.newFile("agent-9.9.9-release.tgz");
+        File packageFile = newFile("agent-9.9.9-release.tgz");
         writeTarGz(packageFile,
             "conf/application.yml",
             "lib/agent-9.9.9.jar",
             "bin/Agent.sh");
-        File savePath = temporaryFolder.newFolder("save-tgz");
+        File savePath = newFolder("save-tgz");
         File jarFile = JpomManifest.zipFileFind(packageFile.getAbsolutePath(), Type.Agent, savePath.getAbsolutePath());
         assertEquals("agent-9.9.9.jar", jarFile.getName());
         assertArrayEquals(JAR_CONTENT, Files.readAllBytes(jarFile.toPath()));
@@ -99,9 +122,9 @@ public class JpomManifestTarGzTest {
 
     @Test
     public void testTarGzWithoutTargetJarThrows() throws IOException {
-        File packageFile = temporaryFolder.newFile("server-invalid-release.tar.gz");
+        File packageFile = newFile("server-invalid-release.tar.gz");
         writeTarGz(packageFile, "./conf/application.yml", "./lib/agent-9.9.9.jar");
-        File savePath = temporaryFolder.newFolder("save-invalid-tar-gz");
+        File savePath = newFolder("save-invalid-tar-gz");
         try {
             JpomManifest.zipFileFind(packageFile.getAbsolutePath(), Type.Server, savePath.getAbsolutePath());
             fail("tar.gz 中没有目标 jar 时应抛出异常");
@@ -112,9 +135,9 @@ public class JpomManifestTarGzTest {
 
     @Test
     public void testZipFindStillWorks() throws IOException {
-        File packageFile = temporaryFolder.newFile("server-8.8.8-release.zip");
+        File packageFile = newFile("server-8.8.8-release.zip");
         writeZip(packageFile, "conf/application.yml", "lib/server-8.8.8.jar");
-        File savePath = temporaryFolder.newFolder("save-zip");
+        File savePath = newFolder("save-zip");
         File jarFile = JpomManifest.zipFileFind(packageFile.getAbsolutePath(), Type.Server, savePath.getAbsolutePath());
         assertEquals("server-8.8.8.jar", jarFile.getName());
         assertArrayEquals(JAR_CONTENT, Files.readAllBytes(jarFile.toPath()));
@@ -122,21 +145,21 @@ public class JpomManifestTarGzTest {
 
     @Test
     public void testJarFileReturnedDirectly() throws IOException {
-        File jarFile = temporaryFolder.newFile("server-9.9.9.jar");
+        File jarFile = newFile("server-9.9.9.jar");
         Files.write(jarFile.toPath(), JAR_CONTENT);
         File result = JpomManifest.zipFileFind(jarFile.getAbsolutePath(), Type.Server,
-            temporaryFolder.newFolder("save-jar").getAbsolutePath());
+            newFolder("save-jar").getAbsolutePath());
         assertTrue(result.isFile());
         assertEquals(jarFile.getAbsolutePath(), result.getAbsolutePath());
     }
 
     @Test
     public void testUnsupportedPackageThrows() throws IOException {
-        File packageFile = temporaryFolder.newFile("server-9.9.9-release.rar");
+        File packageFile = newFile("server-9.9.9-release.rar");
         Files.write(packageFile.toPath(), JAR_CONTENT);
         try {
             JpomManifest.zipFileFind(packageFile.getAbsolutePath(), Type.Server,
-                temporaryFolder.newFolder("save-rar").getAbsolutePath());
+                newFolder("save-rar").getAbsolutePath());
             fail("不支持的安装包扩展名应抛出异常");
         } catch (IllegalArgumentException e) {
             assertFalse(e.getMessage().isEmpty());

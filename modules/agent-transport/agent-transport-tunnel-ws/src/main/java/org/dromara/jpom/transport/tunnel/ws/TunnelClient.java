@@ -188,7 +188,7 @@ public class TunnelClient {
             String url = normalizeUrl(options.getServerUrl());
             helloLatch = new CountDownLatch(1);
             ClientHandler handler = new ClientHandler();
-            this.webSocketClient.doHandshake(handler, handshakeHeaders(), URI.create(url))
+            this.webSocketClient.execute(handler, handshakeHeaders(), URI.create(url))
                 .get(options.getTimeoutSeconds(), TimeUnit.SECONDS);
             CountDownLatch latch = helloLatch;
             if (latch == null || !latch.await(options.getTimeoutSeconds(), TimeUnit.SECONDS)) {

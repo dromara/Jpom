@@ -13,7 +13,7 @@ import java.util.Collections;
 import org.dromara.jpom.service.h2db.BaseDbService;
 import cn.hutool.core.lang.RegexPool;
 import cn.hutool.core.util.ReUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
@@ -49,7 +49,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,7 +110,7 @@ public class WhitelistManageController extends BaseServerController {
         }
         // 指定工作空间（含 GLOBAL 全局基线）：先按「当前用户是否有该空间权限」校验，再强制过滤（独立验收 D2）
         whitelistGrantServer.checkUserWorkspace(workspaceId);
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         BaseDbService.putForcedFilter(paramMap, "workspaceId", workspaceId);
         return JsonMessage.success("", whitelistGrantServer.listPage(paramMap, true));
     }

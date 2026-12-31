@@ -24,8 +24,6 @@
     <artifactId>storage-module-h2</artifactId>
 
     <properties>
-        <maven.compiler.source>8</maven.compiler.source>
-        <maven.compiler.target>8</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -46,6 +44,10 @@
             <artifactId>common</artifactId>
             <scope>provided</scope>
             <version>${project.version}</version>
+        </dependency>
+            <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-h2console</artifactId>
         </dependency>
     </dependencies>
 

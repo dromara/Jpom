@@ -9,7 +9,8 @@
  */
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +21,8 @@ import java.util.stream.Collectors;
  * @author bwcx_jzy
  * @since 2022/6/10
  */
+@Disabled("遗留手工脚本：依赖本机固定路径的 SQL 备份文件")
+
 public class TestH2Sql {
 
     @Test

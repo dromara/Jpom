@@ -21,7 +21,8 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.transport.RemoteConfig;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,6 +37,8 @@ import java.util.*;
  * @author bwcx_jzy
  * @since 2019/7/9
  **/
+@Disabled("遗留手工脚本：硬编码本机 Windows 路径与真实 Gitee 仓库/凭证")
+
 public class TestGit {
 
     @Test

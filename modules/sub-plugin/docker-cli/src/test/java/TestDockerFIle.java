@@ -17,20 +17,23 @@ import com.github.dockerjava.core.DockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 /**
  * @author bwcx_jzy
  * @since 2022/1/27
  */
+@Disabled("遗留手工脚本：依赖本机 Docker daemon/远端镜像仓库，无法在自动化环境稳定运行")
+
 public class TestDockerFIle {
 
 	private DockerClient dockerClient;
 	private String containerId;
 
-	@Before
+	@BeforeEach
 	public void before() {
 		DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
 				// .withDockerHost("tcp://192.168.163.11:2376").build();

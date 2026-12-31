@@ -17,7 +17,7 @@ import com.jcraft.jsch.Channel;
 import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.ChannelShell;
 import com.jcraft.jsch.Session;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.*;
 

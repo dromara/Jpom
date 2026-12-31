@@ -12,7 +12,7 @@ package org.dromara.jpom.controller.pipeline;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -48,8 +48,8 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -107,7 +107,7 @@ public class PipelineRunController extends BaseServerController {
                                           HttpServletRequest request) {
         PipelineInfoModel item = pipelineInfoService.getByKey(pipelineId, request);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         // 强制条件：流水线与工作空间都只认服务端校验后的值，客户端传的同名字段一律剔除
         BaseDbService.putForcedFilter(paramMap, "pipelineId", pipelineId);
         BaseDbService.putForcedFilter(paramMap, "workspaceId", item.getWorkspaceId());
@@ -265,7 +265,7 @@ public class PipelineRunController extends BaseServerController {
         stageId = this.normalizeStageId(stageId);
         if (StrUtil.isEmpty(stageId)) {
             if (FileUtil.isFile(logFile)) {
-                ServletUtil.write(response, logFile);
+                JakartaServletUtil.write(response, logFile);
             }
             return;
         }
@@ -328,7 +328,7 @@ public class PipelineRunController extends BaseServerController {
      * @param i18nKey  提示 key
      */
     private void writeJsonError(HttpServletResponse response, String i18nKey) {
-        ServletUtil.write(response, JsonMessage.getString(404, I18nMessageUtil.get(i18nKey)),
+        JakartaServletUtil.write(response, JsonMessage.getString(404, I18nMessageUtil.get(i18nKey)),
             MediaType.APPLICATION_JSON_VALUE);
     }
 
@@ -487,7 +487,7 @@ public class PipelineRunController extends BaseServerController {
         }
         File zip = PipelineArtifactStore.create().pack(run.getPipelineId(), run.getRunNumber(), stageId);
         if (zip == null || !FileUtil.isFile(zip)) {
-            ServletUtil.write(response, JsonMessage.getString(404,
+            JakartaServletUtil.write(response, JsonMessage.getString(404,
                 I18nMessageUtil.get("i18n.pipeline_artifact_not_found.7a41")), MediaType.APPLICATION_JSON_VALUE);
             return;
         }

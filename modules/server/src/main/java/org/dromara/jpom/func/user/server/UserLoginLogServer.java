@@ -11,7 +11,7 @@ package org.dromara.jpom.func.user.server;
 
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.http.Header;
 import org.dromara.jpom.common.ClientIpUtil;
 import org.dromara.jpom.func.ipregion.IpRegionService;
@@ -21,7 +21,7 @@ import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.service.h2db.BaseDbService;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 
@@ -53,7 +53,7 @@ public class UserLoginLogServer extends BaseDbService<UserLoginLogModel> {
      * @return page
      */
     public PageResultDto<UserLoginLogModel> listPageByUserId(HttpServletRequest request, String userId) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         // 与操作日志同口径：强制过滤，客户端不能用 modifyUser:in / %modifyUser% 叠加同字段条件
         putForcedFilter(paramMap, "modifyUser", userId);
         PageResultDto<UserLoginLogModel> page = super.listPage(paramMap);
@@ -108,7 +108,7 @@ public class UserLoginLogServer extends BaseDbService<UserLoginLogModel> {
         String ip = ClientIpUtil.resolve(request);
         userLoginLogModel.setIp(ip);
         userLoginLogModel.setIpRegion(ipRegionService.search(ip));
-        userLoginLogModel.setUserAgent(ServletUtil.getHeader(request, Header.USER_AGENT.getValue(), CharsetUtil.CHARSET_UTF_8));
+        userLoginLogModel.setUserAgent(JakartaServletUtil.getHeader(request, Header.USER_AGENT.getValue(), CharsetUtil.CHARSET_UTF_8));
         this.insert(userLoginLogModel);
     }
 

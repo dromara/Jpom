@@ -10,8 +10,8 @@
 package org.dromara.jpom.common.version;
 
 import cn.keepbx.jpom.RemoteVersion;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -75,9 +75,9 @@ public class RemoteVersionResolverTest {
         FakeSource source = new FakeSource().fetchResults(null, remote("v2.11.14.7"));
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
         RemoteVersion remoteVersion = resolver.resolveForAction();
-        Assert.assertNotNull("第二次拉取成功应继续动作，不应报错", remoteVersion);
-        Assert.assertEquals("v2.11.14.7", remoteVersion.getTagName());
-        Assert.assertEquals("首次失败应自动重试（共 2 次拉取）", 2, source.fetchCount);
+        Assertions.assertNotNull(remoteVersion, "第二次拉取成功应继续动作，不应报错");
+        Assertions.assertEquals("v2.11.14.7", remoteVersion.getTagName());
+        Assertions.assertEquals(2, source.fetchCount, "首次失败应自动重试（共 2 次拉取）");
     }
 
     @Test
@@ -86,8 +86,8 @@ public class RemoteVersionResolverTest {
         FakeSource source = new FakeSource().cached(cached);
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
         RemoteVersion remoteVersion = resolver.resolveForAction();
-        Assert.assertEquals("在线刷新全失败应回退本机缓存", "v2.11.14.6", remoteVersion.getTagName());
-        Assert.assertEquals("动作类请求应尝试 3 次", 3, source.fetchCount);
+        Assertions.assertEquals("v2.11.14.6", remoteVersion.getTagName(), "在线刷新全失败应回退本机缓存");
+        Assertions.assertEquals(3, source.fetchCount, "动作类请求应尝试 3 次");
     }
 
     @Test
@@ -96,9 +96,9 @@ public class RemoteVersionResolverTest {
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
         try {
             resolver.resolveForAction();
-            Assert.fail("既无在线信息又无缓存时应抛 UnavailableException");
+            Assertions.fail("既无在线信息又无缓存时应抛 UnavailableException");
         } catch (RemoteVersionResolver.UnavailableException e) {
-            Assert.assertEquals(3, source.fetchCount);
+            Assertions.assertEquals(3, source.fetchCount);
         }
     }
 
@@ -107,16 +107,16 @@ public class RemoteVersionResolverTest {
         FakeSource source = new FakeSource().cached(remote("v2.11.14.6")).fetchResults(remote("v2.11.14.7"));
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
         RemoteVersion remoteVersion = resolver.resolveForDisplay();
-        Assert.assertEquals("v2.11.14.6", remoteVersion.getTagName());
-        Assert.assertEquals("缓存命中时不应发起网络请求", 0, source.fetchCount);
+        Assertions.assertEquals("v2.11.14.6", remoteVersion.getTagName());
+        Assertions.assertEquals(0, source.fetchCount, "缓存命中时不应发起网络请求");
     }
 
     @Test
     public void displayRefreshesOnceWhenCacheMissing() {
         FakeSource source = new FakeSource().fetchResults(null, remote("v2.11.14.7"));
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
-        Assert.assertNull("展示类只刷新一次，失败返回 null 不报错", resolver.resolveForDisplay());
-        Assert.assertEquals("展示类请求不应做动作类的 3 次重试", 1, source.fetchCount);
+        Assertions.assertNull(resolver.resolveForDisplay(), "展示类只刷新一次，失败返回 null 不报错");
+        Assertions.assertEquals(1, source.fetchCount, "展示类请求不应做动作类的 3 次重试");
     }
 
     @Test
@@ -124,10 +124,10 @@ public class RemoteVersionResolverTest {
         FakeSource source = new FakeSource().cached(remote("v2.11.14.6"));
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
         RemoteVersion remoteVersion = resolver.resolveForRefresh();
-        Assert.assertEquals("v2.11.14.6", remoteVersion.getTagName());
-        Assert.assertEquals(3, source.fetchCount);
+        Assertions.assertEquals("v2.11.14.6", remoteVersion.getTagName());
+        Assertions.assertEquals(3, source.fetchCount);
         // 连缓存都没有时保持接口原行为：返回 null（不抛异常、不 405）
-        Assert.assertNull(new RemoteVersionResolver(new FakeSource(), 3, 0L).resolveForRefresh());
+        Assertions.assertNull(new RemoteVersionResolver(new FakeSource(), 3, 0L).resolveForRefresh());
     }
 
     @Test
@@ -135,7 +135,6 @@ public class RemoteVersionResolverTest {
         FakeSource source = new FakeSource().fetchResults(remote("v2.11.14.7"));
         source.cachedException = new IllegalStateException("bad cache file");
         RemoteVersionResolver resolver = new RemoteVersionResolver(source, 3, 0L);
-        Assert.assertEquals("缓存文件损坏时按未命中处理并回落在在线刷新", "v2.11.14.7",
-            resolver.resolveForDisplay().getTagName());
+        Assertions.assertEquals("v2.11.14.7", resolver.resolveForDisplay().getTagName(), "缓存文件损坏时按未命中处理并回落在在线刷新");
     }
 }

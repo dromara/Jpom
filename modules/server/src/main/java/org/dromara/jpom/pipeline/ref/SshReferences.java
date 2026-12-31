@@ -13,7 +13,7 @@ import org.dromara.jpom.model.enums.BuildReleaseMethod;
 import org.dromara.jpom.service.node.ssh.SshService;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * SSH 条目引用：发布目标里 method=SSH 的目标 id

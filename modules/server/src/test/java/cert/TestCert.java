@@ -19,8 +19,8 @@ import cn.hutool.crypto.PemUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.crypto.asymmetric.KeyType;
 import cn.hutool.crypto.asymmetric.RSA;
-import com.sun.security.cert.internal.x509.X509V1CertImpl;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import javax.security.cert.X509Certificate;
 import java.io.File;
@@ -36,6 +36,7 @@ import java.util.Enumeration;
 /**
  * Created by bwcx_jzy on 2019/3/7.
  */
+@Disabled("遗留手工脚本：硬编码本机证书路径与口令；JDK 已移除内部类 X509V1CertImpl")
 public class TestCert {
 
     static {
@@ -70,16 +71,7 @@ public class TestCert {
                 Date notBefore = cert.getNotBefore();
                 Date notAfter = cert.getNotAfter();
                 BigInteger serialNumber = cert.getSerialNumber();
-                if (cert instanceof X509V1CertImpl) {
-                    X509V1CertImpl x509V1Cert = (X509V1CertImpl) cert;
-                    java.security.cert.X509Certificate x509Certificate = x509V1Cert.getX509Certificate();
-                    //AuthorityKeyIdentifier
-                    byte[] extensionValue1 = x509Certificate.getExtensionValue("2.5.29.35");
-                    // SubjectKeyIdentifier
-                    byte[] extensionValue2 = x509Certificate.getExtensionValue("2.5.29.14");
-                    System.out.println(HexUtil.encodeHexStr(ArrayUtil.sub(extensionValue1, 6, extensionValue1.length)));
-                    System.out.println(HexUtil.encodeHexStr(ArrayUtil.sub(extensionValue2, 4, extensionValue2.length)));
-                }
+                
                 System.out.println(serialNumber.toString(16));
                 int version = cert.getVersion();
                 Principal subjectDN = cert.getSubjectDN();

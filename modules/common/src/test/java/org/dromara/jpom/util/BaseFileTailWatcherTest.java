@@ -10,8 +10,8 @@
 package org.dromara.jpom.util;
 
 import cn.hutool.extra.spring.SpringUtil;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.springframework.context.MessageSource;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.context.support.StaticMessageSource;
@@ -30,9 +30,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link BaseFileTailWatcher} 行为级回归测试。
@@ -49,7 +49,7 @@ public class BaseFileTailWatcherTest {
      * BaseFileTailWatcher 内部会记录 i18n 日志，这里初始化一个最小的 Spring 上下文，
      * 避免单测环境缺少 MessageSource 导致 I18nMessageUtil 静态初始化失败。
      */
-    @BeforeClass
+    @BeforeAll
     public static void initI18nContext() {
         if (SpringUtil.getApplicationContext() != null) {
             return;
@@ -185,7 +185,7 @@ public class BaseFileTailWatcherTest {
         } catch (IOException expected) {
             failed = true;
         }
-        assertTrue("发送失败应向上抛出，由调用方结束会话", failed);
+        assertTrue(failed, "发送失败应向上抛出，由调用方结束会话");
         // 关键断言：发送失败时不能把会话留在集合里（否则会话与 watcher 一起泄漏）
         assertEquals(0, watcher.sessionCount());
         assertTrue(watcher.empty());

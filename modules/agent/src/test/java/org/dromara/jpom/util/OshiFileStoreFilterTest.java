@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.util;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import oshi.software.os.OSFileStore;
 
 import java.util.ArrayList;
@@ -40,61 +40,61 @@ public class OshiFileStoreFilterTest {
     @Test
     public void testMacOsApfsContainerVolumesExcluded() {
         // 同一 APFS 容器下的伪卷，statvfs 返回的都是容器总容量，必须剔除
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/Data", "apfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/Preboot", "apfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/Update", "apfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/VM", "apfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes", "apfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/Data", "apfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/Preboot", "apfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/Update", "apfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes/VM", "apfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/System/Volumes", "apfs"));
         // 历史 OSHI 家族字符串同样生效（前缀判断，不做 equals）
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Mac OS X", "/System/Volumes/Data", "apfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Mac OS X", "/System/Volumes/Data", "apfs"));
     }
 
     @Test
     public void testMacOsRootAndExternalVolumesKept() {
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/", "apfs"));
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Backup", "apfs"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/", "apfs"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Backup", "apfs"));
         // 尾部斜杠归一
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Backup/", "apfs"));
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Win", "NTFS"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Backup/", "apfs"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Win", "NTFS"));
     }
 
     @Test
     public void testMacOsNetworkVolumesExcluded() {
         // 网络盘不是本地存储，与 Go 插件端 Linux 白名单口径一致
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Share", "smbfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Nfs", "nfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Webdav", "webdav"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Share", "smbfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Nfs", "nfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/Volumes/Webdav", "webdav"));
     }
 
     @Test
     public void testPseudoFileSystemsExcluded() {
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/dev", "devfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/net", "autofs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/dev", "devfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("macOS", "/net", "autofs"));
     }
 
     @Test
     public void testLinuxNonLocalFileSystemsExcluded() {
         // Linux：tmpfs（内存）、网络盘、snap 的 squashfs 都会让「硬盘」总量失真
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/run", "tmpfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/tmp", "tmpfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/mnt/nas", "cifs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/mnt/nfs", "nfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/snap/core/1", "squashfs"));
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/var/lib/docker", "overlay"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/run", "tmpfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/tmp", "tmpfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/mnt/nas", "cifs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/mnt/nfs", "nfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/snap/core/1", "squashfs"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Ubuntu", "/var/lib/docker", "overlay"));
         // 真空闲数据盘仍要计入
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("Ubuntu", "/", "ext4"));
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("Ubuntu", "/data", "xfs"));
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("Linux", "/System/Volumes/Data", "ext4"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("Ubuntu", "/", "ext4"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("Ubuntu", "/data", "xfs"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("Linux", "/System/Volumes/Data", "ext4"));
     }
 
     @Test
     public void testWindowsKeepsAllFixedDisks() {
         // Windows 固定盘全部保留；RAW/断连映射盘的文件系统类型可能为空，不能按类型丢弃
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("Windows 11", "C:\\", "NTFS"));
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("Windows 10", "D:\\", "NTFS"));
-        Assert.assertTrue(OshiUtils.shouldCountFileStore("Windows 11", "C:\\", ""));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("Windows 11", "C:\\", "NTFS"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("Windows 10", "D:\\", "NTFS"));
+        Assertions.assertTrue(OshiUtils.shouldCountFileStore("Windows 11", "C:\\", ""));
         // 空挂载点仍然剔除
-        Assert.assertFalse(OshiUtils.shouldCountFileStore("Windows 11", "", "NTFS"));
+        Assertions.assertFalse(OshiUtils.shouldCountFileStore("Windows 11", "", "NTFS"));
     }
 
     @Test
@@ -111,15 +111,15 @@ public class OshiFileStoreFilterTest {
         for (OSFileStore item : raw) {
             naive += item.getTotalSpace();
         }
-        Assert.assertEquals("夹具应能复现放大现象", volume * 4 + 2000398934016L, naive);
+        Assertions.assertEquals(volume * 4 + 2000398934016L, naive, "夹具应能复现放大现象");
 
         List<OSFileStore> filtered = OshiUtils.filterFileStores(raw, "macOS");
-        Assert.assertEquals("过滤后只应保留根卷与外接卷", 2, filtered.size());
+        Assertions.assertEquals(2, filtered.size(), "过滤后只应保留根卷与外接卷");
         long total = 0;
         for (OSFileStore item : filtered) {
             total += item.getTotalSpace();
         }
-        Assert.assertEquals(volume + 2000398934016L, total);
+        Assertions.assertEquals(volume + 2000398934016L, total);
     }
 
     @Test
@@ -130,8 +130,8 @@ public class OshiFileStoreFilterTest {
         raw.add(store("/mnt/a", "cifs", 4000000000000L));
         raw.add(store("/mnt/b", "cifs", 4000000000000L));
         List<OSFileStore> filtered = OshiUtils.filterFileStores(raw, "Ubuntu");
-        Assert.assertEquals(1, filtered.size());
-        Assert.assertEquals(1272093728768L, filtered.get(0).getTotalSpace());
+        Assertions.assertEquals(1, filtered.size());
+        Assertions.assertEquals(1272093728768L, filtered.get(0).getTotalSpace());
     }
 
     @Test
@@ -139,12 +139,12 @@ public class OshiFileStoreFilterTest {
         List<OSFileStore> raw = new ArrayList<>();
         raw.add(store("/data", "ext4", 100));
         raw.add(store("/data/", "ext4", 100));
-        Assert.assertEquals(1, OshiUtils.filterFileStores(raw, "Ubuntu").size());
+        Assertions.assertEquals(1, OshiUtils.filterFileStores(raw, "Ubuntu").size());
         // Windows 盘符大小写不敏感，C:\ 与 c:\ 是同一块盘
         List<OSFileStore> win = new ArrayList<>();
         win.add(store("C:\\", "NTFS", 100));
         win.add(store("c:\\", "NTFS", 100));
-        Assert.assertEquals(1, OshiUtils.filterFileStores(win, "Windows 11").size());
+        Assertions.assertEquals(1, OshiUtils.filterFileStores(win, "Windows 11").size());
     }
 
     /**
@@ -161,10 +161,9 @@ public class OshiFileStoreFilterTest {
             total += item.getTotalSpace();
         }
         Number systemInfoTotal = (Number) OshiUtils.getSystemInfo().get("osFileStoreTotal");
-        Assert.assertNotNull("getSystemInfo 必须输出 osFileStoreTotal", systemInfoTotal);
-        Assert.assertEquals("getSystemInfo 的硬盘总量必须来自过滤后的文件系统列表",
-            total, systemInfoTotal.longValue());
-        Assert.assertEquals("fileStores 列表必须与过滤结果条数一致", filtered.size(), OshiUtils.fileStores().size());
+        Assertions.assertNotNull(systemInfoTotal, "getSystemInfo 必须输出 osFileStoreTotal");
+        Assertions.assertEquals(total, systemInfoTotal.longValue(), "getSystemInfo 的硬盘总量必须来自过滤后的文件系统列表");
+        Assertions.assertEquals(filtered.size(), OshiUtils.fileStores().size(), "fileStores 列表必须与过滤结果条数一致");
     }
 
     /**
@@ -249,6 +248,11 @@ public class OshiFileStoreFilterTest {
         @Override
         public long getTotalInodes() {
             return 0;
+        }
+
+        @Override
+        public boolean isLocal() {
+            return true;
         }
 
         @Override

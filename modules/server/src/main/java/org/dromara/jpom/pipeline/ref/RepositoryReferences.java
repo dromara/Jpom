@@ -17,7 +17,7 @@ import org.dromara.jpom.service.dblog.RepositoryService;
 import org.dromara.jpom.service.share.RepositoryAccessService;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

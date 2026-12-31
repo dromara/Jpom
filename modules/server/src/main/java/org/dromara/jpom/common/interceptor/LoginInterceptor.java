@@ -10,7 +10,7 @@
 package org.dromara.jpom.common.interceptor;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import cn.hutool.jwt.JWT;
 import cn.keepbx.jpom.model.JsonMessage;
@@ -26,9 +26,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.web.method.HandlerMethod;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
@@ -174,7 +174,7 @@ public class LoginInterceptor implements HandlerMethodInterceptor {
     private void responseLogin(HttpServletRequest request, HttpSession session, HttpServletResponse response, int code) throws IOException {
         session.removeAttribute(LoginInterceptor.SESSION_NAME);
         Supplier<String> msg = MSG_CACHE.getOrDefault(code, ServerConst.LOGIN_TIP);
-        ServletUtil.write(response, JsonMessage.getString(code, msg.get()), MediaType.APPLICATION_JSON_VALUE);
+        JakartaServletUtil.write(response, JsonMessage.getString(code, msg.get()), MediaType.APPLICATION_JSON_VALUE);
     }
 
     @Override

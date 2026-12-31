@@ -1,0 +1,74 @@
+
+use system git
+SystemGit: i18n.auto_reclone_repository.60f6
+fatal: 太多参数。
+
+用法：git clone [<选项>] [--] <仓库> [<目录>]
+
+    -v, --[no-]verbose    更加详细
+    -q, --[no-]quiet      更加安静
+    --[no-]progress       强制显示进度报告
+    --[no-]reject-shallow 不克隆浅仓库
+    -n, --no-checkout     不创建一个检出
+    --checkout            opposite of --no-checkout
+    --[no-]bare           创建一个纯仓库
+    --[no-]mirror         create a mirror repository (implies --bare)
+    -l, --[no-]local      从本地仓库克隆
+    --no-hardlinks        不使用本地硬链接，始终复制
+    --hardlinks           opposite of --no-hardlinks
+    -s, --[no-]shared     设置为共享仓库
+    --[no-]recurse-submodules[=<路径规格>]
+                          在克隆时初始化子模组
+    --[no-]recursive ...  --recurse-submodules 的别名
+    -j, --[no-]jobs <n>   并发克隆的子模组的数量
+    --[no-]template <模板目录>
+                          将从该目录使用模板
+    --[no-]reference <仓库>
+                          参考仓库
+    --[no-]reference-if-able <仓库>
+                          参考仓库
+    --[no-]dissociate     仅在克隆时参考 --reference 指向的本地仓库
+    -o, --[no-]origin <名称>
+                          使用 <名称> 而不是 'origin' 去跟踪上游
+    -b, --[no-]branch <分支>
+                          检出 <分支> 而不是远程 HEAD
+    --[no-]revision <版本>
+                          clone single revision <rev> and check out
+    -u, --[no-]upload-pack <路径>
+                          远程 git-upload-pack 路径
+    --[no-]depth <深度>   创建一个指定深度的浅克隆
+    --[no-]shallow-since <时间>
+                          从一个特定时间创建一个浅克隆
+    --[no-]shallow-exclude <ref>
+                          deepen history of shallow clone, excluding ref
+    --[no-]single-branch  只克隆一个分支、HEAD 或 --branch
+    --[no-]tags           clone tags, and make later fetches not to follow them
+    --[no-]shallow-submodules
+                          所有被克隆的子模组都将是浅克隆
+    --[no-]separate-git-dir <git 目录>
+                          将 git 目录与工作区分离
+    --[no-]ref-format <格式>
+                          specify the reference format to use
+    -c, --[no-]config <键=值>
+                          在新仓库中设置配置信息
+    --[no-]server-option <服务端特定>
+                          传输选项
+    -4, --ipv4            只使用 IPv4 地址
+    -6, --ipv6            只使用 IPv6 地址
+    --[no-]filter <参数>  对象过滤
+    --[no-]also-filter-submodules
+                          对子模组使用部分克隆过滤器
+    --[no-]remote-submodules
+                          任何克隆的子模组将使用它们的远程跟踪分支
+    --[no-]sparse         初始化稀疏检出文件，只包含根目录中的文件
+    --[no-]bundle-uri <uri>
+                          a URI for downloading bundles before fetching from origin remote
+
+正在获取 origin
+正在获取 github
+fatal: 有歧义的参数 'origin/1.1'：未知的版本或路径不存在于工作区中。
+使用 '--' 来分隔版本和路径，例如：
+'git <命令> [<版本>...] -- [<文件>...]'
+fatal: 有歧义的参数 '1.1'：未知的版本或路径不存在于工作区中。
+使用 '--' 来分隔版本和路径，例如：
+'git <命令> [<版本>...] -- [<文件>...]'

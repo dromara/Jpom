@@ -8,7 +8,8 @@
  * See the Mulan PSL v2 for more details.
  */
 import org.h2.tools.Recover;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
 
@@ -16,6 +17,8 @@ import java.sql.SQLException;
  * @author bwcx_jzy
  * @since 2022/1/18
  */
+@Disabled("遗留手工脚本：H2 1.x 时代参数（-transactionLog）已不适用于新版 H2 存储")
+
 public class TestH2Recover {
 
 	@Test

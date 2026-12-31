@@ -10,7 +10,7 @@
 package org.dromara.jpom.controller.system;
 
 import cn.hutool.core.io.FileUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -72,7 +72,7 @@ public class LogManageController extends BaseAgentController {
     public void logDownload(@ValidatorItem(value = ValidatorRule.NOT_BLANK, msg = "i18n.parameter_error_path_error.f482") String path, HttpServletResponse response) {
         File file = FileUtil.file(LogbackConfig.getPath(), path);
         if (file.isFile()) {
-            ServletUtil.write(response, file);
+            JakartaServletUtil.write(response, file);
         }
     }
 }

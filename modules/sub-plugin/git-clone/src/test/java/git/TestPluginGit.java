@@ -12,7 +12,8 @@ package git;
 import cn.hutool.core.util.RuntimeUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.plugin.DefaultGitPluginImpl;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
@@ -21,6 +22,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Slf4j
+@Disabled("遗留手工脚本：硬编码本机绝对路径与真实仓库")
+
 public class TestPluginGit {
 
 

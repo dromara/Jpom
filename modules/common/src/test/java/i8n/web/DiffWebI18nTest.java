@@ -17,9 +17,9 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import lombok.Lombok;
-import org.junit.Assert;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
  * @since 2024/6/18
  */
 @Deprecated
-@Ignore("i18n 工具链已弃用（2026-11-18）：前端 i18n 差异生成脚本，随工具链一并停用")
+@Disabled("i18n 工具链已弃用（2026-11-18）：前端 i18n 差异生成脚本，随工具链一并停用")
 public class DiffWebI18nTest {
 
     public static final Pattern pattern = Pattern.compile("t\\('(.*?)'.*?\\)");
@@ -66,7 +66,7 @@ public class DiffWebI18nTest {
                 if (StrUtil.equals(newKey, existsKey)) {
                     break;
                 }
-                Assert.assertTrue("截取中文 md5 key 超范围：" + s, md5.length() >= len);
+                Assertions.assertTrue(md5.length() >= len, "截取中文 md5 key 超范围：" + s);
             }
         }
         //

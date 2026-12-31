@@ -12,7 +12,7 @@ package org.dromara.jpom;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.system.oshi.OshiUtil;
 import org.dromara.jpom.util.OshiUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import oshi.hardware.NetworkIF;
 
 import java.util.List;

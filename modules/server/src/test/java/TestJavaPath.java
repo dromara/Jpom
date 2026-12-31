@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 import org.dromara.jpom.util.CommandUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 

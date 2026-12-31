@@ -10,7 +10,7 @@
 package org.dromara.jpom.func.openapi.controller;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseJpomController;
 import org.dromara.jpom.common.ServerOpenApi;
@@ -23,8 +23,8 @@ import org.dromara.jpom.service.user.TriggerTokenLogServer;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.dromara.jpom.common.CryptoUtil;
 
 /**
@@ -57,25 +57,25 @@ public class WorkspaceEnvVarApiController extends BaseJpomController {
         WorkspaceEnvVarModel item = workspaceEnvVarService.getByKey(id);
         if (item == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.no_data_found.4ffb"), MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.no_data_found.4ffb"), MediaType.TEXT_PLAIN_VALUE);
             return null;
         }
         if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), MediaType.TEXT_PLAIN_VALUE);
             return null;
         }
         //
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, workspaceEnvVarService.typeName());
         if (userModel == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"), MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired_with_code.393b"), MediaType.TEXT_PLAIN_VALUE);
             return null;
         }
         Integer privacy = item.getPrivacy();
         if (privacy == null || privacy != 0) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.non_plaintext_variable_cannot_view.50ca"), MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.non_plaintext_variable_cannot_view.50ca"), MediaType.TEXT_PLAIN_VALUE);
             return null;
         }
         return item;
@@ -92,7 +92,7 @@ public class WorkspaceEnvVarApiController extends BaseJpomController {
     public void trigger(@PathVariable String id, @PathVariable String token, HttpServletResponse response) {
         WorkspaceEnvVarModel item = this.get(id, token, response);
         if (item != null) {
-            ServletUtil.write(response, item.getValue(), MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, item.getValue(), MediaType.TEXT_PLAIN_VALUE);
         }
     }
 
@@ -115,7 +115,7 @@ public class WorkspaceEnvVarApiController extends BaseJpomController {
      */
     @PutMapping(value = ServerOpenApi.SERVER_ENV_VAR_TRIGGER_URL, produces = MediaType.APPLICATION_JSON_VALUE)
     public void triggerPut(@PathVariable String id, @PathVariable String token, HttpServletResponse response, HttpServletRequest request) {
-        String value = ServletUtil.getBody(request);
+        String value = JakartaServletUtil.getBody(request);
         this.update(id, token, value, response);
     }
 
@@ -130,7 +130,7 @@ public class WorkspaceEnvVarApiController extends BaseJpomController {
     private void update(String id, String token, String value, HttpServletResponse response) {
         if (StrUtil.isEmpty(value)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.modified_value_is_empty.e4fa"), MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.modified_value_is_empty.e4fa"), MediaType.TEXT_PLAIN_VALUE);
             return;
         }
         WorkspaceEnvVarModel item = this.get(id, token, response);
@@ -139,7 +139,7 @@ public class WorkspaceEnvVarApiController extends BaseJpomController {
             update.setId(item.getId());
             update.setValue(value);
             workspaceEnvVarService.updateById(update);
-            ServletUtil.write(response, "success", MediaType.TEXT_PLAIN_VALUE);
+            JakartaServletUtil.write(response, "success", MediaType.TEXT_PLAIN_VALUE);
         }
     }
 }

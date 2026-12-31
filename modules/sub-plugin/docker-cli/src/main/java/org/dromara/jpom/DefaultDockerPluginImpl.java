@@ -132,11 +132,11 @@ public class DefaultDockerPluginImpl implements IDockerConfigPlugin {
             .ifPresent(updateContainerCmd::withCpusetMems);
 
         Optional.ofNullable(parameter.get("cpuPeriod"))
-            .map(Convert::toInt)
+            .map(Convert::toLong)
             .ifPresent(updateContainerCmd::withCpuPeriod);
 
         Optional.ofNullable(parameter.get("cpuQuota"))
-            .map(Convert::toInt)
+            .map(Convert::toLong)
             .ifPresent(updateContainerCmd::withCpuQuota);
 
         Optional.ofNullable(parameter.get("cpuShares"))

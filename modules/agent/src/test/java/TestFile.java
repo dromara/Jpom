@@ -13,7 +13,8 @@ import cn.hutool.core.io.resource.ResourceUtil;
 import cn.hutool.core.io.unit.DataSizeUtil;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.ZipUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.net.URL;
@@ -24,6 +25,8 @@ import java.util.stream.Stream;
 /**
  * Created by bwcx_jzy on 2019/4/22.
  */
+@Disabled("遗留手工脚本：读取本机固定路径的日志文件（无夹具）")
+
 public class TestFile {
     public static void main(String[] args) throws IOException {
         File file = FileUtil.file("data123");

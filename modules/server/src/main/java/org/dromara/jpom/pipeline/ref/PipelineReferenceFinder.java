@@ -18,7 +18,7 @@ import org.dromara.jpom.pipeline.model.PipelineInfoModel;
 import org.dromara.jpom.pipeline.service.PipelineInfoService;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;

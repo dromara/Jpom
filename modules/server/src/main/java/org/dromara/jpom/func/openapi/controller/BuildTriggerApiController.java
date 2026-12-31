@@ -18,7 +18,7 @@ import cn.hutool.core.lang.Validator;
 import cn.hutool.core.map.SafeConcurrentHashMap;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.http.ContentType;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.event.IAsyncLoad;
@@ -50,8 +50,8 @@ import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -98,11 +98,11 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
         parametersEnv[1] = contentType;
         parametersEnv[2] = "triggerBodyData";
         if (ContentType.isDefault(contentType)) {
-            Map<String, String> paramMap = ServletUtil.getParamMap(request);
+            Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
             parametersEnv[3] = JSONObject.toJSONString(paramMap);
         } else {
             // github issues 48
-            parametersEnv[3] = body == null ? ServletUtil.getBody(request) : body;
+            parametersEnv[3] = body == null ? JakartaServletUtil.getBody(request) : body;
         }
         return parametersEnv;
     }
@@ -175,7 +175,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
      */
     @PostMapping(value = ServerOpenApi.BUILD_TRIGGER_BUILD_BATCH, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<Object>> triggerBatch(HttpServletRequest request) {
-        String body = ServletUtil.getBody(request);
+        String body = JakartaServletUtil.getBody(request);
         if (StrUtil.isEmpty(body)) {
             return new JsonMessage<>(405, I18nMessageUtil.get("i18n.please_pass_body_parameter.4e5c"));
         }
@@ -313,26 +313,26 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
                             HttpServletResponse response) throws IOException {
         BuildInfoModel item = buildInfoService.getByKey(id);
         if (item == null) {
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.no_data_found.4ffb"), ContentType.TEXT_PLAIN.getValue());
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.no_data_found.4ffb"), ContentType.TEXT_PLAIN.getValue());
             return;
         }
         UserModel userModel = triggerTokenLogServer.getUserByToken(token, buildInfoService.typeName());
         if (userModel == null) {
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.user_not_exist_trigger_invalid.f375"), ContentType.TEXT_PLAIN.getValue());
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.user_not_exist_trigger_invalid.f375"), ContentType.TEXT_PLAIN.getValue());
             return;
         }
         //
         if (!CryptoUtil.constantTimeEquals(token, item.getTriggerToken())) {
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), ContentType.TEXT_PLAIN.getValue());
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.trigger_token_error_or_expired.8976"), ContentType.TEXT_PLAIN.getValue());
             return;
         }
         File file = BuildUtil.getLogFile(item.getId(), buildNumId);
         if (!FileUtil.isFile(file)) {
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.log_file_error.473b"), ContentType.TEXT_PLAIN.getValue());
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.log_file_error.473b"), ContentType.TEXT_PLAIN.getValue());
             return;
         }
         try (BufferedInputStream inputStream = FileUtil.getInputStream(file)) {
-            ServletUtil.write(response, inputStream, ContentType.TEXT_PLAIN.getValue());
+            JakartaServletUtil.write(response, inputStream, ContentType.TEXT_PLAIN.getValue());
         }
     }
 
@@ -344,7 +344,7 @@ public class BuildTriggerApiController extends BaseJpomController implements IAs
     @PostMapping(value = ServerOpenApi.BUILD_TRIGGER_STATUS, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<JSONObject>> buildStatusPost(HttpServletRequest request) {
         try {
-            String body = ServletUtil.getBody(request);
+            String body = JakartaServletUtil.getBody(request);
             JSONArray jsonArray = JSONArray.parseArray(body);
             List<JSONObject> collect = jsonArray.stream().map(o -> {
                 JSONObject data = (JSONObject) o;

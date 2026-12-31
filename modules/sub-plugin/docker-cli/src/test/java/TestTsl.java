@@ -14,7 +14,8 @@ import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.VersionCmd;
 import com.github.dockerjava.api.model.Version;
 import org.dromara.jpom.DockerUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
@@ -24,6 +25,8 @@ import java.util.Map;
  * @author bwcx_jzy
  * @since 2022/1/26
  */
+@Disabled("遗留手工脚本：依赖本机 Docker daemon/远端镜像仓库，无法在自动化环境稳定运行")
+
 public class TestTsl {
 
     @Test

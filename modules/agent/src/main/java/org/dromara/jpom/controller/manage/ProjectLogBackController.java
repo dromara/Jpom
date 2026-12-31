@@ -11,7 +11,7 @@ package org.dromara.jpom.controller.manage;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.util.List;
 
@@ -152,13 +152,13 @@ public class ProjectLogBackController extends BaseAgentController {
             File logBack = projectInfoService.resolveLogBack(pim);
             if (logBack.exists() && logBack.isDirectory()) {
                 logBack = FileUtil.file(logBack, key);
-                ServletUtil.write(response, logBack);
+                JakartaServletUtil.write(response, logBack);
             } else {
-                ServletUtil.write(response, JsonMessage.getString(400, I18nMessageUtil.get("i18n.no_corresponding_file_colon.8970") + logBack.getPath()), MediaType.APPLICATION_JSON_VALUE);
+                JakartaServletUtil.write(response, JsonMessage.getString(400, I18nMessageUtil.get("i18n.no_corresponding_file_colon.8970") + logBack.getPath()), MediaType.APPLICATION_JSON_VALUE);
             }
         } catch (Exception e) {
             log.error(I18nMessageUtil.get("i18n.download_exception.e616"), e);
-            ServletUtil.write(response, JsonMessage.getString(400, I18nMessageUtil.get("i18n.download_failed_retry.c113"), e.getMessage()), MediaType.APPLICATION_JSON_VALUE);
+            JakartaServletUtil.write(response, JsonMessage.getString(400, I18nMessageUtil.get("i18n.download_failed_retry.c113"), e.getMessage()), MediaType.APPLICATION_JSON_VALUE);
         }
     }
 
@@ -190,9 +190,9 @@ public class ProjectLogBackController extends BaseAgentController {
 
         File file = projectInfoService.resolveAbsoluteLogFile(pim);
         if (!file.exists()) {
-            ServletUtil.write(response, JsonMessage.getString(400, I18nMessageUtil.get("i18n.log_file_not_found.7f2e") + file.getPath()), MediaType.APPLICATION_JSON_VALUE);
+            JakartaServletUtil.write(response, JsonMessage.getString(400, I18nMessageUtil.get("i18n.log_file_not_found.7f2e") + file.getPath()), MediaType.APPLICATION_JSON_VALUE);
             return;
         }
-        ServletUtil.write(response, file);
+        JakartaServletUtil.write(response, file);
     }
 }

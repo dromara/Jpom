@@ -15,7 +15,7 @@ import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.util.ZipUtil;
 import cn.hutool.crypto.KeyUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import lombok.Lombok;
@@ -47,8 +47,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.security.KeyStore;
@@ -330,7 +330,7 @@ public class CertificateInfoController extends BaseServerController {
             FileUtil.mkdir(tempSave);
             String absolutePath = FileUtil.file(tempSave, model.getSerialNumberStr() + ".zip").getAbsolutePath();
             File zip = ZipUtil.zip(file.getAbsolutePath(), absolutePath, false);
-            ServletUtil.write(response, zip);
+            JakartaServletUtil.write(response, zip);
         } finally {
             FileUtil.del(tempSave);
         }

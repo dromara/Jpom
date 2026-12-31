@@ -13,8 +13,8 @@ import com.alibaba.fastjson2.JSONObject;
 import cn.hutool.core.lang.Tuple;
 import org.dromara.jpom.model.data.DslYmlDto;
 import org.dromara.jpom.socket.ConsoleCommandOp;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * DSL 内联脚本解析：流程里写 script 时不依赖 scriptId 也能解析出可执行正文。
@@ -35,9 +35,9 @@ public class DslInlineScriptResolveTest {
         DslYmlDto dsl = DslYmlDto.build("run:\n  status:\n    script: echo running:0\n");
         Tuple tuple = server().resolveProcessScript(null, dsl, ConsoleCommandOp.status);
         JSONObject result = tuple.get(0);
-        Assert.assertTrue("内联脚本必须解析成功: " + result, result.getBooleanValue("status"));
-        Assert.assertEquals("inline", result.getString("type"));
-        Assert.assertEquals("echo running:0", tuple.get(1));
+        Assertions.assertTrue(result.getBooleanValue("status"), "内联脚本必须解析成功: " + result);
+        Assertions.assertEquals("inline", result.getString("type"));
+        Assertions.assertEquals("echo running:0", tuple.get(1));
     }
 
     @Test
@@ -45,9 +45,9 @@ public class DslInlineScriptResolveTest {
         DslYmlDto dsl = DslYmlDto.build("run:\n  start:\n    script: echo inline\n    scriptId: missing.sh\n");
         Tuple tuple = server().resolveProcessScript(null, dsl, ConsoleCommandOp.start);
         JSONObject result = tuple.get(0);
-        Assert.assertTrue("同时配置时必须用内联脚本: " + result, result.getBooleanValue("status"));
-        Assert.assertEquals("inline", result.getString("type"));
-        Assert.assertEquals("echo inline", tuple.get(1));
+        Assertions.assertTrue(result.getBooleanValue("status"), "同时配置时必须用内联脚本: " + result);
+        Assertions.assertEquals("inline", result.getString("type"));
+        Assertions.assertEquals("echo inline", tuple.get(1));
     }
 
     @Test
@@ -55,10 +55,10 @@ public class DslInlineScriptResolveTest {
         DslYmlDto dsl = DslYmlDto.build("run:\n  status:\n    script: |\n      systemctl is-active demo\n      echo running:0\n");
         Tuple tuple = server().resolveProcessScript(null, dsl, ConsoleCommandOp.status);
         String script = tuple.get(1);
-        Assert.assertTrue("多行块内容必须原样保留: " + script, script.contains("systemctl is-active demo"));
-        Assert.assertTrue("多行块内容必须原样保留: " + script, script.contains("echo running:0"));
+        Assertions.assertTrue(script.contains("systemctl is-active demo"), "多行块内容必须原样保留: " + script);
+        Assertions.assertTrue(script.contains("echo running:0"), "多行块内容必须原样保留: " + script);
         // 末尾换行必须保留：Go 插件端曾用 TrimSpace 落盘，两端内容不一致（本断言守住 Java 侧原文语义）
-        Assert.assertTrue("多行块末尾换行必须保留: " + script, script.endsWith("\n"));
+        Assertions.assertTrue(script.endsWith("\n"), "多行块末尾换行必须保留: " + script);
     }
 
     @Test
@@ -66,14 +66,14 @@ public class DslInlineScriptResolveTest {
         DslYmlDto dsl = DslYmlDto.build("run:\n  status:\n    scriptArgs: status\n");
         Tuple tuple = server().resolveProcessScript(null, dsl, ConsoleCommandOp.status);
         JSONObject result = tuple.get(0);
-        Assert.assertFalse(result.getBooleanValue("status"));
+        Assertions.assertFalse(result.getBooleanValue("status"));
         String msg = result.getString("msg");
-        Assert.assertNotNull(msg);
+        Assertions.assertNotNull(msg);
         // 文案必须让用户知道 script 也是一种来源；单测环境未装载 i18n 资源时取到的是 key 本身，
         // 此时只校验 key，装载了资源（运行期/dev）再校验流程名，避免把环境差异当成产品缺陷
-        Assert.assertTrue("报错必须提到 script: " + msg, msg.toLowerCase().contains("script"));
+        Assertions.assertTrue(msg.toLowerCase().contains("script"), "报错必须提到 script: " + msg);
         if (!"i18n.dsl_process_script_id_required.a71c".equals(msg)) {
-            Assert.assertTrue("报错必须点名流程: " + msg, msg.contains("status"));
+            Assertions.assertTrue(msg.contains("status"), "报错必须点名流程: " + msg);
         }
     }
 
@@ -81,10 +81,10 @@ public class DslInlineScriptResolveTest {
     public void hasScriptSourceCoversBothSources() {
         DslYmlDto dsl = DslYmlDto.build("run:\n  status:\n    script: echo ok\n");
         DslYmlDto.BaseProcess inline = dsl.tryDslProcess(ConsoleCommandOp.status.name());
-        Assert.assertTrue(inline.hasScriptSource());
+        Assertions.assertTrue(inline.hasScriptSource());
         DslYmlDto byId = DslYmlDto.build("run:\n  status:\n    scriptId: status.sh\n");
-        Assert.assertTrue(byId.tryDslProcess(ConsoleCommandOp.status.name()).hasScriptSource());
+        Assertions.assertTrue(byId.tryDslProcess(ConsoleCommandOp.status.name()).hasScriptSource());
         DslYmlDto none = DslYmlDto.build("run:\n  status:\n    scriptArgs: status\n");
-        Assert.assertFalse(none.tryDslProcess(ConsoleCommandOp.status.name()).hasScriptSource());
+        Assertions.assertFalse(none.tryDslProcess(ConsoleCommandOp.status.name()).hasScriptSource());
     }
 }

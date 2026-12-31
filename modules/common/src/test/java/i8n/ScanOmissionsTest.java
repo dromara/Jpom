@@ -10,8 +10,8 @@
 package i8n;
 
 import lombok.Lombok;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * @since 2024/6/14
  */
 @Deprecated
-@Ignore("i18n 工具链已弃用（2026-11-18）：只读扫描脚本，随工具链一并停用")
+@Disabled("i18n 工具链已弃用（2026-11-18）：只读扫描脚本，随工具链一并停用")
 public class ScanOmissionsTest {
 
     @Test

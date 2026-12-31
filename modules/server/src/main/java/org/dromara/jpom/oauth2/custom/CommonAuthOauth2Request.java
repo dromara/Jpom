@@ -27,7 +27,7 @@ public class CommonAuthOauth2Request extends AuthDefaultRequest {
     }
 
     @Override
-    protected AuthToken getAccessToken(AuthCallback authCallback) {
+    public AuthToken getAccessToken(AuthCallback authCallback) {
         String body = doPostAuthorizationCode(authCallback.getCode());
         JSONObject object = JSONObject.parseObject(body);
         return AuthToken.builder()
@@ -40,7 +40,7 @@ public class CommonAuthOauth2Request extends AuthDefaultRequest {
     }
 
     @Override
-    protected AuthUser getUserInfo(AuthToken authToken) {
+    public AuthUser getUserInfo(AuthToken authToken) {
         String body = doGetUserInfo(authToken);
         JSONObject object = JSONObject.parseObject(body);
         return AuthUser.builder()

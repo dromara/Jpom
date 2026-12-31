@@ -28,9 +28,10 @@ import com.github.dockerjava.core.command.RemoveSwarmNodeCmdImpl;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
@@ -49,6 +50,8 @@ import java.util.List;
  * @since 2022/2/13
  */
 @Slf4j
+@Disabled("遗留手工脚本：依赖本机 Docker daemon/远端镜像仓库，无法在自动化环境稳定运行")
+
 public class TestSwarm {
 
     private DockerClient dockerClient;
@@ -60,7 +63,7 @@ public class TestSwarm {
 
     private String nodeLt = "172.19.106.253";
 
-    @Before
+    @BeforeEach
     public void beforeLocal() {
         //
         LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
@@ -106,7 +109,7 @@ public class TestSwarm {
 //		return factory;
 //	}
 
-    @After
+    @AfterEach
     public void after() {
         if (containerId == null) {
             return;

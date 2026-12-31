@@ -16,7 +16,7 @@ import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.util.BaseFileTailWatcher;
 import org.dromara.jpom.util.SocketSessionUtil;
 
-import javax.websocket.Session;
+import jakarta.websocket.Session;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;

@@ -14,7 +14,7 @@ import org.dromara.jpom.model.data.RepositoryModel;
 import org.dromara.jpom.service.dblog.RepositoryService;
 import org.springframework.stereotype.Component;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 仓库资源的共享适配器

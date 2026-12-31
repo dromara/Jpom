@@ -23,8 +23,9 @@ import com.github.dockerjava.core.InvocationBuilder;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
 import org.dromara.jpom.DockerUtil;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -35,11 +36,13 @@ import org.slf4j.LoggerFactory;
  * @author bwcx_jzy
  * @since 2022/1/25
  */
+@Disabled("遗留手工脚本：依赖本机 Docker daemon/远端镜像仓库，无法在自动化环境稳定运行")
+
 public class TestLocal {
     private DockerClient dockerClient;
     private AuthConfig authConfig;
 
-    @Before
+    @BeforeEach
     public void init() {
         LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
         Logger logger = loggerContext.getLogger(Logger.ROOT_LOGGER_NAME);

@@ -13,15 +13,15 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.mail.MailAccount;
 import cn.hutool.extra.mail.MailException;
-import cn.hutool.extra.mail.MailUtil;
+import cn.hutool.extra.mail.JakartaMailUtil;
 import cn.keepbx.jpom.plugins.PluginConfig;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.plugin.IDefaultPlugin;
 
-import javax.mail.Session;
-import javax.mail.Transport;
+import jakarta.mail.Session;
+import jakarta.mail.Transport;
 import java.util.List;
 import java.util.Map;
 
@@ -43,7 +43,7 @@ public class DefaultEmailPluginImpl implements IDefaultPlugin {
             String context = (String) parameter.get("context");
             List<String> list = StrUtil.split(toEmail, StrUtil.COMMA, true, true);
             try {
-                return MailUtil.send(mailAccount, list, title, context, false);
+                return JakartaMailUtil.send(mailAccount, list, title, context, false);
             } catch (MailException mailException) {
                 Exception cause = (Exception) mailException.getCause();
                 if (cause != null) {
@@ -55,7 +55,7 @@ public class DefaultEmailPluginImpl implements IDefaultPlugin {
             try {
                 Object data = parameter.get("data");
                 MailAccount account = this.getAccount(data);
-                Session session = MailUtil.getSession(account, false);
+                Session session = JakartaMailUtil.getSession(account, false);
                 try (Transport transport = session.getTransport("smtp")) {
                     transport.connect();
                 }

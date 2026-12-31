@@ -19,7 +19,7 @@ import cn.hutool.core.io.resource.ResourceUtil;
 import cn.hutool.core.lang.RegexPool;
 import cn.hutool.core.lang.Validator;
 import cn.hutool.core.util.*;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.http.ContentType;
 import cn.hutool.system.SystemUtil;
 import cn.keepbx.jpom.IJsonMessage;
@@ -51,8 +51,8 @@ import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -199,7 +199,7 @@ public class IndexControl extends BaseServerController {
         if (StrUtil.isNotEmpty(title)) {
             html = StrUtil.replace(html, title, "<title>" + webConfig.getName() + "</title>");
         }
-        ServletUtil.write(response, html, ContentType.TEXT_HTML.getValue());
+        JakartaServletUtil.write(response, html, ContentType.TEXT_HTML.getValue());
     }
 
     /**
@@ -243,14 +243,14 @@ public class IndexControl extends BaseServerController {
                 String type = FileTypeUtil.getType(file);
                 String extName = FileUtil.extName(file);
                 if (StrUtil.equalsAnyIgnoreCase(type, suffix) || StrUtil.equalsAnyIgnoreCase(extName, suffix)) {
-                    ServletUtil.write(response, file);
+                    JakartaServletUtil.write(response, file);
                     return;
                 }
             }
         }
         // favicon ico
         InputStream inputStream = ResourceUtil.getStream(defaultResource);
-        ServletUtil.write(response, inputStream, MediaType.IMAGE_PNG_VALUE);
+        JakartaServletUtil.write(response, inputStream, MediaType.IMAGE_PNG_VALUE);
     }
 
     private String loadImageSrc(HttpServletResponse response, String imgFile, String defaultResource, String... suffix) {
@@ -264,7 +264,7 @@ public class IndexControl extends BaseServerController {
                 String type = FileTypeUtil.getType(file);
                 String extName = FileUtil.extName(file);
                 if (StrUtil.equalsAnyIgnoreCase(type, suffix) || StrUtil.equalsAnyIgnoreCase(extName, suffix)) {
-                    ServletUtil.write(response, file);
+                    JakartaServletUtil.write(response, file);
                     String encode = Base64.encode(file);
                     String mimeType = FileUtil.getMimeType(file.toPath());
                     return URLUtil.getDataUriBase64(mimeType, encode);

@@ -15,7 +15,7 @@ import cn.hutool.core.collection.CollStreamUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.model.EnvironmentMapBuilder;
 import org.dromara.jpom.model.PageResultDto;
@@ -24,7 +24,7 @@ import org.dromara.jpom.service.ITriggerToken;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 
@@ -53,7 +53,7 @@ public class WorkspaceEnvVarService extends BaseWorkspaceService<WorkspaceEnvVar
     @Override
     public PageResultDto<WorkspaceEnvVarModel> listPage(HttpServletRequest request) {
         // 验证工作空间权限
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         String workspaceIds = BaseWorkspaceService.getWorkspaceId(request);
         List<String> split = StrUtil.split(workspaceIds, StrUtil.COMMA);
         for (String workspaceId : split) {

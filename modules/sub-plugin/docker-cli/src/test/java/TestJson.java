@@ -13,7 +13,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.github.dockerjava.api.model.SwarmNodeState;
 import com.github.dockerjava.api.model.SwarmNodeStatus;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy

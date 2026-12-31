@@ -14,7 +14,7 @@ import cn.hutool.core.exceptions.ExceptionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
@@ -45,7 +45,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
@@ -128,9 +128,9 @@ public class OperateLogController implements AopLogInterface {
             // 获取节点
             cacheInfo.nodeModel = (NodeModel) request.getAttribute("node");
             //
-            cacheInfo.userAgent = ServletUtil.getHeaderIgnoreCase(request, HttpHeaders.USER_AGENT);
+            cacheInfo.userAgent = JakartaServletUtil.getHeaderIgnoreCase(request, HttpHeaders.USER_AGENT);
             cacheInfo.workspaceId = BaseWorkspaceService.getWorkspaceId(request);
-            //ServletUtil.getHeaderIgnoreCase(request, Const.WORKSPACE_ID_REQ_HEADER);
+            //JakartaServletUtil.getHeaderIgnoreCase(request, Const.WORKSPACE_ID_REQ_HEADER);
             //
             Map<String, Object> allData = this.buildRequestParam(request);
             //
@@ -148,7 +148,7 @@ public class OperateLogController implements AopLogInterface {
     }
 
     private Map<String, Object> buildRequestParam(HttpServletRequest request) {
-        Map<String, String> map = ServletUtil.getParamMap(request);
+        Map<String, String> map = JakartaServletUtil.getParamMap(request);
         // 过滤密码字段
         Set<Map.Entry<String, String>> entries = map.entrySet();
         for (Map.Entry<String, String> entry : entries) {
@@ -162,7 +162,7 @@ public class OperateLogController implements AopLogInterface {
         String method = request.getMethod();
         boolean isMultipartContent = StrUtil.equalsIgnoreCase(cn.hutool.http.Method.POST.name(), method) && StrUtil.startWith(contentType, FileUploadBase.MULTIPART);
         Map<String, Object> allData = new HashMap<>(30);
-        String body = isMultipartContent ? null : ServletUtil.getBody(request);
+        String body = isMultipartContent ? null : JakartaServletUtil.getBody(request);
         if (StrUtil.isNotEmpty(body)) {
             JSONValidator.Type type = StringUtil.validatorJson(body);
             if (type == null || type == JSONValidator.Type.Value) {

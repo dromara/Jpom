@@ -10,7 +10,8 @@
 package cn;
 
 import org.apache.commons.exec.*;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -18,6 +19,8 @@ import java.time.Duration;
 /**
  * <a href="https://blog.51cto.com/u_75269/7968284">https://blog.51cto.com/u_75269/7968284</a>
  */
+@Disabled("遗留手工脚本：依赖外网 ping 与宿主机进程行为")
+
 public class TestApacheExec {
     private ShutdownHookProcessDestroyer shutdownHookProcessDestroyer = new ShutdownHookProcessDestroyer();
 

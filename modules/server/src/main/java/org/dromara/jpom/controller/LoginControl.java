@@ -21,7 +21,7 @@ import cn.hutool.core.lang.Validator;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.http.ContentType;
 import cn.hutool.jwt.JWT;
 import cn.keepbx.jpom.IJsonMessage;
@@ -61,9 +61,9 @@ import org.springframework.http.MediaType;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.awt.*;
 import java.util.Collection;
 import java.util.List;
@@ -308,7 +308,7 @@ public class LoginControl extends BaseServerController implements InitializingBe
             response.sendRedirect(authRequest.authorize(null));
         } catch (Exception e) {
             log.warn(I18nMessageUtil.get("i18n.oauth2_redirect_failed.6dcd"), provide, e.getMessage());
-            ServletUtil.write(response, JsonMessage.getString(500, e.getMessage()), ContentType.JSON.toString());
+            JakartaServletUtil.write(response, JsonMessage.getString(500, e.getMessage()), ContentType.JSON.toString());
         }
     }
 

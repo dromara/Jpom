@@ -67,7 +67,7 @@ public class LocalWebSocketTunnelHandler implements TunnelStreamHandler {
         }
         URI uri = URI.create(this.baseWsUrl + path + buildQuery(query));
         LocalSessionHandler handler = new LocalSessionHandler(stream);
-        WebSocketSession session = this.webSocketClient.doHandshake(handler, TunnelClient.wsHeaders(), uri)
+        WebSocketSession session = this.webSocketClient.execute(handler, TunnelClient.wsHeaders(), uri)
             .get(timeoutSeconds, TimeUnit.SECONDS);
         handler.attach(session);
         stream.onData(handler::sendToLocal);

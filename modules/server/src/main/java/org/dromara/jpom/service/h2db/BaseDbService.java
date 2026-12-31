@@ -23,7 +23,7 @@ import cn.hutool.db.Page;
 import cn.hutool.db.sql.Condition;
 import cn.hutool.db.sql.Direction;
 import cn.hutool.db.sql.Order;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.Const;
@@ -39,7 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.util.Assert;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -597,7 +597,7 @@ public abstract class BaseDbService<T extends BaseDbModel> extends BaseDbCommonS
      * @return page
      */
     public PageResultDto<T> listPage(HttpServletRequest request, boolean fill) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         return this.listPage(paramMap, fill);
     }
 

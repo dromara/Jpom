@@ -19,7 +19,7 @@ import cn.hutool.core.util.EnumUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import cn.keepbx.jpom.model.BaseIdModel;
 import cn.keepbx.jpom.model.JsonMessage;
@@ -46,8 +46,8 @@ import org.springframework.util.Assert;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -206,7 +206,7 @@ public class NodeForward {
      */
     public static <T> JsonMessage<T> request(NodeModel nodeModel, HttpServletRequest request, NodeUrl nodeUrl, String[] removeKeys, String... appendData) {
         Map<String, String> map = Optional.ofNullable(request)
-            .map(ServletUtil::getParamMap)
+            .map(JakartaServletUtil::getParamMap)
             .map(map1 -> MapUtil.removeAny(map1, removeKeys))
             .map(map2 -> {
                 for (int i = 0; i < appendData.length; i += 2) {
@@ -248,7 +248,7 @@ public class NodeForward {
      */
     public static <T> JsonMessage<T> request(MachineNodeModel machineNodeModel, HttpServletRequest request, NodeUrl nodeUrl, String[] removeKeys, String... appendData) {
         Map<String, String> map = Optional.ofNullable(request)
-            .map(ServletUtil::getParamMap)
+            .map(JakartaServletUtil::getParamMap)
             .map(map1 -> MapUtil.removeAny(map1, removeKeys))
             .map(map2 -> {
                 for (int i = 0; i < appendData.length; i += 2) {
@@ -554,7 +554,7 @@ public class NodeForward {
      * @return T
      */
     private static <T> T requestData(INodeInfo nodeInfo1, String workspaceId, NodeUrl nodeUrl, HttpServletRequest request, Class<T> tClass) {
-        Map<String, String> map = Optional.ofNullable(request).map(ServletUtil::getParamMap).orElse(null);
+        Map<String, String> map = Optional.ofNullable(request).map(JakartaServletUtil::getParamMap).orElse(null);
         IUrlItem iUrlItem = parseUrlItem(nodeInfo1, workspaceId, nodeUrl);
         return TransportServerFactory.get().executeToTypeOnlyData(nodeInfo1, iUrlItem, map, tClass);
     }
@@ -598,7 +598,7 @@ public class NodeForward {
     private static JsonMessage<String> requestMultipart(INodeInfo nodeInfo, String workspaceId, MultipartHttpServletRequest request, NodeUrl nodeUrl) {
         IUrlItem iUrlItem = parseUrlItem(nodeInfo, workspaceId, nodeUrl);
         //
-        Map params = ServletUtil.getParamMap(request);
+        Map params = JakartaServletUtil.getParamMap(request);
         //
         Map<String, MultipartFile> fileMap = request.getFileMap();
         fileMap.forEach((s, multipartFile) -> {
@@ -625,13 +625,13 @@ public class NodeForward {
      */
     public static void requestDownload(NodeModel nodeModel, HttpServletRequest request, HttpServletResponse response, NodeUrl nodeUrl) {
         //
-        Map<String, String> params = ServletUtil.getParamMap(request);
+        Map<String, String> params = JakartaServletUtil.getParamMap(request);
         createUrlItem(nodeModel, nodeUrl, (nodeInfo, urlItem) -> {
             TransportServerFactory.get().download(nodeInfo, urlItem, params, downloadCallback -> {
                 Opt.ofBlankAble(downloadCallback.getContentDisposition())
                     .ifPresent(s -> response.setHeader(HttpHeaders.CONTENT_DISPOSITION, s));
                 response.setContentType(downloadCallback.getContentType());
-                ServletUtil.write(response, downloadCallback.getInputStream());
+                JakartaServletUtil.write(response, downloadCallback.getInputStream());
             });
             return null;
         });
@@ -647,14 +647,14 @@ public class NodeForward {
      */
     public static void requestDownload(MachineNodeModel nodeModel, HttpServletRequest request, HttpServletResponse response, NodeUrl nodeUrl) {
         //
-        Map<String, String> params = ServletUtil.getParamMap(request);
+        Map<String, String> params = JakartaServletUtil.getParamMap(request);
         INodeInfo nodeInfo = coverNodeInfo(nodeModel);
         IUrlItem iUrlItem = parseUrlItem(nodeInfo, StrUtil.EMPTY, nodeUrl);
         TransportServerFactory.get().download(nodeInfo, iUrlItem, params, downloadCallback -> {
             Opt.ofBlankAble(downloadCallback.getContentDisposition())
                 .ifPresent(s -> response.setHeader(HttpHeaders.CONTENT_DISPOSITION, s));
             response.setContentType(downloadCallback.getContentType());
-            ServletUtil.write(response, downloadCallback.getInputStream());
+            JakartaServletUtil.write(response, downloadCallback.getInputStream());
         });
     }
 

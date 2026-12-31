@@ -17,7 +17,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.filter.CharacterEncodingFilter;
 
-import javax.servlet.FilterChain;
+import jakarta.servlet.FilterChain;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 

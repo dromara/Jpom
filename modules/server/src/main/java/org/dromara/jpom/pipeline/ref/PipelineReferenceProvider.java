@@ -11,7 +11,7 @@ package org.dromara.jpom.pipeline.ref;
 
 import org.dromara.jpom.pipeline.model.PipelineDefinition;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Collection;
 
 /**

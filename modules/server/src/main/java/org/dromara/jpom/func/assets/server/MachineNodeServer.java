@@ -19,7 +19,7 @@ import cn.hutool.core.util.NumberUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.event.IAsyncLoad;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSON;
@@ -62,7 +62,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -711,7 +711,7 @@ public class MachineNodeServer extends BaseDbService<MachineNodeModel> implement
 
     private MachineNodeModel resolveMachineData(HttpServletRequest request) {
         // 创建对象
-        MachineNodeModel machineNodeModel = ServletUtil.toBean(request, MachineNodeModel.class, true);
+        MachineNodeModel machineNodeModel = JakartaServletUtil.toBean(request, MachineNodeModel.class, true);
         Assert.hasText(machineNodeModel.getName(), I18nMessageUtil.get("i18n.machine_name_required.e8cf"));
         // 通讯方式显式从请求读取：不同构建/参数绑定下 toBean 对新增 Integer 字段的绑定时有差异
         String connectModeParam = request.getParameter("connectMode");

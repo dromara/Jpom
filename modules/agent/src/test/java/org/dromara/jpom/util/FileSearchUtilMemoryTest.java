@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.util;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -52,7 +52,7 @@ public class FileSearchUtilMemoryTest {
     @Test
     public void testSearchUnderSmallHeap() throws Exception {
         File file = writeBigLog();
-        Assert.assertTrue("fixture must be large enough", file.length() > 150L * 1024 * 1024);
+        Assertions.assertTrue(file.length() > 150L * 1024 * 1024, "fixture must be large enough");
         String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
         String classpath = System.getProperty("surefire.test.class.path");
         if (classpath == null || classpath.isEmpty()) {
@@ -74,9 +74,9 @@ public class FileSearchUtilMemoryTest {
         if (!finished) {
             process.destroyForcibly();
         }
-        Assert.assertTrue("probe timed out", finished);
-        Assert.assertEquals("probe output:\n" + output, 0, process.exitValue());
-        Assert.assertTrue("probe output:\n" + output, output.toString().contains("OK shown="));
-        Assert.assertTrue(file.delete());
+        Assertions.assertTrue(finished, "probe timed out");
+        Assertions.assertEquals(0, process.exitValue(), "probe output:\n" + output);
+        Assertions.assertTrue(output.toString().contains("OK shown="), "probe output:\n" + output);
+        Assertions.assertTrue(file.delete());
     }
 }

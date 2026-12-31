@@ -12,7 +12,7 @@ package org.dromara.jpom.controller.build;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.build.BuildUtil;
@@ -35,8 +35,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.util.List;
 import java.util.Objects;
@@ -97,14 +97,14 @@ public class BuildInfoHistoryController extends BaseServerController {
 
     private void downloadFile(BuildHistoryLog buildHistoryLog, HttpServletResponse response) {
         if (buildHistoryLog == null) {
-            ServletUtil.write(response, JsonMessage.getString(404, I18nMessageUtil.get("i18n.build_record_not_exist.8186")), MediaType.APPLICATION_JSON_VALUE);
+            JakartaServletUtil.write(response, JsonMessage.getString(404, I18nMessageUtil.get("i18n.build_record_not_exist.8186")), MediaType.APPLICATION_JSON_VALUE);
             return;
         }
         EnvironmentMapBuilder environmentMapBuilder = buildHistoryLog.toEnvironmentMapBuilder();
         boolean tarGz = environmentMapBuilder.getBool(BuildUtil.USE_TAR_GZ, false);
         File resultDirFile = BuildUtil.getHistoryPackageFile(buildHistoryLog.getBuildDataId(), buildHistoryLog.getBuildNumberId(), buildHistoryLog.getResultDirFile());
         File dirPackage = BuildUtil.loadDirPackage(buildHistoryLog.getBuildDataId(), buildHistoryLog.getBuildNumberId(), resultDirFile, tarGz, (aBoolean, file) -> file);
-        ServletUtil.write(response, dirPackage);
+        JakartaServletUtil.write(response, dirPackage);
     }
 
 
@@ -120,7 +120,7 @@ public class BuildInfoHistoryController extends BaseServerController {
             return;
         }
         if (logFile.isFile()) {
-            ServletUtil.write(response, logFile);
+            JakartaServletUtil.write(response, logFile);
         }
     }
 

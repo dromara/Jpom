@@ -15,7 +15,7 @@ import cn.hutool.core.io.LineHandler;
 import cn.hutool.core.io.file.Tailer;
 import cn.hutool.core.util.StrUtil;
 import org.dromara.jpom.util.LimitQueue;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.util.Comparator;

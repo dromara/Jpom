@@ -12,6 +12,7 @@ package org.dromara.jpom.plugin;
 import org.eclipse.jgit.lib.TextProgressMonitor;
 
 import java.io.Writer;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -37,10 +38,21 @@ public class SmallTextProgressMonitor extends TextProgressMonitor {
     }
 
     @Override
-    protected void onUpdate(String taskName, int cmp, int totalWork, int pcnt) {
-        int progressRange = (int) Math.floor((float) pcnt / this.reduceProgressRatio);
-        if (progressRangeList.add(progressRange)) {
-            super.onUpdate(taskName, cmp, totalWork, pcnt);
+    protected void onUpdate(String taskName, int cmp, int totalWork, int pcnt, Duration duration) {
+        if (accept(pcnt)) {
+            super.onUpdate(taskName, cmp, totalWork, pcnt, duration);
         }
+    }
+
+    @Override
+    protected void onUpdate(String taskName, int workCurr, Duration duration) {
+        if (accept(workCurr)) {
+            super.onUpdate(taskName, workCurr, duration);
+        }
+    }
+
+    private boolean accept(int pcnt) {
+        int progressRange = (int) Math.floor((float) pcnt / this.reduceProgressRatio);
+        return progressRangeList.add(progressRange);
     }
 }

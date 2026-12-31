@@ -26,7 +26,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>2.7.18</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
     <groupId>org.dromara.jpom</groupId>
@@ -39,14 +39,9 @@
     <version>2.11.17.2</version>
     <url>https://gitee.com/dromara/Jpom</url>
     <properties>
-        <!-- 安全（#116）：Spring Framework 5.3.x 已 EOL，5.3.40+ 未在 Maven Central 公开发布（5.3.x 最后公开版为 5.3.39），
-             无法通过版本覆盖修复 CVE-2024-38816 等；彻底修复需 Spring Boot 3.x + JDK17 破坏性迁移。
-             该 CVE 触发条件为 WebMvc.fn/WebFlux.fn 的 RouterFunctions + FileSystemResource 静态资源，
-             Jpom 未使用 RouterFunction 且运行在 Tomcat 上（官方公告说明 Tomcat/Jetty 下请求会被拒绝）。
-             详见 .tmp/reports/dependency-security.md -->
-        <spring-framework.version>5.3.39</spring-framework.version>
+        <!-- 编译/运行基线：JDK 25。Spring Boot 4.2 要求 Java 17–27，官方对 17/21/25 三个 LTS 完整测试，取 25 以减少后续再迁一次 -->
+        <java.version>25</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <java.version>1.8</java.version>
         <!--当前程序兼容 jpom 最新版本号：2.11.14 起才支持 tar.gz 发布包（zip 已下线）-->
         <jpom-min-version>2.11.14</jpom-min-version>
 
@@ -54,48 +49,35 @@
         <skipTests>true</skipTests>
         <maven.test.skip>true</maven.test.skip>
         <!--        <maven.javadoc.skip>true</maven.javadoc.skip>-->
-        <hutool.version>5.8.34</hutool.version>
-        <!-- 安全：fastjson2 ≤2.0.62 存在 AutoType 哈希碰撞绕过导致的远程代码执行（QVD-2026-45876，默认未开启
-             SupportAutoType 也可触发；Jpom 的 openapi 批量接口在鉴权前会用 fastjson2 解析不可信请求体）。
-             官方修复版本为 2.0.63，2.0.65 又修复了需开启 SupportAutoType 时才可触达的 AutoType 授权绕过；
-             此处升级到 2.0.66（class 文件主版本 52，兼容 Java 8）。com.alibaba:fastjson（fastjson1 兼容包）
-             必须与 fastjson2 核心同版本，否则会被根 pom dependencyManagement 钉回旧核心版本造成混版。
-             详见 .tmp/reports/fastjson-security.md -->
-        <fastjson2.version>2.0.66</fastjson2.version>
-        <fastjson-version>2.0.66</fastjson-version>
-        <jna-version>5.14.0</jna-version>
-        <mwiede.jsch-version>0.2.18</mwiede.jsch-version>
-        <oshi.version>6.4.13</oshi.version>
-        <tomcat.version>9.0.123</tomcat.version>
-        <!-- 安全：Spring Boot 2.7.18 依赖管理默认 commons-lang3 3.12.0，升级到同线修复 CVE-2025-48924 的 3.18.0（Java 8 兼容） -->
-        <commons-lang3.version>3.18.0</commons-lang3.version>
-        <!-- 安全：JGit 5.13.x 同线补丁，修复 CVE-2025-4949（XXE），5.13.x 最后公开版为 5.13.5 -->
-        <jgit.version>5.13.5.202508271544-r</jgit.version>
-        <!-- 安全：BouncyCastle jdk18on（Java 8+）同线升级，修复 bcprov/bcpkix 多个 CVE（CVE-2026-13506 等） -->
-        <bouncycastle.version>1.86</bouncycastle.version>
-        <yaml.version>2.2</yaml.version>
-        <!--  h2 不能直接升级 The write format 2 is smaller than the supported format 3-->
-        <h2.version>2.1.214</h2.version>
-        <postgresql.version>42.3.10</postgresql.version>
-        <logback.version>1.2.13</logback.version>
-        <mysql.version>8.2.0</mysql.version>
-        <!-- logback 不能升级
-        https://github.com/spring-projects/spring-boot/issues/34708
-        https://github.com/spring-projects/spring-boot/issues/12649
-        -->
+
+        <!-- 由 Spring Boot 4.2.1 托管的版本（spring-framework/tomcat/logback/snakeyaml/commons-lang3/h2/mysql/postgresql/lombok/junit/mockito 等）
+             一律不在此覆盖，版本真源 = spring-boot-dependencies。本块只保留 Boot 未托管的第三方依赖。 -->
+        <hutool.version>5.8.48</hutool.version>
+        <fastjson2.version>2.0.67</fastjson2.version>
+        <!-- com.alibaba:fastjson（fastjson1 兼容包）必须与 fastjson2 核心同版本，否则会被 dependencyManagement 钉回旧核心版本造成混版 -->
+        <fastjson-version>2.0.67</fastjson-version>
+        <jna-version>5.19.1</jna-version>
+        <mwiede.jsch-version>2.28.10</mwiede.jsch-version>
+        <oshi.version>7.9.1</oshi.version>
+        <jgit.version>7.8.1.202611041320-r</jgit.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <ip2region.version>3.3.9</ip2region.version>
+        <justauth.version>1.16.7</justauth.version>
+        <commons-net.version>3.13.0</commons-net.version>
+        <commons-compress.version>1.28.0</commons-compress.version>
+        <commons-exec.version>1.6.0</commons-exec.version>
+        <jpom-core-common.version>1.0.12</jpom-core-common.version>
+        <docker-java-version>3.7.1</docker-java-version>
+        <sshd.version>2.21.0</sshd.version>
+        <trilead.version>1.0.0-build222</trilead.version>
+        <svnkit.version>1.10.11</svnkit.version>
+        <dameng.version>8.1.1.49</dameng.version>
     </properties>
     <dependencies>
+        <!-- 测试框架：JUnit Jupiter（版本由 spring-boot-dependencies 托管） -->
         <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <scope>test</scope>
-        </dependency>
-
-        <!-- 性能测试 -->
-        <dependency>
-            <groupId>org.databene</groupId>
-            <artifactId>contiperf</artifactId>
-            <version>2.3.4</version>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
 
@@ -128,97 +110,135 @@
                 <artifactId>bcprov-jdk18on</artifactId>
                 <version>${bouncycastle.version}</version>
             </dependency>
-
-            <!-- 与 bcprov-jdk18on 对齐，docker-java-core 传递引入的 bcpkix-jdk18on:1.76 命中 CVE-2025-8916/CVE-2026-5588 -->
             <dependency>
                 <groupId>org.bouncycastle</groupId>
                 <artifactId>bcpkix-jdk18on</artifactId>
                 <version>${bouncycastle.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>org.bouncycastle</groupId>
                 <artifactId>bcutil-jdk18on</artifactId>
                 <version>${bouncycastle.version}</version>
             </dependency>
-
-            <!-- JGit（git-clone 插件传递引入）：5.13.3 命中 CVE-2025-4949，同线升级到 5.13.5 -->
             <dependency>
                 <groupId>org.eclipse.jgit</groupId>
                 <artifactId>org.eclipse.jgit</artifactId>
                 <version>${jgit.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>org.eclipse.jgit</groupId>
                 <artifactId>org.eclipse.jgit.ssh.jsch</artifactId>
                 <version>${jgit.version}</version>
             </dependency>
-
             <dependency>
                 <groupId>com.github.mwiede</groupId>
                 <artifactId>jsch</artifactId>
                 <version>${mwiede.jsch-version}</version>
             </dependency>
-
             <dependency>
-                <artifactId>snakeyaml</artifactId>
-                <groupId>org.yaml</groupId>
-                <version>${yaml.version}</version>
-            </dependency>
-
-            <dependency>
-                <artifactId>tomcat-embed-core</artifactId>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <version>${tomcat.version}</version>
-            </dependency>
-
-            <dependency>
-                <artifactId>tomcat-embed-el</artifactId>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <version>${tomcat.version}</version>
-            </dependency>
-
-            <dependency>
-                <artifactId>tomcat-embed-websocket</artifactId>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <version>${tomcat.version}</version>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna</artifactId>
+                <version>${jna-version}</version>
             </dependency>
             <dependency>
-                <groupId>com.h2database</groupId>
-                <artifactId>h2</artifactId>
-                <version>${h2.version}</version>
+                <groupId>net.java.dev.jna</groupId>
+                <artifactId>jna-platform</artifactId>
+                <version>${jna-version}</version>
             </dependency>
-
             <dependency>
-                <groupId>org.postgresql</groupId>
-                <artifactId>postgresql</artifactId>
-                <version>${postgresql.version}</version>
+                <groupId>com.github.oshi</groupId>
+                <artifactId>oshi-core</artifactId>
+                <version>${oshi.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.lionsoul</groupId>
+                <artifactId>ip2region</artifactId>
+                <version>${ip2region.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>me.zhyd.oauth</groupId>
+                <artifactId>JustAuth</artifactId>
+                <version>${justauth.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>commons-net</groupId>
+                <artifactId>commons-net</artifactId>
+                <version>${commons-net.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-compress</artifactId>
+                <version>${commons-compress.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-exec</artifactId>
+                <version>${commons-exec.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>cn.keepbx.jpom</groupId>
+                <artifactId>jpom-core-common</artifactId>
+                <version>${jpom-core-common.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-core</artifactId>
+                <version>${docker-java-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.docker-java</groupId>
+                <artifactId>docker-java-transport-httpclient5</artifactId>
+                <version>${docker-java-version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.sshd</groupId>
+                <artifactId>sshd-core</artifactId>
+                <version>${sshd.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.trilead</groupId>
+                <artifactId>trilead-ssh2</artifactId>
+                <version>${trilead.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.tmatesoft.svnkit</groupId>
+                <artifactId>svnkit</artifactId>
+                <version>${svnkit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.dameng</groupId>
+                <artifactId>Dm8JdbcDriver18</artifactId>
+                <version>${dameng.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
     <build>
         <plugins>
+            <!-- JDK 23 起 javac 默认不再隐式运行注解处理器：显式声明 Lombok（版本由 spring-boot-dependencies 托管），否则 @Slf4j 等不生成符号 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.8.0</version>
                 <configuration>
-                    <source>${java.version}</source>
-                    <target>${java.version}</target>
-                    <encoding>${project.build.sourceEncoding}</encoding>
+                    <!-- JDK 23+ 默认不隐式运行注解处理：显式 proc=full -->
+                    <proc>full</proc>
+                    <!-- plexus-compiler-javac 会无条件追加 -XDuseUnsharedTable=true（2.17.0 在 JDK 25 上与 Lombok 冲突：javac 抛 UnsharedNameTable NPE 后注解处理静默失效）；
+                         传 false 可让其跳过追加 -->
+                    <compilerArgs>
+                        <arg>-XDuseUnsharedTable=false</arg>
+                    </compilerArgs>
                     <annotationProcessorPaths>
-                        <!--                        <path>-->
-                        <!--                            <groupId>org.springframework.boot</groupId>-->
-                        <!--                            <artifactId>spring-boot-configuration-processor</artifactId>-->
-                        <!--                        </path>-->
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
             <plugin>
                 <groupId>com.mycila</groupId>
                 <artifactId>license-maven-plugin</artifactId>
-                <version>4.3</version>
+                <version>5.1.2</version>
                 <!--
                   版权头唯一真源是 HEADER.txt，全仓只有一种写法：
                     - C 系（java/ts/js/less/sql/c）      -> /* * */  （SLASHSTAR_STYLE）
@@ -472,7 +492,6 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
-                        <version>3.0.0</version>
                         <executions>
                             <execution>
                                 <id>attach-javadoc</id>
@@ -500,7 +519,6 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-source-plugin</artifactId>
-                        <version>2.4</version>
                         <executions>
                             <execution>
                                 <id>attach-sources</id>
@@ -514,7 +532,7 @@
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
-                        <version>3.0.1</version>
+                        <version>3.2.8</version>
                         <executions>
                             <execution>
                                 <id>verify-gpg</id>
@@ -539,7 +557,7 @@
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.6.0</version>
+                        <version>0.12.0</version>
                         <extensions>true</extensions>
                         <configuration>
                             <!-- 这里的publishingServerId是在settings.xml中配置的server认证信息 -->

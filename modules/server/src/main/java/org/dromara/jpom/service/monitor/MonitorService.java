@@ -18,7 +18,7 @@ import cn.hutool.db.sql.ConditionGroup;
 import cn.hutool.db.sql.Direction;
 import cn.hutool.db.sql.LogicalOperator;
 import cn.hutool.db.sql.Order;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.cron.CronUtils;
 import org.dromara.jpom.dialect.DialectUtil;
@@ -29,7 +29,7 @@ import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.dromara.jpom.util.StringUtil;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -159,7 +159,7 @@ public class MonitorService extends BaseWorkspaceService<MonitorModel> implement
      * @return 分页结果
      */
     public PageResultDto<MonitorModel> listPageByMonitorType(HttpServletRequest request) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         String workspaceId = this.getCheckUserWorkspace(request);
         String monitorTypeFilter = null;
         // 监控类型筛选统一由服务端条件处理（兼容 %monitorType%、monitorType:in 等写法，避免绕过）

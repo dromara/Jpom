@@ -19,7 +19,7 @@ import cn.hutool.core.util.ReflectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.sql.Direction;
 import cn.hutool.db.sql.Order;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.ServerOpenApi;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -36,8 +36,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -104,7 +104,7 @@ public class FileStorageApiController extends BaseDownloadApiController {
         }
         // 排序字段白名单校验，非法字段直接忽略（sort 会被拼接到 ORDER BY，不能信任请求值）
         List<Order> orders = parseOrders(sort);
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         FileStorageModel where = new FileStorageModel();
         for (Map.Entry<String, String> entry : paramMap.entrySet()) {
             String key = entry.getKey();

@@ -31,9 +31,10 @@ import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Lombok;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.JpomApplication;
@@ -51,11 +52,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.support.AbstractApplicationContext;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.util.Assert;
 
 import java.io.File;
+import java.text.SimpleDateFormat;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
@@ -283,9 +284,9 @@ public class JpomApplicationEvent implements ApplicationListener<ApplicationEven
     }
 
     @Bean
-    public MappingJackson2HttpMessageConverter objectMapper() {
-        ObjectMapper build = createJackson();
-        MappingJackson2HttpMessageConverter messageConverter = new MappingJackson2HttpMessageConverter(build);
+    public JacksonJsonHttpMessageConverter objectMapper() {
+        JsonMapper build = createJackson();
+        JacksonJsonHttpMessageConverter messageConverter = new JacksonJsonHttpMessageConverter(build);
 //        messageConverter.setDefaultCharset(CharsetUtil.CHARSET_UTF_8);
         return messageConverter;
     }
@@ -296,24 +297,20 @@ public class JpomApplicationEvent implements ApplicationListener<ApplicationEven
      *
      * @return mapper
      */
-    private ObjectMapper createJackson() {
-        Jackson2ObjectMapperBuilder jackson2ObjectMapperBuilder = Jackson2ObjectMapperBuilder.json();
-        jackson2ObjectMapperBuilder.simpleDateFormat(DatePattern.NORM_DATETIME_PATTERN);
-        ObjectMapper build = jackson2ObjectMapperBuilder.build();
-        // 忽略空
-        build.setSerializationInclusion(JsonInclude.Include.NON_NULL);
-        // 驼峰转下划线
-        //        build.setPropertyNamingStrategy(new PropertyNamingStrategy.SnakeCaseStrategy());
+    private JsonMapper createJackson() {
         // long to String
         SimpleModule simpleModule = new SimpleModule();
         simpleModule.addSerializer(Long.class, ToStringSerializer.instance);
         simpleModule.addSerializer(Long.TYPE, ToStringSerializer.instance);
-        build.registerModule(simpleModule);
-        //
-        build.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY);
-//        build.activateDefaultTyping(objectMapper.getPolymorphicTypeValidator(), ObjectMapper.DefaultTyping.NON_FINAL, JsonTypeInfo.As.WRAPPER_ARRAY);
-
-        return build;
+        // Jackson 3：ObjectMapper 不可变，配置改由 JsonMapper.builder() 组装
+        return JsonMapper.builder()
+                .defaultDateFormat(new SimpleDateFormat(DatePattern.NORM_DATETIME_PATTERN))
+                // 忽略空
+                .changeDefaultPropertyInclusion(incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL))
+                // 任意可见性
+                .changeDefaultVisibility(vc -> vc.withVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY))
+                .addModule(simpleModule)
+                .build();
     }
 
     /**

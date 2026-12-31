@@ -13,7 +13,7 @@ import cn.hutool.core.lang.Validator;
 import cn.hutool.core.net.Ipv4Util;
 import cn.hutool.core.net.NetUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.ClientIpUtil;
@@ -24,9 +24,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.web.method.HandlerMethod;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * ip 访问限制拦截器
@@ -184,11 +184,11 @@ public class IpInterceptor implements HandlerMethodInterceptor {
     }
 
     private void writeProhibition(HttpServletResponse response) {
-        ServletUtil.write(response, JsonMessage.getString(IP_ACCESS_CODE, "Prohibition of access"), MediaType.APPLICATION_JSON_VALUE);
+        JakartaServletUtil.write(response, JsonMessage.getString(IP_ACCESS_CODE, "Prohibition of access"), MediaType.APPLICATION_JSON_VALUE);
     }
 
     private void writeConfigError(HttpServletResponse response) {
-        ServletUtil.write(response, JsonMessage.getString(500, I18nMessageUtil.get("i18n.ip_access_config_read_failed.4b1c")), MediaType.APPLICATION_JSON_VALUE);
+        JakartaServletUtil.write(response, JsonMessage.getString(500, I18nMessageUtil.get("i18n.ip_access_config_read_failed.4b1c")), MediaType.APPLICATION_JSON_VALUE);
     }
 
 

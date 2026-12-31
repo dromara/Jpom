@@ -10,10 +10,9 @@
 package org.dromara.jpom.common;
 
 import cn.hutool.extra.spring.SpringUtil;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.MessageSource;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.context.support.StaticMessageSource;
@@ -21,12 +20,13 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * {@link BaseJpomController#uploadSharding} 分片上传扩展名校验行为测试。
@@ -40,12 +40,35 @@ import static org.junit.Assert.fail;
  */
 public class UploadShardingExtensionTest {
 
+    @TempDir
+    File temporaryFolder;
+
+    private File newFolder(String name) {
+        File folder = new File(temporaryFolder, name);
+        folder.mkdirs();
+        return folder;
+    }
+
+    private File newFile(String name) {
+        File file = new File(temporaryFolder, name);
+        try {
+            File parent = file.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+            if (!file.exists()) {
+                file.createNewFile();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return file;
+    }
+
     private static final String[] PACKAGE_EXT_NAMES = {"jar", "zip", "tar.gz"};
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-    @BeforeClass
+    @BeforeAll
     public static void initI18nContext() {
         if (SpringUtil.getApplicationContext() != null) {
             return;
@@ -90,7 +113,7 @@ public class UploadShardingExtensionTest {
     }
 
     private void assertUploadAllowed(String originalFilename, String sliceId) throws IOException {
-        File tempPath = temporaryFolder.newFolder(sliceId + "-temp");
+        File tempPath = newFolder(sliceId + "-temp");
         new TestController().uploadSharding(new FakeMultipartFile(originalFilename), tempPath.getAbsolutePath(),
             sliceId, 1, 0, "file-sum-md5", PACKAGE_EXT_NAMES);
         File sliceFile = new File(tempPath, "slice/" + sliceId + "/items/" + originalFilename);
@@ -98,13 +121,13 @@ public class UploadShardingExtensionTest {
     }
 
     private void assertUploadRejected(String originalFilename, String[] extNames, String sliceId) throws IOException {
-        File tempPath = temporaryFolder.newFolder(sliceId + "-temp");
+        File tempPath = newFolder(sliceId + "-temp");
         try {
             new TestController().uploadSharding(new FakeMultipartFile(originalFilename), tempPath.getAbsolutePath(),
                 sliceId, 1, 0, "file-sum-md5", extNames);
             fail("不支持的扩展名应被拒绝：" + originalFilename);
         } catch (IllegalStateException e) {
-            assertTrue("错误提示不应为空", !e.getMessage().isEmpty());
+            assertTrue(!e.getMessage().isEmpty(), "错误提示不应为空");
         }
     }
 

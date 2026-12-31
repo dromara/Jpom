@@ -16,7 +16,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.util.*;
 import cn.hutool.crypto.SecureUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.ssh.ChannelType;
 import cn.hutool.extra.ssh.JschUtil;
 import cn.hutool.extra.ssh.Sftp;
@@ -51,8 +51,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -125,7 +125,7 @@ public abstract class BaseSshFileController extends BaseServerController {
                          HttpServletResponse response) throws IOException {
         MachineSshModel machineSshModel = this.checkConfigPathChildren(id, allowPathParent, nextPath, (machineSshModel1, itemConfig) -> machineSshModel1);
         if (machineSshModel == null) {
-            ServletUtil.write(response, I18nMessageUtil.get("i18n.ssh_error_or_folder_not_configured.c087"), MediaType.TEXT_HTML_VALUE);
+            JakartaServletUtil.write(response, I18nMessageUtil.get("i18n.ssh_error_or_folder_not_configured.c087"), MediaType.TEXT_HTML_VALUE);
             return;
         }
         String remotePath = FileUtils.resolveChildPath(allowPathParent, nextPath, name);
@@ -133,7 +133,7 @@ public abstract class BaseSshFileController extends BaseServerController {
             this.downloadFile(machineSshModel, remotePath, response);
         } catch (SftpException e) {
             log.error(I18nMessageUtil.get("i18n.download_failed.65e2"), e);
-            ServletUtil.write(response, "download error", MediaType.TEXT_HTML_VALUE);
+            JakartaServletUtil.write(response, "download error", MediaType.TEXT_HTML_VALUE);
         }
     }
 

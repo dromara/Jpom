@@ -9,7 +9,7 @@
  */
 package org.dromara.jpom.service.share;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 可跨工作空间共享的资源适配器

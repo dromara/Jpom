@@ -9,7 +9,7 @@
  */
 import cn.hutool.core.net.Ipv4Util;
 import cn.hutool.core.net.NetUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.Inet4Address;

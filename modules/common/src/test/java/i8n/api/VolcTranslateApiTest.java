@@ -23,9 +23,9 @@ import cn.hutool.http.Method;
 import cn.hutool.system.SystemUtil;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import org.junit.Assert;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
@@ -36,7 +36,7 @@ import java.util.*;
  * @since 2024/6/11
  */
 @Deprecated
-@Ignore("i18n 工具链已弃用（2026-11-18）：火山翻译 API 客户端，禁止再运行")
+@Disabled("i18n 工具链已弃用（2026-11-18）：火山翻译 API 客户端，禁止再运行")
 public class VolcTranslateApiTest {
 
     private final String region;
@@ -48,21 +48,12 @@ public class VolcTranslateApiTest {
     private final String sk;
 
 
-    private VolcTranslateApiTest(String region, String service, String schema, String host, String path, String ak, String sk) {
-        this.region = region;
-        this.service = service;
-        this.host = host;
-        this.schema = schema;
-        this.path = path;
-        this.ak = ak;
-        this.sk = sk;
-    }
 
     public VolcTranslateApiTest() {
         String volcSk = SystemUtil.get("JPOM_TRANSLATE_VOLC_SK", StrUtil.EMPTY);
         String volcAk = SystemUtil.get("JPOM_TRANSLATE_VOLC_AK", StrUtil.EMPTY);
-        Assert.assertNotEquals("请配置火山翻译 SecretAccessKey[JPOM_TRANSLATE_VOLC_SK]", volcSk, StrUtil.EMPTY);
-        Assert.assertNotEquals("请配置火山翻译 AccessKeyID[JPOM_TRANSLATE_VOLC_AK]", volcAk, StrUtil.EMPTY);
+        Assertions.assertNotEquals(volcSk, StrUtil.EMPTY, "请配置火山翻译 SecretAccessKey[JPOM_TRANSLATE_VOLC_SK]");
+        Assertions.assertNotEquals(volcAk, StrUtil.EMPTY, "请配置火山翻译 AccessKeyID[JPOM_TRANSLATE_VOLC_AK]");
 
         this.region = "cn-north-1";
         this.service = "translate";

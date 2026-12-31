@@ -20,7 +20,7 @@ import cn.hutool.crypto.asymmetric.ECIES;
 import cn.hutool.crypto.asymmetric.KeyType;
 import cn.hutool.crypto.asymmetric.RSA;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.Lombok;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.JpomApplication;
@@ -38,7 +38,7 @@ import org.springframework.util.Assert;
 
 import java.io.ByteArrayInputStream;
 import java.security.cert.*;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.math.BigInteger;
@@ -305,7 +305,7 @@ public class CertificateInfoService extends BaseGlobalOrWorkspaceService<Certifi
 
     public PageResultDto<CertificateInfoModel> listPageAll(HttpServletRequest request) {
         // 验证工作空间权限
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         paramMap.remove("workspaceId");
         return super.listPage(paramMap);
     }

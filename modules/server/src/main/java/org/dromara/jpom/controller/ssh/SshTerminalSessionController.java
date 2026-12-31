@@ -11,7 +11,7 @@ package org.dromara.jpom.controller.ssh;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -33,8 +33,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.util.List;
 
@@ -100,7 +100,7 @@ public class SshTerminalSessionController extends BaseServerController {
         Assert.state(FileUtil.isFile(file), I18nMessageUtil.get("i18n.file_not_found.d952"));
         response.setContentType("application/x-asciicast;charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + item.getId() + ".cast\"");
-        ServletUtil.write(response, file);
+        JakartaServletUtil.write(response, file);
     }
 
     /**

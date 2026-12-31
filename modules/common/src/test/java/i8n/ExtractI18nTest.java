@@ -22,12 +22,10 @@ import com.alibaba.fastjson2.JSONObject;
 import i8n.api.BaiduBceRpcTexttransTest;
 import i8n.api.VolcTranslateApiTest;
 import lombok.Lombok;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.FixMethodOrder;
-import org.junit.Ignore;
-import org.junit.Test;
-import org.junit.runners.MethodSorters;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.nio.charset.Charset;
@@ -69,11 +67,10 @@ import java.util.stream.Collectors;
  *
  * @author bwcx_jzy
  * @since 2024/6/11
- * @deprecated 2026-11-18 弃用：prune 清理步骤会误删在用条目；已加 @Ignore，禁止再运行
+ * @deprecated 2026-11-18 弃用：prune 清理步骤会误删在用条目；已加 @Disabled，禁止再运行
  */
 @Deprecated
-@Ignore("i18n 生成器已弃用（2026-11-18）：prune 清理步骤会误删在用条目，语言包改为手工维护，禁止再运行")
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@Disabled("i18n 生成器已弃用（2026-11-18）：prune 清理步骤会误删在用条目，语言包改为手工维护，禁止再运行")
 public class ExtractI18nTest {
 
     /**
@@ -117,7 +114,7 @@ public class ExtractI18nTest {
         "@ValidatorItem", "nameKey = \""
     };
 
-    @Before
+    @BeforeEach
     public void before() throws Exception {
         File file = new File("");
         String rootPath = file.getAbsolutePath();
@@ -156,7 +153,7 @@ public class ExtractI18nTest {
             .collect(Collectors.groupingBy(e -> e, Collectors.counting()));
         for (Map.Entry<String, Long> entry : collect.entrySet()) {
             long value = entry.getValue();
-            Assert.assertEquals("[" + entry.getKey() + "]出现去重空格后重复", 1L, value);
+            Assertions.assertEquals(1L, value, "[" + entry.getKey() + "]出现去重空格后重复");
         }
         // 语意化中文存储为 key（排序）
         Collection<String> wordsSetSort = CollUtil.sort(wordsSet, String::compareTo);
@@ -264,7 +261,7 @@ public class ExtractI18nTest {
             }
         }
         List<Object> notUseKeys = useKeys.stream().filter(o -> !zhProperties.containsKey(o)).collect(Collectors.toList());
-        Assert.assertTrue("存在未使用的 key:" + CollUtil.join(notUseKeys, StrUtil.COMMA), CollUtil.isEmpty(notUseKeys));
+        Assertions.assertTrue(CollUtil.isEmpty(notUseKeys), "存在未使用的 key:" + CollUtil.join(notUseKeys, StrUtil.COMMA));
     }
 
     /**
@@ -408,7 +405,7 @@ public class ExtractI18nTest {
         int md5IdLen = 4;
         while (true) {
             String md5 = SecureUtil.md5(value);
-            Assert.assertTrue("截取中文 md5 key 超范围：" + value, md5.length() >= md5IdLen);
+            Assertions.assertTrue(md5.length() >= md5IdLen, "截取中文 md5 key 超范围：" + value);
             md5 = md5.substring(0, md5IdLen);
             String newKey = StrUtil.format("i18n.{}.{}", StrUtil.toUnderlineCase(key), md5);
             if (jsonObject.containsKey(newKey)) {

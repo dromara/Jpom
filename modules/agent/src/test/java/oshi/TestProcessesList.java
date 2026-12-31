@@ -11,7 +11,7 @@ package oshi;
 
 import com.alibaba.fastjson2.JSONObject;
 import org.dromara.jpom.util.OshiUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 

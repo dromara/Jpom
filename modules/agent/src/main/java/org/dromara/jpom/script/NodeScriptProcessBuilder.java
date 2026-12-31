@@ -33,7 +33,7 @@ import org.dromara.jpom.system.ExtConfigBean;
 import org.dromara.jpom.util.CommandUtil;
 import org.dromara.jpom.util.SocketSessionUtil;
 
-import javax.websocket.Session;
+import jakarta.websocket.Session;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;

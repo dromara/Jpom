@@ -16,7 +16,7 @@ import cn.hutool.core.lang.Opt;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.util.EnumUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -53,8 +53,8 @@ import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -96,7 +96,7 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
      * @return true 允许
      */
     private boolean checkOrigin(HttpServletRequest request) {
-        String origin = ServletUtil.getHeaderIgnoreCase(request, HttpHeaders.ORIGIN);
+        String origin = JakartaServletUtil.getHeaderIgnoreCase(request, HttpHeaders.ORIGIN);
         if (StrUtil.isEmpty(origin)) {
             // 非浏览器客户端可能不带 Origin，仍需要会话 Cookie 才能通过后续校验
             return true;
@@ -104,8 +104,8 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
         if (StrUtil.equalsIgnoreCase("null", origin)) {
             return false;
         }
-        String host = ServletUtil.getHeaderIgnoreCase(request, HttpHeaders.HOST);
-        String forwardedHost = ServletUtil.getHeaderIgnoreCase(request, "X-Forwarded-Host");
+        String host = JakartaServletUtil.getHeaderIgnoreCase(request, HttpHeaders.HOST);
+        String forwardedHost = JakartaServletUtil.getHeaderIgnoreCase(request, "X-Forwarded-Host");
         try {
             java.net.URI uri = new java.net.URI(origin);
             String scheme = uri.getScheme();
@@ -386,7 +386,7 @@ public class ServerWebSocketInterceptor implements HandshakeInterceptor {
             String ip = ClientIpUtil.resolve(httpServletRequest);
             attributes.put("ip", ip);
             //
-            String userAgent = ServletUtil.getHeaderIgnoreCase(httpServletRequest, HttpHeaders.USER_AGENT);
+            String userAgent = JakartaServletUtil.getHeaderIgnoreCase(httpServletRequest, HttpHeaders.USER_AGENT);
             attributes.put(HttpHeaders.USER_AGENT, userAgent);
             attributes.put("userInfo", userModel);
             return true;

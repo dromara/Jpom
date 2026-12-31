@@ -11,9 +11,9 @@ package org.dromara.jpom.common;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.function.Function;
 
 /**
@@ -30,7 +30,7 @@ public class UrlRedirectUtil {
 //	 *
 //	 * @param request 请求
 //	 * @param url     跳转url
-//	 * @see javax.servlet.http.HttpUtils#getRequestURL
+//	 * @see jakarta.servlet.http.HttpUtils#getRequestURL
 //	 */
 //	public static String getRedirect(HttpServletRequest request, String url) {
 //		int port = getPort(request);
@@ -42,10 +42,10 @@ public class UrlRedirectUtil {
 //	 *
 //	 * @param request 请求
 //	 * @param url     跳转url
-//	 * @see javax.servlet.http.HttpUtils#getRequestURL
+//	 * @see jakarta.servlet.http.HttpUtils#getRequestURL
 //	 */
 //	public static String getRedirect(HttpServletRequest request, String url, int port) {
-//		String proto = ServletUtil.getHeaderIgnoreCase(request, "X-Forwarded-Proto");
+//		String proto = JakartaServletUtil.getHeaderIgnoreCase(request, "X-Forwarded-Proto");
 //		if (proto == null) {
 //			return url;
 //		} else {
@@ -70,7 +70,7 @@ public class UrlRedirectUtil {
 //	 * @param response 响应
 //	 * @param url      跳转url
 //	 * @throws IOException io
-//	 * @see javax.servlet.http.HttpUtils#getRequestURL
+//	 * @see jakarta.servlet.http.HttpUtils#getRequestURL
 //	 */
 //	public static void sendRedirect(HttpServletRequest request, HttpServletResponse response, String url, int port) throws IOException {
 //		String toUrl = getRedirect(request, url, port);
@@ -85,7 +85,7 @@ public class UrlRedirectUtil {
 //	 * @param response 响应
 //	 * @param url      跳转url
 //	 * @throws IOException io
-//	 * @see javax.servlet.http.HttpUtils#getRequestURL
+//	 * @see jakarta.servlet.http.HttpUtils#getRequestURL
 //	 */
 //	public static void sendRedirect(HttpServletRequest request, HttpServletResponse response, String url) throws IOException {
 //		int port = getPort(request);
@@ -93,7 +93,7 @@ public class UrlRedirectUtil {
 //	}
 
     private static int getPort(HttpServletRequest request) {
-        String proxyPort = ServletUtil.getHeaderIgnoreCase(request, "X-Forwarded-Port");
+        String proxyPort = JakartaServletUtil.getHeaderIgnoreCase(request, "X-Forwarded-Port");
         int port = 0;
         if (StrUtil.isNotEmpty(proxyPort)) {
             port = Integer.parseInt(proxyPort);
@@ -118,7 +118,7 @@ public class UrlRedirectUtil {
      * @return context-path+nginx配置
      */
     public static String getHeaderProxyPath(HttpServletRequest request, String headName, Function<String, String> function) {
-        String proxyPath = ServletUtil.getHeaderIgnoreCase(request, headName);
+        String proxyPath = JakartaServletUtil.getHeaderIgnoreCase(request, headName);
         //
         if (StrUtil.isEmpty(proxyPath)) {
             return request.getContextPath();

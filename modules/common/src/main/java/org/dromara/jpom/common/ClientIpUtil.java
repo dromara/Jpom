@@ -10,17 +10,17 @@
 package org.dromara.jpom.common;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 客户端 IP 解析入口（静态持有器）。
  * <p>
  * server 模块启动时由 {@code ClientIpResolver} 注册 {@link Resolver} 实现，统一决定是否信任
  * {@code X-Forwarded-For} / {@code X-Real-IP} 等可伪造的转发头；agent 等没有注册实现的场景
- * 保持原有 {@link ServletUtil#getClientIP(HttpServletRequest)} 行为，避免破坏兼容性。
+ * 保持原有 {@link JakartaServletUtil#getClientIP(HttpServletRequest)} 行为，避免破坏兼容性。
  *
  * @author jpom
  * @since 2026/11/2
@@ -72,7 +72,7 @@ public final class ClientIpUtil {
         Resolver current = resolver;
         if (current == null) {
             // 未注册解析器（例如 agent），保持原有 Hutool 行为
-            return ServletUtil.getClientIP(request);
+            return JakartaServletUtil.getClientIP(request);
         }
         try {
             String ip = current.resolve(request);
@@ -88,6 +88,6 @@ public final class ClientIpUtil {
         if (StrUtil.isNotBlank(remoteAddr)) {
             return remoteAddr;
         }
-        return ServletUtil.getClientIP(request);
+        return JakartaServletUtil.getClientIP(request);
     }
 }

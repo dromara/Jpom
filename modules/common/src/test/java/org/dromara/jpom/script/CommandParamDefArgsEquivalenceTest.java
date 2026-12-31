@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.script;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * 脚本默认参数等价比较：空值有多种历史写法（null / 空串 / []），内容未变时必须判为等价，
@@ -20,18 +20,18 @@ public class CommandParamDefArgsEquivalenceTest {
 
     @Test
     public void emptyRepresentationsAreEquivalent() {
-        Assert.assertTrue(CommandParam.sameDefArgs(null, ""));
-        Assert.assertTrue(CommandParam.sameDefArgs("", "[]"));
-        Assert.assertTrue(CommandParam.sameDefArgs("[]", "[]"));
-        Assert.assertTrue(CommandParam.sameDefArgs(null, "[]"));
+        Assertions.assertTrue(CommandParam.sameDefArgs(null, ""));
+        Assertions.assertTrue(CommandParam.sameDefArgs("", "[]"));
+        Assertions.assertTrue(CommandParam.sameDefArgs("[]", "[]"));
+        Assertions.assertTrue(CommandParam.sameDefArgs(null, "[]"));
     }
 
     @Test
     public void differentDefArgsAreDetected() {
         String one = "[{\"value\":\"a\",\"desc\":\"d\"}]";
         String two = "[{\"value\":\"b\",\"desc\":\"d\"}]";
-        Assert.assertFalse(CommandParam.sameDefArgs(one, two));
-        Assert.assertFalse(CommandParam.sameDefArgs(one, "[]"));
-        Assert.assertTrue(CommandParam.sameDefArgs(one, one));
+        Assertions.assertFalse(CommandParam.sameDefArgs(one, two));
+        Assertions.assertFalse(CommandParam.sameDefArgs(one, "[]"));
+        Assertions.assertTrue(CommandParam.sameDefArgs(one, one));
     }
 }

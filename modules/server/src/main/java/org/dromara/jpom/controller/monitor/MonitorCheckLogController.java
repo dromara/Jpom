@@ -16,7 +16,7 @@ import cn.hutool.db.Page;
 import cn.hutool.db.sql.Condition;
 import cn.hutool.db.sql.Direction;
 import cn.hutool.db.sql.Order;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.BaseServerController;
@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -84,7 +84,7 @@ public class MonitorCheckLogController extends BaseServerController {
                                                                                Long endTime,
                                                                                HttpServletRequest request) {
         String workspaceId = dbMonitorCheckLogService.getCheckUserWorkspace(request);
-        Page page = dbMonitorCheckLogService.parsePage(ServletUtil.getParamMap(request));
+        Page page = dbMonitorCheckLogService.parsePage(JakartaServletUtil.getParamMap(request));
         page.addOrder(new Order(DialectUtil.wrapField("checkTime"), Direction.DESC));
         Entity where = Entity.create();
         appendEquals(where, "workspaceId", workspaceId);

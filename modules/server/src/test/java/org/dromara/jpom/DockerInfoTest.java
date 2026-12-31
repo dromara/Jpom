@@ -14,7 +14,7 @@ import org.dromara.jpom.model.docker.DockerInfoModel;
 import org.dromara.jpom.service.docker.DockerInfoService;
 import org.junit.jupiter.api.Test;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 /**

@@ -9,7 +9,8 @@
  */
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.io.resource.ResourceUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 
@@ -17,6 +18,8 @@ import java.io.InputStream;
  * @author bwcx_jzy
  * @since 2023/1/6
  */
+@Disabled("遗留手工脚本：依赖未入库的 sql/h2-db-v1.0.sql 资源")
+
 public class TestSqlStr {
 
     @Test

@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.build.version;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * 版本快照保留个数归一：0 / 空必须回落到默认值
@@ -26,16 +26,15 @@ public class BuildVersionServiceKeepCountTest {
 
     @Test
     public void emptyOrZeroKeepCountFallsBackToDefault() {
-        Assert.assertEquals(3, BuildVersionService.DEFAULT_VERSION_KEEP_COUNT);
-        Assert.assertEquals(BuildVersionService.DEFAULT_VERSION_KEEP_COUNT, BuildVersionService.resolveKeepCount(null));
-        Assert.assertEquals("保留个数为 0 时不能原样透传，否则插件端判定为未启用", BuildVersionService.DEFAULT_VERSION_KEEP_COUNT,
-            BuildVersionService.resolveKeepCount(0));
-        Assert.assertEquals(BuildVersionService.DEFAULT_VERSION_KEEP_COUNT, BuildVersionService.resolveKeepCount(-3));
+        Assertions.assertEquals(3, BuildVersionService.DEFAULT_VERSION_KEEP_COUNT);
+        Assertions.assertEquals(BuildVersionService.DEFAULT_VERSION_KEEP_COUNT, BuildVersionService.resolveKeepCount(null));
+        Assertions.assertEquals(BuildVersionService.DEFAULT_VERSION_KEEP_COUNT, BuildVersionService.resolveKeepCount(0), "保留个数为 0 时不能原样透传，否则插件端判定为未启用");
+        Assertions.assertEquals(BuildVersionService.DEFAULT_VERSION_KEEP_COUNT, BuildVersionService.resolveKeepCount(-3));
     }
 
     @Test
     public void positiveKeepCountKept() {
-        Assert.assertEquals(1, BuildVersionService.resolveKeepCount(1));
-        Assert.assertEquals(5, BuildVersionService.resolveKeepCount(5));
+        Assertions.assertEquals(1, BuildVersionService.resolveKeepCount(1));
+        Assertions.assertEquals(5, BuildVersionService.resolveKeepCount(5));
     }
 }

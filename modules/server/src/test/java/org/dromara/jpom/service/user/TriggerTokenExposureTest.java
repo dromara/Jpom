@@ -10,7 +10,7 @@
 package org.dromara.jpom.service.user;
 
 import com.alibaba.fastjson2.JSON;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.dromara.jpom.func.files.model.FileStorageModel;
 import org.dromara.jpom.func.files.model.StaticFileStorageModel;
 import org.dromara.jpom.model.data.BuildInfoModel;

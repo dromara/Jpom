@@ -10,12 +10,13 @@
 package org.dromara.jpom.service;
 
 import cn.hutool.core.io.FileUtil;
-import org.junit.Assert;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 /**
  * 版本快照目录操作测试：确保 logs/temp/临时目录不进入版本、不被清理，指纹稳定可校验。
@@ -25,14 +26,37 @@ import java.io.File;
  */
 public class ProjectFileVersionUtilTest {
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    File temporaryFolder;
+
+    private File newFolder(String name) {
+        File folder = new File(temporaryFolder, name);
+        folder.mkdirs();
+        return folder;
+    }
+
+    private File newFile(String name) {
+        File file = new File(temporaryFolder, name);
+        try {
+            File parent = file.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
+            if (!file.exists()) {
+                file.createNewFile();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return file;
+    }
+
 
     /**
      * 构造一个带 logs、temp、临时目录的项目目录
      */
     private File newProjectDir() throws Exception {
-        File lib = temporaryFolder.newFolder("lib");
+        File lib = newFolder("lib");
         FileUtil.writeUtf8String("v1", FileUtil.file(lib, "app.jar"));
         FileUtil.writeUtf8String("cfg", FileUtil.file(lib, "config/app.yml"));
         FileUtil.writeUtf8String("log", FileUtil.file(lib, "logs/run.log"));
@@ -45,48 +69,48 @@ public class ProjectFileVersionUtilTest {
     public void testManifestIgnoresLogsTempAndTmpDir() throws Exception {
         File lib = newProjectDir();
         String manifest = ProjectFileVersionUtil.manifest(lib);
-        Assert.assertNotNull(manifest);
-        Assert.assertEquals(2, ProjectFileVersionUtil.countFiles(lib));
+        Assertions.assertNotNull(manifest);
+        Assertions.assertEquals(2, ProjectFileVersionUtil.countFiles(lib));
         // 内容不变时指纹必须稳定
-        Assert.assertEquals(manifest, ProjectFileVersionUtil.manifest(lib));
+        Assertions.assertEquals(manifest, ProjectFileVersionUtil.manifest(lib));
         // logs 变化不影响指纹
         FileUtil.writeUtf8String("more log", FileUtil.file(lib, "logs/run.log"));
         FileUtil.writeUtf8String("temp2", FileUtil.file(lib, "temp/other.part"));
-        Assert.assertEquals(manifest, ProjectFileVersionUtil.manifest(lib));
+        Assertions.assertEquals(manifest, ProjectFileVersionUtil.manifest(lib));
         // 业务文件变化必须影响指纹
         FileUtil.writeUtf8String("v2", FileUtil.file(lib, "app.jar"));
-        Assert.assertNotEquals(manifest, ProjectFileVersionUtil.manifest(lib));
+        Assertions.assertNotEquals(manifest, ProjectFileVersionUtil.manifest(lib));
     }
 
     @Test
     public void testCopyDirContentSkipsIgnoreDirs() throws Exception {
         File lib = newProjectDir();
-        File dest = temporaryFolder.newFolder("version-1");
+        File dest = newFolder("version-1");
         ProjectFileVersionUtil.copyDirContent(lib, dest);
-        Assert.assertTrue(FileUtil.exist(FileUtil.file(dest, "app.jar")));
-        Assert.assertTrue(FileUtil.exist(FileUtil.file(dest, "config/app.yml")));
-        Assert.assertFalse(FileUtil.exist(FileUtil.file(dest, "logs")));
-        Assert.assertFalse(FileUtil.exist(FileUtil.file(dest, "temp")));
-        Assert.assertFalse(FileUtil.exist(FileUtil.file(dest, "app.jar.tmp123")));
+        Assertions.assertTrue(FileUtil.exist(FileUtil.file(dest, "app.jar")));
+        Assertions.assertTrue(FileUtil.exist(FileUtil.file(dest, "config/app.yml")));
+        Assertions.assertFalse(FileUtil.exist(FileUtil.file(dest, "logs")));
+        Assertions.assertFalse(FileUtil.exist(FileUtil.file(dest, "temp")));
+        Assertions.assertFalse(FileUtil.exist(FileUtil.file(dest, "app.jar.tmp123")));
         // 复制出来的内容指纹必须与源目录一致（否则切换后校验必定失败）
-        Assert.assertEquals(ProjectFileVersionUtil.manifest(lib), ProjectFileVersionUtil.manifest(dest));
+        Assertions.assertEquals(ProjectFileVersionUtil.manifest(lib), ProjectFileVersionUtil.manifest(dest));
     }
 
     @Test
     public void testClearDirKeepsIgnoreDirsAndRemovesContent() throws Exception {
         File lib = newProjectDir();
         ProjectFileVersionUtil.clearDir(lib);
-        Assert.assertFalse(FileUtil.exist(FileUtil.file(lib, "app.jar")));
-        Assert.assertFalse(FileUtil.exist(FileUtil.file(lib, "config")));
-        Assert.assertTrue(FileUtil.exist(FileUtil.file(lib, "logs/run.log")));
-        Assert.assertTrue(FileUtil.exist(FileUtil.file(lib, "temp/upload.part")));
+        Assertions.assertFalse(FileUtil.exist(FileUtil.file(lib, "app.jar")));
+        Assertions.assertFalse(FileUtil.exist(FileUtil.file(lib, "config")));
+        Assertions.assertTrue(FileUtil.exist(FileUtil.file(lib, "logs/run.log")));
+        Assertions.assertTrue(FileUtil.exist(FileUtil.file(lib, "temp/upload.part")));
     }
 
     @Test
     public void testIsIgnore() {
-        Assert.assertTrue(ProjectFileVersionUtil.isIgnore(new File("logs")));
-        Assert.assertTrue(ProjectFileVersionUtil.isIgnore(new File("Temp")));
-        Assert.assertTrue(ProjectFileVersionUtil.isIgnore(new File("app.jar.tmp1234")));
-        Assert.assertFalse(ProjectFileVersionUtil.isIgnore(new File("app.jar")));
+        Assertions.assertTrue(ProjectFileVersionUtil.isIgnore(new File("logs")));
+        Assertions.assertTrue(ProjectFileVersionUtil.isIgnore(new File("Temp")));
+        Assertions.assertTrue(ProjectFileVersionUtil.isIgnore(new File("app.jar.tmp1234")));
+        Assertions.assertFalse(ProjectFileVersionUtil.isIgnore(new File("app.jar")));
     }
 }

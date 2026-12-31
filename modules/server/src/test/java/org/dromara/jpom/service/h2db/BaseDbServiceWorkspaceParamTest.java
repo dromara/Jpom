@@ -11,8 +11,8 @@ package org.dromara.jpom.service.h2db;
 
 import org.dromara.jpom.func.assets.model.MachineNodeModel;
 import org.dromara.jpom.model.data.NodeModel;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -33,11 +33,11 @@ public class BaseDbServiceWorkspaceParamTest {
         paramMap.put("page", "1");
         paramMap.put("name", "abc");
         boolean removed = BaseDbService.removeNotExistWorkspaceParam(MachineNodeModel.class, paramMap);
-        Assert.assertTrue(removed);
-        Assert.assertFalse(paramMap.containsKey("workspaceId"));
-        Assert.assertFalse(paramMap.containsKey("workspaceId:in"));
-        Assert.assertEquals("1", paramMap.get("page"));
-        Assert.assertEquals("abc", paramMap.get("name"));
+        Assertions.assertTrue(removed);
+        Assertions.assertFalse(paramMap.containsKey("workspaceId"));
+        Assertions.assertFalse(paramMap.containsKey("workspaceId:in"));
+        Assertions.assertEquals("1", paramMap.get("page"));
+        Assertions.assertEquals("abc", paramMap.get("name"));
     }
 
     @Test
@@ -45,7 +45,7 @@ public class BaseDbServiceWorkspaceParamTest {
         Map<String, String> paramMap = new HashMap<>();
         paramMap.put("workspaceId", "DEFAULT");
         boolean removed = BaseDbService.removeNotExistWorkspaceParam(NodeModel.class, paramMap);
-        Assert.assertFalse(removed);
-        Assert.assertEquals("DEFAULT", paramMap.get("workspaceId"));
+        Assertions.assertFalse(removed);
+        Assertions.assertEquals("DEFAULT", paramMap.get("workspaceId"));
     }
 }

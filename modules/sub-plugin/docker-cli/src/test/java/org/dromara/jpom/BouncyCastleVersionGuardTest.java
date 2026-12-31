@@ -10,8 +10,8 @@
 package org.dromara.jpom;
 
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.net.URL;
 import java.util.Enumeration;
@@ -33,17 +33,17 @@ public class BouncyCastleVersionGuardTest {
             if (!location.contains("bcprov") && !location.contains("bcpkix") && !location.contains("bcutil")) {
                 continue;
             }
-            Assert.assertFalse("classpath 不应包含 Bouncy Castle jdk15on 旧版依赖：" + location, location.contains("jdk15on"));
+            Assertions.assertFalse(location.contains("jdk15on"), "classpath 不应包含 Bouncy Castle jdk15on 旧版依赖：" + location);
             if (location.contains("jdk18on")) {
                 hasJdk18on = true;
             }
         }
-        Assert.assertTrue("classpath 应包含 Bouncy Castle jdk18on 依赖", hasJdk18on);
+        Assertions.assertTrue(hasJdk18on, "classpath 应包含 Bouncy Castle jdk18on 依赖");
     }
 
     @Test
     public void providerShouldLoadFromJdk18on() {
         String location = BouncyCastleProvider.class.getProtectionDomain().getCodeSource().getLocation().toString();
-        Assert.assertTrue("BouncyCastleProvider 应来自 bcprov-jdk18on：" + location, location.contains("bcprov-jdk18on"));
+        Assertions.assertTrue(location.contains("bcprov-jdk18on"), "BouncyCastleProvider 应来自 bcprov-jdk18on：" + location);
     }
 }

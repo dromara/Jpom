@@ -11,7 +11,7 @@ package org.dromara.jpom.controller.system;
 
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -35,8 +35,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.util.List;
 import java.util.Optional;
@@ -109,7 +109,7 @@ public class LogManageController extends BaseServerController {
         File file = FileUtil.file(LogbackConfig.getPath(), path);
         if (file.isFile()) {
             FileUtil.cleanEmpty(file.getParentFile());
-            ServletUtil.write(response, file);
+            JakartaServletUtil.write(response, file);
         }
     }
 }

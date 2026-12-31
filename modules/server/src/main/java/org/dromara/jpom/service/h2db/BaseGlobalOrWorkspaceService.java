@@ -13,7 +13,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -23,7 +23,7 @@ import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.user.UserModel;
 import org.springframework.util.Assert;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -67,7 +67,7 @@ public abstract class BaseGlobalOrWorkspaceService<T extends BaseWorkspaceModel>
     @Override
     public PageResultDto<T> listPage(HttpServletRequest request) {
         // 验证工作空间权限
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         String workspaceId = this.getCheckUserWorkspace(request);
         // 强制条件优先：先剔除客户端传入的同字段参数（workspaceId / workspaceId:in / %workspaceId% 等），
         // 再注入「当前空间 + GLOBAL」，避免客户端合成参数覆盖服务端硬性隔离条件（审计 P1-1）
@@ -185,7 +185,7 @@ public abstract class BaseGlobalOrWorkspaceService<T extends BaseWorkspaceModel>
     }
 
     public String covertGlobalWorkspace(HttpServletRequest request) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         boolean global = Convert.toBool(paramMap.get("global"), false);
         // 判断是否为全局模式
         return global ? ServerConst.WORKSPACE_GLOBAL : this.getCheckUserWorkspace(request);

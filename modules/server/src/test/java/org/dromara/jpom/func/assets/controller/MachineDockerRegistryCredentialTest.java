@@ -10,7 +10,7 @@
 package org.dromara.jpom.func.assets.controller;
 
 import com.alibaba.fastjson2.JSON;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.dromara.jpom.DockerUtil;
 import org.dromara.jpom.TestI18nSupport;
 import org.dromara.jpom.func.assets.model.MachineDockerModel;

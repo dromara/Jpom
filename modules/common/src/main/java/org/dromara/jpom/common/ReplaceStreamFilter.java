@@ -21,8 +21,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.util.ContentCachingRequestWrapper;
 
-import javax.servlet.*;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.*;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 
 /**
@@ -40,7 +40,8 @@ public class ReplaceStreamFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
         long startTime = System.currentTimeMillis();
-        ContentCachingRequestWrapper wrapper = new ContentCachingRequestWrapper((HttpServletRequest) request);
+        // Spring 7 只保留 (request, contentCacheLimit) 构造器；contentCacheLimit <= 0 与旧单参构造一致（不限量缓存）
+        ContentCachingRequestWrapper wrapper = new ContentCachingRequestWrapper((HttpServletRequest) request, 0);
         chain.doFilter(wrapper, response);
         long endTime = System.currentTimeMillis();
         long l = endTime - startTime;

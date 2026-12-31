@@ -351,7 +351,8 @@ public class OshiUtils {
                 jsonObject.put("commandLine", osProcess.getCommandLine());
                 jsonObject.put("priority", osProcess.getPriority());
                 jsonObject.put("path", osProcess.getPath());
-                jsonObject.put("residentSetSize", osProcess.getResidentSetSize());
+                // OSHI 7 将 getResidentSetSize() 更名为 getResidentMemory()；JSON 字段名保持不变（对外兼容）
+                jsonObject.put("residentSetSize", osProcess.getResidentMemory());
                 return jsonObject;
             })
             .collect(Collectors.toList());

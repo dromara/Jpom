@@ -18,12 +18,13 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.TransportConfigCallback;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.TextProgressMonitor;
-import org.eclipse.jgit.transport.JschConfigSessionFactory;
-import org.eclipse.jgit.transport.OpenSshConfig;
+import org.eclipse.jgit.transport.ssh.jsch.JschConfigSessionFactory;
+import org.eclipse.jgit.transport.ssh.jsch.OpenSshConfig;
 import org.eclipse.jgit.transport.SshTransport;
 import org.eclipse.jgit.transport.Transport;
 import org.eclipse.jgit.util.FS;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.security.PrivateKey;
@@ -36,6 +37,8 @@ import java.security.PrivateKey;
  * @author bwcx_jzy
  * @since 2019/7/10
  **/
+@Disabled("遗留手工脚本：读取本机 ~/.ssh/id_rsa 与真实远端仓库")
+
 public class TestSshGit {
 	public static void main(String[] args) throws GitAPIException, IOException {
 		File directory = new File("～/test/gitssh");

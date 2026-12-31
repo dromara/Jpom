@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.service.script;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -27,39 +27,39 @@ public class ScriptTagNormalizeTest {
 
     @Test
     public void normalizeScriptTag() {
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@wwwsite"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("g@wwwsite"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@wwwsite "));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@(\"wwwsite\")"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@(wwwsite)"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@（wwwsite）"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@‘wwwsite’"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@ wwwsite "));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag(" G@wwwsite"));
-        Assert.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("  g@wwwsite  "));
-        Assert.assertEquals("", DslScriptServer.normalizeScriptTag("G@"));
-        Assert.assertEquals("", DslScriptServer.normalizeScriptTag("G@()"));
-        Assert.assertEquals("", DslScriptServer.normalizeScriptTag(null));
-        Assert.assertEquals("", DslScriptServer.normalizeScriptTag(""));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@wwwsite"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("g@wwwsite"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@wwwsite "));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@(\"wwwsite\")"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@(wwwsite)"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@（wwwsite）"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@‘wwwsite’"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("G@ wwwsite "));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag(" G@wwwsite"));
+        Assertions.assertEquals("wwwsite", DslScriptServer.normalizeScriptTag("  g@wwwsite  "));
+        Assertions.assertEquals("", DslScriptServer.normalizeScriptTag("G@"));
+        Assertions.assertEquals("", DslScriptServer.normalizeScriptTag("G@()"));
+        Assertions.assertEquals("", DslScriptServer.normalizeScriptTag(null));
+        Assertions.assertEquals("", DslScriptServer.normalizeScriptTag(""));
     }
 
     @Test
     public void messagesPointToTheFix() throws Exception {
         Properties properties = new Properties();
         try (InputStream inputStream = DslScriptServer.class.getClassLoader().getResourceAsStream("i18n/messages_zh_CN.properties")) {
-            Assert.assertNotNull("语言包不在 classpath 上", inputStream);
+            Assertions.assertNotNull(inputStream, "语言包不在 classpath 上");
             properties.load(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
         }
         String library = properties.getProperty("i18n.missing_script_library_message.be9a");
-        Assert.assertNotNull(library);
-        Assert.assertTrue("标记必须用「」包住，避免用户把括号读成文案: " + library, library.contains("「{}」"));
-        Assert.assertTrue("必须提示分发核对入口: " + library, library.contains("缓存监控"));
+        Assertions.assertNotNull(library);
+        Assertions.assertTrue(library.contains("「{}」"), "标记必须用「」包住，避免用户把括号读成文案: " + library);
+        Assertions.assertTrue(library.contains("缓存监控"), "必须提示分发核对入口: " + library);
         String scriptId = properties.getProperty("i18n.dsl_process_script_id_required.a71c");
-        Assert.assertNotNull(scriptId);
-        Assert.assertTrue("必须点名流程: " + scriptId, scriptId.contains("{}"));
-        Assert.assertTrue("必须说明可选来源: " + scriptId, scriptId.contains("scriptId"));
+        Assertions.assertNotNull(scriptId);
+        Assertions.assertTrue(scriptId.contains("{}"), "必须点名流程: " + scriptId);
+        Assertions.assertTrue(scriptId.contains("scriptId"), "必须说明可选来源: " + scriptId);
         String restart = properties.getProperty("i18n.restart_status_check_failed.b82d");
-        Assert.assertNotNull(restart);
-        Assert.assertTrue("必须说明 status 协议: " + restart, restart.contains("running:<PID>"));
+        Assertions.assertNotNull(restart);
+        Assertions.assertTrue(restart.contains("running:<PID>"), "必须说明 status 协议: " + restart);
     }
 }

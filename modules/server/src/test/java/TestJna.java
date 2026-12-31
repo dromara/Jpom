@@ -10,7 +10,7 @@
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Platform;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy

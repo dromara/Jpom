@@ -14,7 +14,7 @@ import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import cn.keepbx.jpom.plugins.IPlugin;
@@ -40,7 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -166,15 +166,15 @@ public abstract class BaseDockerImagesController extends BaseDockerController {
         try {
             Tuple saveImage = (Tuple) plugin.execute("saveImage", parameter);
             if (saveImage == null) {
-                ServletUtil.write(response, new JsonMessage<>(405, I18nMessageUtil.get("i18n.image_not_exist.ee17")).toString(), MediaType.APPLICATION_JSON_VALUE);
+                JakartaServletUtil.write(response, new JsonMessage<>(405, I18nMessageUtil.get("i18n.image_not_exist.ee17")).toString(), MediaType.APPLICATION_JSON_VALUE);
                 return;
             }
             InputStream inputStream = saveImage.get(0);
             String name = saveImage.get(1);
-            ServletUtil.write(response, inputStream, MediaType.APPLICATION_OCTET_STREAM_VALUE, name);
+            JakartaServletUtil.write(response, inputStream, MediaType.APPLICATION_OCTET_STREAM_VALUE, name);
         } catch (Exception e) {
             log.error(I18nMessageUtil.get("i18n.export_image_exception.cb1c"), e);
-            ServletUtil.write(response, new JsonMessage<>(500, I18nMessageUtil.get("i18n.export_image_exception.cb1c")).toString(), MediaType.APPLICATION_JSON_VALUE);
+            JakartaServletUtil.write(response, new JsonMessage<>(500, I18nMessageUtil.get("i18n.export_image_exception.cb1c")).toString(), MediaType.APPLICATION_JSON_VALUE);
         }
     }
 

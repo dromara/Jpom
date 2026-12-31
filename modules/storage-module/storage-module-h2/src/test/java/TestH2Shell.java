@@ -11,7 +11,8 @@ import cn.hutool.core.io.FastByteArrayOutputStream;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import org.h2.tools.Shell;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.PrintStream;
 import java.sql.SQLException;
@@ -20,6 +21,8 @@ import java.sql.SQLException;
  * @author bwcx_jzy
  * @since 2022/1/18
  */
+@Disabled("遗留手工脚本：读取本机 /Users 路径的 H2 数据库文件")
+
 public class TestH2Shell {
 
     @Test

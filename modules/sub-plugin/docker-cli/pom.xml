@@ -23,10 +23,7 @@
     <artifactId>docker-cli</artifactId>
     <name>plugin-docker-cli</name>
     <properties>
-        <maven.compiler.source>8</maven.compiler.source>
-        <maven.compiler.target>8</maven.compiler.target>
 
-        <docker-java-version>3.4.0</docker-java-version>
         <!-- <jsch.version>0.2.7</jsch.version>-->
     </properties>
 
@@ -90,7 +87,6 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
-                <version>3.1.1</version>
                 <configuration>
                     <archive>
                         <manifest>

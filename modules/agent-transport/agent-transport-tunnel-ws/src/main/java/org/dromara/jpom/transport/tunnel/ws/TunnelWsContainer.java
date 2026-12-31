@@ -11,8 +11,8 @@ package org.dromara.jpom.transport.tunnel.ws;
 
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 
-import javax.websocket.ContainerProvider;
-import javax.websocket.WebSocketContainer;
+import jakarta.websocket.ContainerProvider;
+import jakarta.websocket.WebSocketContainer;
 
 /**
  * WebSocket 容器参数。

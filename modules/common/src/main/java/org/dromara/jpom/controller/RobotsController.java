@@ -12,12 +12,12 @@ package org.dromara.jpom.controller;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.resource.ResourceUtil;
 import cn.hutool.core.util.CharsetUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import java.net.URL;
 
 /**
@@ -33,6 +33,6 @@ public class RobotsController {
     public void robots(HttpServletResponse response) {
         URL resource = ResourceUtil.getResource("robots.txt");
         String readString = FileUtil.readString(resource, CharsetUtil.CHARSET_UTF_8);
-        ServletUtil.write(response, readString, MediaType.TEXT_PLAIN_VALUE);
+        JakartaServletUtil.write(response, readString, MediaType.TEXT_PLAIN_VALUE);
     }
 }

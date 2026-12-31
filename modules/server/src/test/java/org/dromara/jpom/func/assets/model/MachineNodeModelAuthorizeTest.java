@@ -10,8 +10,8 @@
 package org.dromara.jpom.func.assets.model;
 
 import cn.hutool.crypto.SecureUtil;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * 机器资产授权摘要优先级（反向隧道自动注册上报 authToken 后直接可用）
@@ -27,7 +27,7 @@ public class MachineNodeModelAuthorizeTest {
         model.setJpomUsername("jpomAgent");
         model.setJpomPassword("pwd");
         model.setAuthorizeToken("token-from-hello");
-        Assert.assertEquals("token-from-hello", model.authorize());
+        Assertions.assertEquals("token-from-hello", model.authorize());
     }
 
     @Test
@@ -35,6 +35,6 @@ public class MachineNodeModelAuthorizeTest {
         MachineNodeModel model = new MachineNodeModel();
         model.setJpomUsername("jpomAgent");
         model.setJpomPassword("pwd");
-        Assert.assertEquals(SecureUtil.sha1("jpomAgent@pwd"), model.authorize());
+        Assertions.assertEquals(SecureUtil.sha1("jpomAgent@pwd"), model.authorize());
     }
 }

@@ -16,7 +16,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.io.NioUtil;
 import cn.hutool.core.util.*;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.dromara.jpom.common.BaseJpomController;
@@ -24,9 +24,9 @@ import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.springframework.http.HttpHeaders;
 import org.springframework.util.Assert;
 
-import javax.servlet.ServletOutputStream;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -42,7 +42,7 @@ import java.util.List;
 public abstract class BaseDownloadApiController extends BaseJpomController {
 
     protected long[] resolveRange(HttpServletRequest request, long fileSize, String id, String name, HttpServletResponse response) {
-        String range = ServletUtil.getHeader(request, HttpHeaders.RANGE, CharsetUtil.CHARSET_UTF_8);
+        String range = JakartaServletUtil.getHeader(request, HttpHeaders.RANGE, CharsetUtil.CHARSET_UTF_8);
         log.debug(I18nMessageUtil.get("i18n.download_file_description.10cb"), id, name, range);
         long fromPos = 0, toPos, downloadSize;
         if (StrUtil.isEmpty(range)) {

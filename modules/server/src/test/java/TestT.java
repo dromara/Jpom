@@ -18,7 +18,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.cron.pattern.CronPatternUtil;
 import org.dromara.jpom.util.AntPathUtil;
 import org.dromara.jpom.util.FileUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.time.Duration;

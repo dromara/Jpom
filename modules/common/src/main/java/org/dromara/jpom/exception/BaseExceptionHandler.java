@@ -32,7 +32,7 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.yaml.snakeyaml.constructor.ConstructorException;
 import org.yaml.snakeyaml.scanner.ScannerException;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.AccessDeniedException;
 import java.sql.SQLException;
 

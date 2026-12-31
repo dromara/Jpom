@@ -18,9 +18,10 @@ import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.system.SystemUtil;
 import org.dromara.jpom.util.FileSearchUtil;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.nio.file.Files;
@@ -32,18 +33,20 @@ import java.util.stream.IntStream;
  * @author bwcx_jzy
  * @since 2022/5/14
  */
+@Disabled("遗留手工脚本：依赖 /tmp/jpom/test-big-file.txt 本机大文件夹具")
+
 public class TestBigFileRead {
 
     private File testFile;
     private Long startTime;
 
-    @Before
+    @BeforeEach
     public void before() {
         testFile = FileUtil.file(SystemUtil.getUserInfo().getTempDir(), "jpom", "test-big-file.txt");
         startTime = System.currentTimeMillis();
     }
 
-    @After
+    @AfterEach
     public void after() {
         logMemory();
         long end = System.currentTimeMillis();

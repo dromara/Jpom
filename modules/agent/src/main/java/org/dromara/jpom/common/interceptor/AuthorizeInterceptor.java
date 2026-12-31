@@ -10,7 +10,7 @@
 package org.dromara.jpom.common.interceptor;
 
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -20,8 +20,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.web.method.HandlerMethod;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 授权拦截
@@ -42,7 +42,7 @@ public class AuthorizeInterceptor implements HandlerMethodInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, HandlerMethod handlerMethod) throws Exception {
         NotAuthorize notAuthorize = handlerMethod.getMethodAnnotation(NotAuthorize.class);
         if (notAuthorize == null) {
-            String authorize = ServletUtil.getHeaderIgnoreCase(request, Const.JPOM_AGENT_AUTHORIZE);
+            String authorize = JakartaServletUtil.getHeaderIgnoreCase(request, Const.JPOM_AGENT_AUTHORIZE);
             if (StrUtil.isEmpty(authorize)) {
                 this.error(response);
                 return false;
@@ -56,6 +56,6 @@ public class AuthorizeInterceptor implements HandlerMethodInterceptor {
     }
 
     private void error(HttpServletResponse response) {
-        ServletUtil.write(response, JsonMessage.getString(Const.AUTHORIZE_ERROR, I18nMessageUtil.get("i18n.auth_info_error.c184")), MediaType.APPLICATION_JSON_VALUE);
+        JakartaServletUtil.write(response, JsonMessage.getString(Const.AUTHORIZE_ERROR, I18nMessageUtil.get("i18n.auth_info_error.c184")), MediaType.APPLICATION_JSON_VALUE);
     }
 }

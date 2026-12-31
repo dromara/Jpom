@@ -10,8 +10,8 @@
 package org.dromara.jpom.util;
 
 import cn.hutool.core.io.FileUtil;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -35,9 +35,9 @@ public class LogRecorderRawTest {
             recorder.system("system line {}", "value");
             recorder.close();
             List<String> lines = FileUtil.readLines(file, StandardCharsets.UTF_8);
-            Assert.assertEquals("mvn -Dparam={} -Dother=%s 中文 {}", lines.get(0));
-            Assert.assertEquals("[INFO] BUILD SUCCESS", lines.get(1));
-            Assert.assertEquals("[SYSTEM-INFO] system line value", lines.get(2));
+            Assertions.assertEquals("mvn -Dparam={} -Dother=%s 中文 {}", lines.get(0));
+            Assertions.assertEquals("[INFO] BUILD SUCCESS", lines.get(1));
+            Assertions.assertEquals("[SYSTEM-INFO] system line value", lines.get(2));
         } finally {
             FileUtil.del(file);
         }

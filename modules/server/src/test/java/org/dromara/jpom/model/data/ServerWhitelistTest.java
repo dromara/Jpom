@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.model.data;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * 远程下载白名单匹配测试。
@@ -26,32 +26,32 @@ public class ServerWhitelistTest {
 
     @Test
     public void testSameHostPathAllowed() {
-        Assert.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example/file.zip", "http://allowed.example"));
-        Assert.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example", "http://allowed.example"));
-        Assert.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example/a/b?c=1", "http://allowed.example"));
+        Assertions.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example/file.zip", "http://allowed.example"));
+        Assertions.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example", "http://allowed.example"));
+        Assertions.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example/a/b?c=1", "http://allowed.example"));
         // 白名单写到目录边界时，前缀命中即可
-        Assert.assertTrue(ServerWhitelist.matchRemoteDownloadHost("https://mirror.example.com/dist/x.tgz", "https://mirror.example.com/dist/"));
+        Assertions.assertTrue(ServerWhitelist.matchRemoteDownloadHost("https://mirror.example.com/dist/x.tgz", "https://mirror.example.com/dist/"));
     }
 
     @Test
     public void testSuffixAndUserinfoBypassRejected() {
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example.evil/file.zip", "http://allowed.example"));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example@evil.example/file.zip", "http://allowed.example"));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example:8080/file.zip", "http://allowed.example"));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example-other/file.zip", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example.evil/file.zip", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example@evil.example/file.zip", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example:8080/file.zip", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example-other/file.zip", "http://allowed.example"));
     }
 
     @Test
     public void testSchemeAndHostMustMatch() {
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("ftp://allowed.example/file.zip", "http://allowed.example"));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://other.example/file.zip", "http://allowed.example"));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example/file.zip", ""));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("ftp://allowed.example/file.zip", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://other.example/file.zip", "http://allowed.example"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://allowed.example/file.zip", ""));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("", "http://allowed.example"));
     }
 
     @Test
     public void testPortInWhitelist() {
-        Assert.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://host.example:8080/file.zip", "http://host.example:8080"));
-        Assert.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://host.example:8081/file.zip", "http://host.example:8080"));
+        Assertions.assertTrue(ServerWhitelist.matchRemoteDownloadHost("http://host.example:8080/file.zip", "http://host.example:8080"));
+        Assertions.assertFalse(ServerWhitelist.matchRemoteDownloadHost("http://host.example:8081/file.zip", "http://host.example:8080"));
     }
 }

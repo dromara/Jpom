@@ -11,7 +11,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
 import cn.hutool.core.io.FileUtil;
 import org.dromara.jpom.model.data.NodeProjectInfoModel;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy

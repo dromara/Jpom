@@ -20,7 +20,7 @@ import org.dromara.jpom.plugin.PluginSourceRegistry;
 import org.dromara.jpom.plugin.PluginVersionCatalogReader;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.PostConstruct;
+import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

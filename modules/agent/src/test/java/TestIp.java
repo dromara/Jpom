@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 import cn.hutool.core.net.NetUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashSet;
 

@@ -11,7 +11,7 @@ package org.dromara.jpom.func.openapi.controller;
 
 import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONArray;
@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.dromara.jpom.common.CryptoUtil;
@@ -90,7 +90,7 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
             NodeModel nodeModel = nodeService.getByKey(item.getNodeId());
             JSONObject reqData = new JSONObject();
             reqData.put("id", item.getScriptId());
-            reqData.put("params", JSONObject.toJSONString(ServletUtil.getParamMap(request)));
+            reqData.put("params", JSONObject.toJSONString(JakartaServletUtil.getParamMap(request)));
             JsonMessage<String> jsonMessage = NodeForward.request(nodeModel, NodeUrl.SCRIPT_EXEC, reqData);
             //
             JSONObject jsonObject = new JSONObject();
@@ -131,7 +131,7 @@ public class NodeScriptTriggerApiController extends BaseJpomController {
     @PostMapping(value = ServerOpenApi.NODE_SCRIPT_TRIGGER_BATCH, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<Object>> triggerBatch(HttpServletRequest request) {
         try {
-            String body = ServletUtil.getBody(request);
+            String body = JakartaServletUtil.getBody(request);
             JSONArray jsonArray = JSONArray.parseArray(body);
             List<Object> collect = jsonArray.stream().peek(o -> {
                 JSONObject jsonObject = (JSONObject) o;

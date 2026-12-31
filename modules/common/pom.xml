@@ -63,7 +63,7 @@
         <!--   aop-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
             <exclusions>
                 <exclusion>
                     <artifactId>spring-aop</artifactId>
@@ -75,23 +75,19 @@
         <dependency>
             <artifactId>spring-aop</artifactId>
             <groupId>org.springframework</groupId>
-            <version>${spring-framework.version}</version>
         </dependency>
 
         <dependency>
             <artifactId>spring-web</artifactId>
             <groupId>org.springframework</groupId>
-            <version>${spring-framework.version}</version>
         </dependency>
         <dependency>
             <artifactId>spring-webmvc</artifactId>
             <groupId>org.springframework</groupId>
-            <version>${spring-framework.version}</version>
         </dependency>
         <dependency>
             <artifactId>logback-classic</artifactId>
             <groupId>ch.qos.logback</groupId>
-            <version>${logback.version}</version>
         </dependency>
 
         <dependency>
@@ -158,19 +154,16 @@
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-compress</artifactId>
-            <version>1.26.0</version>
         </dependency>
 
         <dependency>
             <groupId>cn.keepbx.jpom</groupId>
             <artifactId>jpom-core-common</artifactId>
-            <version>1.0.12</version>
         </dependency>
 
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-exec</artifactId>
-            <version>1.4.0</version>
         </dependency>
 
         <dependency>

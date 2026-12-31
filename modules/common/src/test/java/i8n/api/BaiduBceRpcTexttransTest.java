@@ -25,9 +25,9 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONValidator;
 import lombok.Lombok;
 import org.dromara.jpom.util.StringUtil;
-import org.junit.Assert;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.InputStream;
@@ -42,7 +42,7 @@ import java.util.regex.Pattern;
  * @since 2024/6/12
  */
 @Deprecated
-@Ignore("i18n 工具链已弃用（2026-11-18）：百度翻译 API 客户端，禁止再运行")
+@Disabled("i18n 工具链已弃用（2026-11-18）：百度翻译 API 客户端，禁止再运行")
 public class BaiduBceRpcTexttransTest {
 
     @Test
@@ -110,7 +110,7 @@ public class BaiduBceRpcTexttransTest {
             String body = httpResponse.body();
             JSONObject jsonObject1 = JSONObject.parseObject(body);
             if (jsonObject1.getIntValue("error_code") != 0) {
-                Assert.fail(jsonObject1.getString("error_msg"));
+                Assertions.fail(jsonObject1.getString("error_msg"));
             }
             return jsonObject1.getString("result");
         });
@@ -143,7 +143,7 @@ public class BaiduBceRpcTexttransTest {
                 }
             }
         }
-        Assert.assertNotNull("翻译失败或者提取失败", jsonObject1);
+        Assertions.assertNotNull(jsonObject1, "翻译失败或者提取失败");
         return jsonObject1;
     }
 
@@ -171,8 +171,8 @@ public class BaiduBceRpcTexttransTest {
     private JSONObject doTokenByApi(File file) {
         String bceCi = SystemUtil.get("JPOM_TRANSLATE_BAIDUBCE_CI", StrUtil.EMPTY);
         String bceCs = SystemUtil.get("JPOM_TRANSLATE_BAIDUBCE_CS", StrUtil.EMPTY);
-        Assert.assertNotEquals("请配置百度千帆大模型 client_id[JPOM_TRANSLATE_BAIDUBCE_CI]", bceCi, StrUtil.EMPTY);
-        Assert.assertNotEquals("请配置百度千帆大模型 client_secret[JPOM_TRANSLATE_BAIDUBCE_CS]", bceCs, StrUtil.EMPTY);
+        Assertions.assertNotEquals(bceCi, StrUtil.EMPTY, "请配置百度千帆大模型 client_id[JPOM_TRANSLATE_BAIDUBCE_CI]");
+        Assertions.assertNotEquals(bceCs, StrUtil.EMPTY, "请配置百度千帆大模型 client_secret[JPOM_TRANSLATE_BAIDUBCE_CS]");
 
         HttpRequest httpRequest = HttpUtil.createPost("https://aip.baidubce.com/oauth/2.0/token");
         httpRequest.form("grant_type", "client_credentials")
@@ -183,7 +183,7 @@ public class BaiduBceRpcTexttransTest {
         JSONObject json = httpRequest.thenFunction(httpResponse -> {
             int status = httpResponse.getStatus();
             String body = httpResponse.body();
-            Assert.assertEquals("token 生成异常," + body, HttpStatus.HTTP_OK, status);
+            Assertions.assertEquals(HttpStatus.HTTP_OK, status, "token 生成异常," + body);
             return JSONObject.parse(body);
         });
         String token = json.getString("access_token");

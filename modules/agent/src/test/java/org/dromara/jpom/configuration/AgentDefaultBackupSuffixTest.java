@@ -10,8 +10,8 @@
 package org.dromara.jpom.configuration;
 
 import cn.hutool.core.util.ReUtil;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
@@ -34,7 +34,7 @@ public class AgentDefaultBackupSuffixTest {
     @SuppressWarnings("unchecked")
     private static List<String> loadBackupSuffix(String resource) throws Exception {
         try (InputStream inputStream = AgentDefaultBackupSuffixTest.class.getClassLoader().getResourceAsStream(resource)) {
-            Assert.assertNotNull("缺少配置文件: " + resource, inputStream);
+            Assertions.assertNotNull(inputStream, "缺少配置文件: " + resource);
             Map<String, Object> root = new Yaml().load(inputStream);
             Map<String, Object> jpom = (Map<String, Object>) root.get("jpom");
             Map<String, Object> project = (Map<String, Object>) jpom.get("project");
@@ -47,13 +47,11 @@ public class AgentDefaultBackupSuffixTest {
         // config_default 是发布包 conf 的来源（modules/agent/src/main/assembly/release.xml），application.yml 为 IDE 调试默认值
         for (String resource : new String[]{"config_default/application.yml", "application.yml"}) {
             List<String> backupSuffix = loadBackupSuffix(resource);
-            Assert.assertNotNull(resource, backupSuffix);
-            Assert.assertTrue(resource + " 缺少 txt 备份后缀", backupSuffix.contains(TXT_BACKUP_SUFFIX));
-            Assert.assertTrue(resource + " 的 txt 后缀正则无法匹配 .txt 文件",
-                ReUtil.isMatch(TXT_BACKUP_SUFFIX, "app.txt"));
+            Assertions.assertNotNull(backupSuffix, resource);
+            Assertions.assertTrue(backupSuffix.contains(TXT_BACKUP_SUFFIX), resource + " 缺少 txt 备份后缀");
+            Assertions.assertTrue(ReUtil.isMatch(TXT_BACKUP_SUFFIX, "app.txt"), resource + " 的 txt 后缀正则无法匹配 .txt 文件");
             // 双反斜杠是历史错误写法，必须无法匹配
-            Assert.assertFalse(resource + " 仍使用历史双反斜杠写法",
-                ReUtil.isMatch("^.+\\\\.(?i)(txt)$", "app.txt"));
+            Assertions.assertFalse(ReUtil.isMatch("^.+\\\\.(?i)(txt)$", "app.txt"), resource + " 仍使用历史双反斜杠写法");
         }
     }
 }

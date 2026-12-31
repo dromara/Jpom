@@ -9,7 +9,7 @@
  */
 package org.dromara.jpom.func.openapi.controller;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.text.UnicodeUtil;

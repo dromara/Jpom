@@ -24,7 +24,6 @@ import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.JpomManifest;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.util.FileUtils;
-import org.springframework.boot.context.config.ConfigFileApplicationListener;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -74,7 +73,7 @@ public class ExtConfigBean {
      * @return File
      */
     public static Resource getResource() {
-        String property = SpringUtil.getApplicationContext().getEnvironment().getProperty(ConfigFileApplicationListener.CONFIG_LOCATION_PROPERTY);
+        String property = SpringUtil.getApplicationContext().getEnvironment().getProperty("spring.config.location");
         Resource configResource = Opt.ofBlankAble(property)
             .map(FileSystemResource::new)
             .flatMap((Function<Resource, Opt<Resource>>) resource -> resource.exists() ? Opt.of(resource) : Opt.empty())
@@ -116,7 +115,7 @@ public class ExtConfigBean {
      * 获取对应的配置资源目录 对象
      */
     public static File getConfigResourceDir() {
-        String property = SpringUtil.getApplicationContext().getEnvironment().getProperty(ConfigFileApplicationListener.CONFIG_LOCATION_PROPERTY);
+        String property = SpringUtil.getApplicationContext().getEnvironment().getProperty("spring.config.location");
         return Opt.ofBlankAble(property).map(s -> {
             File file = FileUtil.file(s);
             return FileUtil.getParent(file, 1);

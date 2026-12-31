@@ -8,7 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 import com.github.dockerjava.core.NameParser;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Formatter;
 

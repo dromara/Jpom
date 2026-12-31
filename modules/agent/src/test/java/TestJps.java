@@ -13,7 +13,7 @@ import cn.hutool.core.text.StrSplitter;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
 import org.dromara.jpom.util.CommandUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;

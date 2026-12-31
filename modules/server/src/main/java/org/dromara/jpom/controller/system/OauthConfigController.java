@@ -10,7 +10,7 @@
 package org.dromara.jpom.controller.system;
 
 import cn.hutool.core.lang.Tuple;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * @author bwcx_jzy
@@ -61,7 +61,7 @@ public class OauthConfigController {
         Tuple tuple = BaseOauth2Config.getDbKey(provide);
         Assert.notNull(tuple, I18nMessageUtil.get("i18n.no_type.9153"));
         Class<BaseOauth2Config> oauth2ConfigClass = tuple.get(1);
-        BaseOauth2Config oauth2Config = ServletUtil.toBean(request, oauth2ConfigClass, true);
+        BaseOauth2Config oauth2Config = JakartaServletUtil.toBean(request, oauth2ConfigClass, true);
         Assert.notNull(tuple, I18nMessageUtil.get("i18n.no_type.9153"));
         if (oauth2Config.enabled()) {
             oauth2Config.check();

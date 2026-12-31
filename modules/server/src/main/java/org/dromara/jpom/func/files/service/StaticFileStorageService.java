@@ -28,7 +28,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.cron.task.Task;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.event.IAsyncLoad;
 import cn.keepbx.jpom.model.BaseIdModel;
 import lombok.extern.slf4j.Slf4j;
@@ -47,7 +47,7 @@ import org.dromara.jpom.system.ServerConfig;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.WatchEvent;
@@ -105,7 +105,7 @@ public class StaticFileStorageService extends BaseDbService<StaticFileStorageMod
      * @return page
      */
     public PageResultDto<StaticFileStorageModel> listPage(HttpServletRequest request, String workspaceId) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         ServerWhitelist whitelistData = outGivingWhitelistService.getServerWhitelistData(workspaceId);
         List<String> staticDir = whitelistData.staticDir();
         if (CollUtil.isEmpty(staticDir)) {

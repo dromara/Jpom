@@ -14,7 +14,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.date.DateTime;
 import cn.hutool.core.util.EnumUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -37,7 +37,7 @@ import org.dromara.jpom.service.user.UserService;
 import org.dromara.jpom.system.init.OperateLogController;
 import org.springframework.stereotype.Service;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +81,7 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
      * @return page
      */
     public PageResultDto<UserOperateLogV1> listPageByUserId(HttpServletRequest request, String userId) {
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         // 强制过滤（不是普通 put）：客户端可附带 userId:in / %userId% 等「同字段」参数，
         // 普通 put 只覆盖同名 key，同字段的其它写法会一起进 where，导致查询条件被放大/静默空结果
         putForcedFilter(paramMap, "userId", userId);
@@ -321,7 +321,7 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
     @Override
     public PageResultDto<UserOperateLogV1> listPage(HttpServletRequest request) {
         // 验证工作空间权限
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         //String workspaceId = this.getCheckUserWorkspace(request);
         //paramMap.put("workspaceId:in", workspaceId + StrUtil.COMMA + StrUtil.EMPTY);
         PageResultDto<UserOperateLogV1> page = super.listPage(paramMap);
@@ -333,7 +333,7 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
     public String getCheckUserWorkspace(HttpServletRequest request) {
         // 忽略检查
         return BaseWorkspaceService.getWorkspaceId(request);
-        // String header = ServletUtil.getHeader(request, Const.WORKSPACE_ID_REQ_HEADER, CharsetUtil.CHARSET_UTF_8);
+        // String header = JakartaServletUtil.getHeader(request, Const.WORKSPACE_ID_REQ_HEADER, CharsetUtil.CHARSET_UTF_8);
         // return ObjectUtil.defaultIfNull(header, StrUtil.EMPTY);
     }
 

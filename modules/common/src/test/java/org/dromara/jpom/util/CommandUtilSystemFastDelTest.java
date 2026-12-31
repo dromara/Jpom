@@ -10,9 +10,9 @@
 package org.dromara.jpom.util;
 
 import cn.hutool.core.io.FileUtil;
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
@@ -41,8 +41,8 @@ public class CommandUtilSystemFastDelTest {
         FileUtil.writeUtf8String("x", child);
         try {
             boolean exists = CommandUtil.systemFastDel(dir);
-            Assert.assertFalse("删除后不应还存在", exists);
-            Assert.assertFalse(FileUtil.exist(dir));
+            Assertions.assertFalse(exists, "删除后不应还存在");
+            Assertions.assertFalse(FileUtil.exist(dir));
         } finally {
             FileUtil.del(dir);
         }
@@ -57,8 +57,8 @@ public class CommandUtilSystemFastDelTest {
         FileUtil.writeUtf8String("x", FileUtil.file(evilDir, "seed.txt"));
         try {
             boolean exists = CommandUtil.systemFastDel(evilDir);
-            Assert.assertFalse("含引号的目录应被正常删除", exists);
-            Assert.assertFalse("路径中的单引号不得触发 Shell 命令", marker.exists());
+            Assertions.assertFalse(exists, "含引号的目录应被正常删除");
+            Assertions.assertFalse(marker.exists(), "路径中的单引号不得触发 Shell 命令");
         } finally {
             FileUtil.del(dir);
             FileUtil.del(marker);
@@ -68,7 +68,7 @@ public class CommandUtilSystemFastDelTest {
     @Test
     public void testMissingPathReturnsFalse() {
         File missing = FileUtil.file(FileUtil.getTmpDir(), "jpom-fastdel-missing-" + System.nanoTime());
-        Assert.assertFalse(CommandUtil.systemFastDel(missing));
+        Assertions.assertFalse(CommandUtil.systemFastDel(missing));
     }
 
     @Test
@@ -81,11 +81,11 @@ public class CommandUtilSystemFastDelTest {
             try {
                 Files.createSymbolicLink(link, target.toPath());
             } catch (UnsupportedOperationException | IOException e) {
-                Assume.assumeNoException("当前环境不支持创建符号链接", e);
+                Assumptions.abort("当前环境不支持创建符号链接：" + e);
             }
             CommandUtil.systemFastDel(link.toFile());
-            Assert.assertFalse("符号链接本身应被删除", Files.exists(link, LinkOption.NOFOLLOW_LINKS));
-            Assert.assertTrue("符号链接目标不应被删除", FileUtil.exist(target));
+            Assertions.assertFalse(Files.exists(link, LinkOption.NOFOLLOW_LINKS), "符号链接本身应被删除");
+            Assertions.assertTrue(FileUtil.exist(target), "符号链接目标不应被删除");
         } finally {
             FileUtil.del(dir);
         }
@@ -96,10 +96,10 @@ public class CommandUtilSystemFastDelTest {
         File dir = newTempDir();
         File file = FileUtil.file(dir, "readonly.txt");
         FileUtil.writeUtf8String("x", file);
-        Assert.assertTrue(file.setWritable(false));
+        Assertions.assertTrue(file.setWritable(false));
         try {
-            Assert.assertFalse(CommandUtil.systemFastDel(dir));
-            Assert.assertFalse(FileUtil.exist(dir));
+            Assertions.assertFalse(CommandUtil.systemFastDel(dir));
+            Assertions.assertFalse(FileUtil.exist(dir));
         } finally {
             file.setWritable(true);
             FileUtil.del(dir);

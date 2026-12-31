@@ -13,7 +13,7 @@ import cn.hutool.core.lang.Opt;
 import cn.hutool.core.lang.Validator;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -25,8 +25,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 
 /**
@@ -68,7 +68,7 @@ public class NodeService extends BaseWorkspaceService<NodeModel> {
 
     private NodeModel resolveNode(HttpServletRequest request) {
         // 创建对象
-        NodeModel nodeModel = ServletUtil.toBean(request, NodeModel.class, true);
+        NodeModel nodeModel = JakartaServletUtil.toBean(request, NodeModel.class, true);
         String id = nodeModel.getId();
         Assert.hasText(id, I18nMessageUtil.get("i18n.node_id_not_found.2f9e"));
         Assert.hasText(nodeModel.getName(), I18nMessageUtil.get("i18n.node_name_required.5bdf"));

@@ -42,7 +42,7 @@ import org.dromara.jpom.util.SyncFinisherUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.nio.charset.Charset;
 import java.util.List;

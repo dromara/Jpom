@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.socket.handler;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -48,8 +48,8 @@ public class KeyEventCycleTest {
         // 继续输入命令并回车，命令缓冲应该正常
         cycle.read(commands::add, "ls".getBytes(StandardCharsets.UTF_8));
         cycle.read(commands::add, new byte[]{13});
-        Assert.assertEquals(1, commands.size());
-        Assert.assertEquals("ls", commands.get(0));
+        Assertions.assertEquals(1, commands.size());
+        Assertions.assertEquals("ls", commands.get(0));
     }
 
     /**
@@ -67,8 +67,8 @@ public class KeyEventCycleTest {
         cycle.receive(new byte[]{8});
         // 回车后命令应该保持完整
         cycle.read(commands::add, new byte[]{13});
-        Assert.assertEquals(1, commands.size());
-        Assert.assertEquals("abc", commands.get(0));
+        Assertions.assertEquals(1, commands.size());
+        Assertions.assertEquals("abc", commands.get(0));
     }
 
     /**
@@ -85,7 +85,7 @@ public class KeyEventCycleTest {
         cycle.read(commands::add, " -l".getBytes(StandardCharsets.UTF_8));
         // 回车后命令应该为 Tab 补全回显的内容
         cycle.read(commands::add, new byte[]{13});
-        Assert.assertEquals(1, commands.size());
-        Assert.assertEquals("ls -l", commands.get(0));
+        Assertions.assertEquals(1, commands.size());
+        Assertions.assertEquals("ls -l", commands.get(0));
     }
 }

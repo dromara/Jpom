@@ -26,7 +26,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.util.URLUtil;
 import cn.hutool.db.Entity;
 import cn.hutool.db.Page;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import cn.keepbx.jpom.plugins.IPlugin;
@@ -61,8 +61,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
@@ -147,7 +147,7 @@ public class RepositoryController extends BaseServerController {
         this.setApplicationHeader(response, fileName);
         CsvWriter writer = CsvUtil.getWriter(response.getWriter());
         int pageInt = 0;
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         // 强制空间隔离：仅导出「当前空间 + GLOBAL」，并剔除客户端同字段参数（审计 P2-1）
         String workspace = repositoryService.getCheckUserWorkspace(request);
         BaseDbService.putForcedFilter(paramMap, "workspaceId:in",
@@ -513,7 +513,7 @@ public class RepositoryController extends BaseServerController {
                                                                   @ValidatorItem String type,
                                                                   String condition) {
         // 获取分页信息
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         Page page = repositoryService.parsePage(paramMap);
         Assert.hasText(token, I18nMessageUtil.get("i18n.please_fill_in_personal_token.970a"));
         // 搜索条件

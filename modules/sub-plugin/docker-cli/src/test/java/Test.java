@@ -7,6 +7,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
  */
+import org.junit.jupiter.api.Disabled;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
@@ -31,8 +32,8 @@ import com.github.dockerjava.transport.DockerHttpClient;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.slf4j.LoggerFactory;
 
 import java.io.*;
@@ -46,12 +47,14 @@ import java.util.concurrent.TimeUnit;
  * @since 2022/1/25
  */
 @Slf4j
+@Disabled("遗留手工脚本：依赖本机 Docker daemon/远端镜像仓库，无法在自动化环境稳定运行")
+
 public class Test {
 
 	private DockerClient dockerClient;
 	private String containerId;
 
-	//	@Before
+	//	@BeforeEach
 	public void beforeLocal() {
 		//
 		LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
@@ -74,7 +77,7 @@ public class Test {
 		dockerClient.pingCmd().exec();
 	}
 
-	@Before
+	@BeforeEach
 	public void before1() {
 		LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
 		Logger logger = loggerContext.getLogger(Logger.ROOT_LOGGER_NAME);
@@ -98,7 +101,7 @@ public class Test {
 		dockerClient.pingCmd().exec();
 	}
 
-	@After
+	@AfterEach
 	public void after() {
 		if (containerId == null) {
 			return;
@@ -110,21 +113,21 @@ public class Test {
 //				.exec();
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void testInfo() {
 		PingCmd pingCmd = dockerClient.pingCmd();
 		pingCmd.exec();
 		System.out.println(pingCmd);
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void tset() {
 		ListImagesCmd listImagesCmd = dockerClient.listImagesCmd();
 		List<Image> exec = listImagesCmd.exec();
 		exec.forEach(System.out::println);
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void createImage() {
 		File file = FileUtil.file("");
 		file = FileUtil.getParent(file, 5);
@@ -305,7 +308,7 @@ public class Test {
 	}
 
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void test2() throws InterruptedException, IOException {
 		this.exec("ls");
 //		this.exec("cd /lib");
@@ -360,7 +363,7 @@ public class Test {
 		resultCallback.awaitCompletion();
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void testDockerfile() throws InterruptedException {
 		File dir = FileUtil.file("/Users/user/IdeaProjects/Jpom-demo-case/springboot-test-jar/");
 		BuildImageCmd buildImageCmd = dockerClient.buildImageCmd();
@@ -387,7 +390,7 @@ public class Test {
 		}).awaitCompletion();
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void testContainerCmd() {
 		CreateContainerCmd containerCmd = dockerClient.createContainerCmd("e6cf7db033e2");
 		CreateContainerCmd createContainerCmd = containerCmd.withName("jpom-build");
@@ -399,14 +402,14 @@ public class Test {
 		CreateContainerResponse exec = containerCmd.exec();
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void testin() {
 		InspectImageCmd inspectImageCmd = dockerClient.inspectImageCmd("e6cf7db033e2");
 		InspectImageResponse inspectImageResponse = inspectImageCmd.exec();
 		System.out.println(inspectImageResponse);
 	}
 
-	@org.junit.Test
+	@org.junit.jupiter.api.Test
 	public void testinpull() throws InterruptedException {
 		//docker pull jpomdocker/jpom:latest
 		PullImageCmd pullImageCmd = dockerClient.pullImageCmd("jpomdocker/jpom:2.8.6");

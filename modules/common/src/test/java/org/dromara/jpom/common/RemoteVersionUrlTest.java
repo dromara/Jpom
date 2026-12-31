@@ -9,10 +9,10 @@
  */
 package org.dromara.jpom.common;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * {@link RemoteVersion#tarGzUrlOf(String)} 在线升级下载地址推导测试。

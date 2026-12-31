@@ -11,7 +11,7 @@ package org.dromara.jpom.func.openapi.controller;
 
 import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONArray;
@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +83,7 @@ public class SshCommandTriggerApiController extends BaseJpomController {
         // 执行端二次校验：签发人当前仍须持有该功能的执行权限（撤权后旧 token 立即失效）
         triggerUrlAssembler.requireExecutePermission(sshCommandService, id, token, userModel, request);
         // 解析参数
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         Map<String, String> newParamMap = new HashMap<>(10);
         for (Map.Entry<String, String> entry : paramMap.entrySet()) {
             String key = StrUtil.format("trigger_{}", entry.getKey());
@@ -128,7 +128,7 @@ public class SshCommandTriggerApiController extends BaseJpomController {
     @PostMapping(value = ServerOpenApi.SSH_COMMAND_TRIGGER_BATCH, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<Object>> triggerBatch(HttpServletRequest request) {
         try {
-            String body = ServletUtil.getBody(request);
+            String body = JakartaServletUtil.getBody(request);
             JSONArray jsonArray = JSONArray.parseArray(body);
             List<Object> collect = jsonArray.stream().peek(o -> {
                 JSONObject jsonObject = (JSONObject) o;

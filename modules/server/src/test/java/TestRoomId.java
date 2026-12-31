@@ -9,7 +9,7 @@
  */
 import cn.hutool.core.util.HexUtil;
 import cn.hutool.core.util.RandomUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy

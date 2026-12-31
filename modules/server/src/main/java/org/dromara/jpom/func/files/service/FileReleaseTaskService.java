@@ -20,7 +20,7 @@ import cn.hutool.core.stream.CollectorUtil;
 import cn.hutool.core.thread.ThreadUtil;
 import cn.hutool.core.util.*;
 import cn.hutool.db.Entity;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.hutool.extra.ssh.JschUtil;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONObject;
@@ -61,7 +61,7 @@ import org.dromara.jpom.util.SyncFinisherUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -127,7 +127,7 @@ public class FileReleaseTaskService extends BaseWorkspaceService<FileReleaseTask
     @Override
     public PageResultDto<FileReleaseTaskLogModel> listPage(HttpServletRequest request) {
         // 验证工作空间权限
-        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        Map<String, String> paramMap = JakartaServletUtil.getParamMap(request);
         String workspaceId = this.getCheckUserWorkspace(request);
         // 强制条件优先：剔除客户端同字段参数后再注入空间与根任务条件
         putForcedFilter(paramMap, "workspaceId", workspaceId);

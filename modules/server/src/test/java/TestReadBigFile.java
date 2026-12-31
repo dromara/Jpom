@@ -24,7 +24,7 @@ import lombok.Lombok;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.util.FileUtils;
 import org.dromara.jpom.util.StrictSyncFinisher;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.util.Assert;
 
 import java.io.*;

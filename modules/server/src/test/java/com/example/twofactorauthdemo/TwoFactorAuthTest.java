@@ -9,11 +9,8 @@
  */
 package com.example.twofactorauthdemo;
 
-import org.databene.contiperf.PerfTest;
-import org.databene.contiperf.junit.ContiPerfRule;
 import org.dromara.jpom.util.TwoFactorAuthUtils;
-import org.junit.Rule;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.util.Assert;
 
 /**
@@ -23,16 +20,11 @@ import org.springframework.util.Assert;
 public class TwoFactorAuthTest {
 	private String tfaKey;
 
-	@Rule
-	public ContiPerfRule i = ContiPerfRule.createDefaultRule();
-
-	//	@Before
+	//	@BeforeEach
 	public void before() {
 		//tfaKey = TwoFactorAuthUtils.generateTFAKey();
 		//System.out.println(tfaKey);
 	}
-
-	@PerfTest(invocations = 2000000, threads = 16)
 	@Test
 	public void test1() {
 		String tfaKey = TwoFactorAuthUtils.generateTFAKey();

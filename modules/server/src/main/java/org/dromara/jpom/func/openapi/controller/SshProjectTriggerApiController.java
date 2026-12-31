@@ -11,7 +11,7 @@ package org.dromara.jpom.func.openapi.controller;
 
 import org.dromara.jpom.service.user.TriggerUrlAssembler;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
 import com.alibaba.fastjson2.JSONArray;
@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.dromara.jpom.common.CryptoUtil;
@@ -109,7 +109,7 @@ public class SshProjectTriggerApiController extends BaseJpomController {
     @PostMapping(value = ServerOpenApi.SSH_PROJECT_TRIGGER_BATCH, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<JSONObject>> triggerBatch(HttpServletRequest request) {
         try {
-            String body = ServletUtil.getBody(request);
+            String body = JakartaServletUtil.getBody(request);
             JSONArray jsonArray = JSONArray.parseArray(body);
             List<JSONObject> collect = jsonArray.stream().map(o -> {
                 JSONObject jsonObject = (JSONObject) o;

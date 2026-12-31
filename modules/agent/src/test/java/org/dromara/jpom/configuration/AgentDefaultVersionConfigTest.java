@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.configuration;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.InputStream;
@@ -29,7 +29,7 @@ public class AgentDefaultVersionConfigTest {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> loadProjectConfig(String resource) throws Exception {
         try (InputStream inputStream = AgentDefaultVersionConfigTest.class.getClassLoader().getResourceAsStream(resource)) {
-            Assert.assertNotNull("缺少配置文件: " + resource, inputStream);
+            Assertions.assertNotNull(inputStream, "缺少配置文件: " + resource);
             Map<String, Object> root = new Yaml().load(inputStream);
             Map<String, Object> jpom = (Map<String, Object>) root.get("jpom");
             return (Map<String, Object>) jpom.get("project");
@@ -40,9 +40,9 @@ public class AgentDefaultVersionConfigTest {
     public void testVersionSnapshotDisabledByDefault() throws Exception {
         for (String resource : new String[]{"config_default/application.yml", "application.yml"}) {
             Map<String, Object> project = loadProjectConfig(resource);
-            Assert.assertNotNull(resource, project);
-            Assert.assertEquals(resource, 0, ((Number) project.get("version-count")).intValue());
-            Assert.assertTrue(resource, project.containsKey("version-path"));
+            Assertions.assertNotNull(project, resource);
+            Assertions.assertEquals(0, ((Number) project.get("version-count")).intValue(), resource);
+            Assertions.assertTrue(project.containsKey("version-path"), resource);
         }
     }
 }

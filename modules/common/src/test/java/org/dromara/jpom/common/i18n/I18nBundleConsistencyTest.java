@@ -9,9 +9,9 @@
  */
 package org.dromara.jpom.common.i18n;
 
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -92,13 +92,13 @@ public class I18nBundleConsistencyTest {
     @Test
     public void allReferencedKeysExistInEveryBundle() throws IOException {
         Path root = locateRepositoryRoot();
-        Assume.assumeTrue("未找到完整源码树（仅在仓库内校验），跳过", root != null);
+        Assumptions.assumeTrue(root != null, "未找到完整源码树（仅在仓库内校验），跳过");
         Map<String, Set<String>> bundleKeys = new LinkedHashMap<>();
         for (String locale : LOCALES) {
             bundleKeys.put(locale, loadBundle(root, locale).keySet());
         }
         Set<String> referenced = scanReferencedKeys(root);
-        Assert.assertFalse("未扫描到任何 i18n key 字面量，请检查扫描路径", referenced.isEmpty());
+        Assertions.assertFalse(referenced.isEmpty(), "未扫描到任何 i18n key 字面量，请检查扫描路径");
         List<String> problems = new ArrayList<>();
         for (Map.Entry<String, Set<String>> entry : bundleKeys.entrySet()) {
             Set<String> missing = new TreeSet<>(referenced);
@@ -107,7 +107,7 @@ public class I18nBundleConsistencyTest {
                 problems.add(entry.getKey() + " 缺少 " + missing.size() + " 个 key：" + preview(missing));
             }
         }
-        Assert.assertTrue("代码引用的 key 未在语言包补齐：" + String.join("", problems), problems.isEmpty());
+        Assertions.assertTrue(problems.isEmpty(), "代码引用的 key 未在语言包补齐：" + String.join("", problems));
     }
 
     /**
@@ -116,24 +116,24 @@ public class I18nBundleConsistencyTest {
     @Test
     public void bundlesStayInSyncWithoutDuplicates() throws IOException {
         Path root = locateRepositoryRoot();
-        Assume.assumeTrue("未找到完整源码树（仅在仓库内校验），跳过", root != null);
+        Assumptions.assumeTrue(root != null, "未找到完整源码树（仅在仓库内校验），跳过");
         Map<String, Map<String, String>> bundles = new LinkedHashMap<>();
         for (String locale : LOCALES) {
             bundles.put(locale, loadBundle(root, locale));
         }
         Map<String, String> zhCn = bundles.get("zh_CN");
-        Assert.assertFalse("语言包为空：" + zhCn, zhCn.isEmpty());
+        Assertions.assertFalse(zhCn.isEmpty(), "语言包为空：" + zhCn);
         for (Map.Entry<String, Map<String, String>> entry : bundles.entrySet()) {
             Set<String> diff = new TreeSet<>(zhCn.keySet());
             diff.removeAll(entry.getValue().keySet());
-            Assert.assertTrue(entry.getKey() + " 与 zh_CN 的 key 集合不一致，缺少：" + preview(diff), diff.isEmpty());
+            Assertions.assertTrue(diff.isEmpty(), entry.getKey() + " 与 zh_CN 的 key 集合不一致，缺少：" + preview(diff));
             Set<String> emptyValues = entry.getValue().entrySet().stream()
                 .filter(item -> item.getValue() == null || item.getValue().trim().isEmpty())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toCollection(TreeSet::new));
-            Assert.assertTrue(entry.getKey() + " 存在空值：" + preview(emptyValues), emptyValues.isEmpty());
+            Assertions.assertTrue(emptyValues.isEmpty(), entry.getKey() + " 存在空值：" + preview(emptyValues));
             long declared = declaredEntryCount(bundleFile(root, entry.getKey()));
-            Assert.assertEquals(entry.getKey() + " 存在重复 key", entry.getValue().size(), declared);
+            Assertions.assertEquals(entry.getValue().size(), declared, entry.getKey() + " 存在重复 key");
         }
     }
 
@@ -147,7 +147,7 @@ public class I18nBundleConsistencyTest {
     @Test
     public void messagesMustNotCarryStatusCodeSuffix() throws IOException {
         Path root = locateRepositoryRoot();
-        Assume.assumeTrue("未找到完整源码树（仅在仓库内校验），跳过", root != null);
+        Assumptions.assumeTrue(root != null, "未找到完整源码树（仅在仓库内校验），跳过");
         List<String> problems = new ArrayList<>();
         for (String locale : LOCALES) {
             for (Map.Entry<String, String> entry : loadBundle(root, locale).entrySet()) {
@@ -162,12 +162,12 @@ public class I18nBundleConsistencyTest {
                 problems.add(locale + " " + key + " -> " + value);
             }
         }
-        Assert.assertTrue("文案里不允许拼状态码后缀（如 :-1）：" + problems, problems.isEmpty());
+        Assertions.assertTrue(problems.isEmpty(), "文案里不允许拼状态码后缀（如 :-1）：" + problems);
     }
 
     private static Map<String, String> loadBundle(Path root, String locale) throws IOException {
         Path file = bundleFile(root, locale);
-        Assert.assertTrue("语言包不存在：" + file, Files.exists(file));
+        Assertions.assertTrue(Files.exists(file), "语言包不存在：" + file);
         Properties properties = new Properties();
         try (Reader reader = new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8)) {
             properties.load(reader);

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 「当前空间 + GLOBAL」资源的分组下拉 SQL 行为级回归测试。
  * <p>
- * 背景：{@link BaseGlobalOrWorkspaceService#listPage(javax.servlet.http.HttpServletRequest)} 查的是
+ * 背景：{@link BaseGlobalOrWorkspaceService#listPage(jakarta.servlet.http.HttpServletRequest)} 查的是
  * {@code workspaceId in (当前空间, GLOBAL)}，但分组下拉继承了只查 {@code workspaceId = 当前空间} 的实现，
  * 于是全局仓库、全局项目上的分组「列表里看得见、下拉里选不到」（升级到 2.11.14 后用户反馈「分组少了一个」）。
  * 反证：把 {@code in (?,?)} 改回 {@code workspaceId=?}（或删掉 GLOBAL 参数）时，下面用例必须失败。

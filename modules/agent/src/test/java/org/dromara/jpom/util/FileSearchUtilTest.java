@@ -12,8 +12,8 @@ package org.dromara.jpom.util;
 import cn.hutool.core.lang.Tuple;
 import cn.hutool.core.util.ReUtil;
 import cn.hutool.core.util.StrUtil;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -125,7 +125,7 @@ public class FileSearchUtilTest {
             boolean first = (Boolean) item[5];
             List<String> expected = legacySearch(file, keyword, before, after, head, tail, first);
             List<String> actual = search(file, keyword, before, after, head, tail, first);
-            Assert.assertEquals("case " + keyword + "/" + head + "/" + tail + "/" + first, expected, actual);
+            Assertions.assertEquals(expected, actual, "case " + keyword + "/" + head + "/" + tail + "/" + first);
         }
     }
 
@@ -136,9 +136,9 @@ public class FileSearchUtilTest {
         String summary = FileSearchUtil.searchList(file, StandardCharsets.UTF_8, "ERROR-CODE", 0, 0, 0, 100, false,
                 (Tuple tuple) -> shown[0]++);
         // 汇总文案依赖 i18n 资源，单测环境不加载 ResourceBundle：这里只校验「有汇总行 + 命中行被回调」
-        Assert.assertNotNull(summary);
-        Assert.assertFalse(summary.isEmpty());
-        Assert.assertTrue("命中行必须被回调", shown[0] > 0);
+        Assertions.assertNotNull(summary);
+        Assertions.assertFalse(summary.isEmpty());
+        Assertions.assertTrue(shown[0] > 0, "命中行必须被回调");
     }
 
     @Test
@@ -146,8 +146,8 @@ public class FileSearchUtilTest {
         // 约 60 MB：旧实现会把整个区间读进内存，这里断言能完成且命中行正确
         File file = writeLog(300000);
         List<String> lines = search(file, "ERROR-CODE-70000", 1, 1, 0, 0, true);
-        Assert.assertTrue("命中行必须被回调", lines.stream().anyMatch(line -> line.contains("ERROR-CODE-70000")));
-        Assert.assertTrue("必须带上下文行", lines.size() >= 3);
-        Assert.assertTrue(file.delete());
+        Assertions.assertTrue(lines.stream().anyMatch(line -> line.contains("ERROR-CODE-70000")), "命中行必须被回调");
+        Assertions.assertTrue(lines.size() >= 3, "必须带上下文行");
+        Assertions.assertTrue(file.delete());
     }
 }

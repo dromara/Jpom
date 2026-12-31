@@ -21,7 +21,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.crypto.digest.DigestAlgorithm;
 import cn.hutool.crypto.digest.Digester;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.DurationStyle;
 
 import java.nio.charset.Charset;

@@ -9,8 +9,8 @@
  */
 package org.dromara.jpom.common;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * 升级包下载失败信息脱敏与可读前缀回归。
@@ -28,7 +28,7 @@ public class RemoteVersionDownloadMessageTest {
 
     @Test
     public void tokenIsRedacted() {
-        Assert.assertEquals(BASE + "?token=***",
+        Assertions.assertEquals(BASE + "?token=***",
             RemoteVersion.sanitizeDownloadMessage(BASE + "?token=abc123"));
     }
 
@@ -36,16 +36,16 @@ public class RemoteVersionDownloadMessageTest {
     public void tokenAmongParamsIsRedacted() {
         String message = "Server response error with status code: [404] for url " + BASE + "?v=1&access_token=secret&x=2";
         String sanitized = RemoteVersion.sanitizeDownloadMessage(message);
-        Assert.assertFalse("授权码不得回显：" + sanitized, sanitized.contains("secret"));
-        Assert.assertTrue(sanitized, sanitized.contains("access_token=***"));
-        Assert.assertTrue(sanitized, sanitized.contains("&x=2"));
+        Assertions.assertFalse(sanitized.contains("secret"), "授权码不得回显：" + sanitized);
+        Assertions.assertTrue(sanitized.contains("access_token=***"), sanitized);
+        Assertions.assertTrue(sanitized.contains("&x=2"), sanitized);
     }
 
     @Test
     public void messageWithoutTokenIsKept() {
         String message = "ConnectException: Connection refused (Connection refused)";
-        Assert.assertEquals(message, RemoteVersion.sanitizeDownloadMessage(message));
-        Assert.assertEquals("", RemoteVersion.sanitizeDownloadMessage(null));
-        Assert.assertEquals("", RemoteVersion.sanitizeDownloadMessage("  "));
+        Assertions.assertEquals(message, RemoteVersion.sanitizeDownloadMessage(message));
+        Assertions.assertEquals("", RemoteVersion.sanitizeDownloadMessage(null));
+        Assertions.assertEquals("", RemoteVersion.sanitizeDownloadMessage("  "));
     }
 }

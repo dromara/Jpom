@@ -16,7 +16,7 @@ import cn.hutool.db.Page;
 import cn.hutool.db.sql.Condition;
 import cn.hutool.db.sql.Direction;
 import cn.hutool.db.sql.Order;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.Const;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
@@ -29,7 +29,7 @@ import org.dromara.jpom.service.system.WorkspaceService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -223,7 +223,7 @@ public class RepositoryAccessService {
      * @return 分页结果
      */
     public PageResultDto<RepositoryModel> listSharedTo(HttpServletRequest request) {
-        Map<String, String> paramMap = new HashMap<>(ServletUtil.getParamMap(request));
+        Map<String, String> paramMap = new HashMap<>(JakartaServletUtil.getParamMap(request));
         // parsePage 会移除排序参数，先取出来，保证「共享给我」的列表和「我的仓库」一样能按列排序
         String orderField = paramMap.get("order_field");
         String order = paramMap.get("order");

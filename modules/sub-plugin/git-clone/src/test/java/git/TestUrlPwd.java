@@ -10,7 +10,7 @@
 package git;
 
 import cn.hutool.core.util.URLUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy

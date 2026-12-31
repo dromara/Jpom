@@ -10,7 +10,7 @@
 import cn.hutool.core.io.IoUtil;
 import cn.hutool.core.thread.GlobalThreadPool;
 import cn.hutool.core.util.CharsetUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;

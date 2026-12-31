@@ -11,7 +11,8 @@ package cn;
 
 import cn.hutool.core.io.FileUtil;
 import org.dromara.jpom.util.CompressionFileUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 
@@ -19,6 +20,8 @@ import java.io.File;
  * @author bwcx_jzy
  * @since 2023/2/13
  */
+@Disabled("遗留手工脚本：硬编码本机绝对路径（D:/Users），无自动化价值")
+
 public class TestCompression {
 
     @Test

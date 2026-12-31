@@ -12,7 +12,7 @@ package org.dromara.jpom.common;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.util.URLUtil;
-import cn.hutool.extra.servlet.ServletUtil;
+import cn.hutool.extra.servlet.JakartaServletUtil;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.model.data.NodeProjectInfoModel;
 import org.dromara.jpom.service.manage.ProjectInfoService;
@@ -20,8 +20,8 @@ import org.springframework.util.Assert;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * agent 端
@@ -42,7 +42,7 @@ public abstract class BaseAgentController extends BaseJpomController {
      * @return name
      */
     private static String getUserName(HttpServletRequest request) {
-        String name = ServletUtil.getHeaderIgnoreCase(request, Const.JPOM_SERVER_USER_NAME);
+        String name = JakartaServletUtil.getHeaderIgnoreCase(request, Const.JPOM_SERVER_USER_NAME);
         name = CharsetUtil.convert(name, CharsetUtil.CHARSET_ISO_8859_1, CharsetUtil.CHARSET_UTF_8);
         name = StrUtil.emptyToDefault(name, StrUtil.DASHED);
         return URLUtil.decode(name, CharsetUtil.CHARSET_UTF_8);
@@ -63,7 +63,7 @@ public abstract class BaseAgentController extends BaseJpomController {
     }
 
     protected String getWorkspaceId() {
-        return ServletUtil.getHeader(getRequest(), Const.WORKSPACE_ID_REQ_HEADER, CharsetUtil.CHARSET_UTF_8);
+        return JakartaServletUtil.getHeader(getRequest(), Const.WORKSPACE_ID_REQ_HEADER, CharsetUtil.CHARSET_UTF_8);
     }
 
     /**
