@@ -387,7 +387,6 @@ import {
   machineFtpEdit,
   machineFtpDelete,
   machineListGroupWorkspaceFtp,
-  machineFtpSaveWorkspaceConfig,
   machineFtpDistribute,
   restHideField,
   importTemplate,

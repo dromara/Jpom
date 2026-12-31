@@ -585,7 +585,6 @@ import {
   machineSshDelete,
   machineSshRetryMonitor,
   machineListGroupWorkspaceSsh,
-  machineSshSaveWorkspaceConfig,
   machineSshDistribute,
   restHideField,
   importTemplate,
