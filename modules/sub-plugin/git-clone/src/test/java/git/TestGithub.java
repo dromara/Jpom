@@ -12,6 +12,7 @@ package git;
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
 import cn.hutool.http.HttpUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.function.Consumer;
@@ -20,13 +21,14 @@ import java.util.function.Consumer;
  * @author bwcx_jzy
  * @since 2021/12/19
  */
+@Disabled("遗留手工脚本：直连 api.github.com / gitlab.com，离线或网络受限环境必失败")
 public class TestGithub {
 
     @Test
     public void testUser() {
         HttpRequest request = HttpUtil.createGet("https://api.github.com/user");
 
-        request.header("Authorization", "token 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");
+        request.header("Authorization", "token " + System.getenv("GITHUB_TOKEN"));
         request.header("Accept", "application/vnd.github.v3+json");
         request.then(new Consumer<HttpResponse>() {
             @Override
@@ -41,7 +43,7 @@ public class TestGithub {
 
     @Test
     public void testGielab() {
-        String value = "glpat-rkreLo8NkZShSVyhgWyq";
+        String value = System.getenv("GITLAB_TOKEN");
         HttpRequest request = HttpUtil.createGet("https://gitlab.com/api/v4/user");
         request.form("access_token", value);
         String body = request.execute().body();
