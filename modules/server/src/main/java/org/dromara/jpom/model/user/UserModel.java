@@ -113,6 +113,10 @@ public class UserModel extends BaseUserModifyDbModel {
      */
     private String workWx;
     /**
+     * 飞书
+     */
+    private String feishu;
+    /**
      * 状态 0 禁用  null、1 启用
      */
     private Integer status;

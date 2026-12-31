@@ -173,6 +173,11 @@ public class MonitorNotifySender {
                 this.sendToChannel(baseLog, new MonitorModel.Notify(MonitorModel.NotifyType.workWx, workWx));
                 success = true;
             }
+            String feishu = item.getFeishu();
+            if (StrUtil.isNotEmpty(feishu)) {
+                this.sendToChannel(baseLog, new MonitorModel.Notify(MonitorModel.NotifyType.feishu, feishu));
+                success = true;
+            }
         }
         if (success) {
             return;

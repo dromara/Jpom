@@ -366,6 +366,9 @@
         <a-form-item :label="$t('i18n_2246d128cb')" name="workWx">
           <a-input v-model:value="temp.workWx" :placeholder="$t('i18n_2246d128cb')" />
         </a-form-item>
+        <a-form-item :label="$t('i18n_feishu_notify_address')" name="feishu">
+          <a-input v-model:value="temp.feishu" :placeholder="$t('i18n_feishu_notify_address')" />
+        </a-form-item>
       </a-form>
     </CustomModal>
     <!-- 个性配置区 -->
