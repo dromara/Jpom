@@ -283,7 +283,7 @@ export default {
           //   this.userList.push({ key: element.value, title: element.title, disabled: element.disabled || false });
           // });
           this.userList = res.data.map((element) => {
-            let canUse = element.email || element.dingDing || element.workWx
+            let canUse = element.email || element.dingDing || element.workWx || element.feishu
             return { key: element.id, title: element.name, disabled: !canUse }
           })
           this.monitorUserList = res.data.map((element) => {

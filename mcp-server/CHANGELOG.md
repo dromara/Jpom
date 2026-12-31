@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### 新增
+
+- 监控检测历史只读工具：`jpom_monitor_check_logs`（按监控/类型/目标/状态/时间范围分页查询）、`jpom_monitor_check_chart`（最近 N 小时曲线数据）。
+- 监控通知（报警）日志只读工具：`jpom_monitor_logs`。
+- `jpom_api_call` 只读白名单补入 `/monitor/getMonitorList`、`/monitor/getMonitorCheckLog`、`/monitor/getMonitorCheckChart`（与 `skills/jpom-ops` 的 `jpom_api.py` 保持一致）。
+
+### 修复
+
+- `jpom_monitors` 改调 `/monitor/getMonitorList`（原调 `/monitor/list_data.json` 返回的是监控通知日志，与工具描述不符），并支持按监控类型（project/http/ssl/port/node）筛选。
+
 ## [0.3.0] - 2026-12-29
 
 ### 新增

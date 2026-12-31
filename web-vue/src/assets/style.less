@@ -109,3 +109,16 @@
     padding: 8px !important;
   }
 }
+
+/*
+ * 表单里「输入控件 + 操作按钮」的横向一行：主控件（a-auto-complete）占满剩余宽度。
+ * 外层不撑满时，a-auto-complete 在选中一个预设选项后会塌缩到只剩边框宽度。
+ */
+.form-inline-field {
+  width: 100%;
+
+  > .ant-space-item:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}

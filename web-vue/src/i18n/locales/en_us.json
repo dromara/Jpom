@@ -64,7 +64,7 @@
   "i18n_066431a665": "Please enter a certificate description",
   "i18n_066f903d75": "Moving up or down after operation may not achieve the expected sequence",
   "i18n_067638bede": "CPU number",
-  "i18n_067eb0fa04": "If the alarm contact here cannot be selected, it means that the administrator here has not set the mailbox, which can be set in the user profile in the drop-down menu in the upper right corner.",
+  "i18n_067eb0fa04": "If the alarm contact here cannot be selected, it means the administrator has not configured an email, DingTalk, WeCom, or Feishu notification address. It can be set in the user profile in the top-right drop-down menu.",
   "i18n_0693e17fc1": "Does it automatically scroll to the bottom when there is new content?",
   "i18n_06986031a7": "Need to go to the original workspace to control node distribution",
   "i18n_06e2f88f42": "Please enter a name",
@@ -815,7 +815,7 @@
   "i18n_4403fca0c0": "clear",
   "i18n_44473c1406": "Open the cache build directory will keep the repository files, the second build will pull the code, and if the cache directory is not opened, the repository code will be re-pulled for each build (it is not recommended to close the cache for larger projects). Special instructions If the cache directory is missing version control related files will be automatically deleted and then re-pulled code",
   "i18n_4482773688": "Please enter a permission group name",
-  "i18n_44876fc0e7": "If not, it means that the corresponding user has not configured a mailbox.",
+  "i18n_44876fc0e7": "If it cannot be selected, the corresponding user has not configured an email, DingTalk, WeCom, or Feishu notification address",
   "i18n_449fa9722b": "In order to consider system security, we strongly recommend that the super administrator enable two-step verification to ensure the security of the account",
   "i18n_44a6891817": "new build",
   "i18n_44c4aaa1d9": "operating mode",
@@ -3705,5 +3705,7 @@
   "i18n_73e82552c8": "Target",
   "i18n_cbf87d062f": "Add target",
   "i18n_b5688eb85e": "This account lacks the \"Edit\" permission in the current workspace and cannot edit monitors. Contact an administrator to grant the \"Edit\" permission.",
-  "i18n_f5600d49f9": "This account lacks the \"Delete\" permission in the current workspace and cannot delete monitors. Contact an administrator to grant the \"Delete\" permission."
+  "i18n_f5600d49f9": "This account lacks the \"Delete\" permission in the current workspace and cannot delete monitors. Contact an administrator to grant the \"Delete\" permission.",
+  "i18n_feishu_notify_address": "Feishu notification address",
+  "i18n_feishu": "Feishu"
 }

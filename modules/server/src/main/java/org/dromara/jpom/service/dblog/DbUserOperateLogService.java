@@ -273,6 +273,18 @@ public class DbUserOperateLogService extends BaseWorkspaceService<UserOperateLog
                         }
                     });
                 }
+                // 飞书
+                String feishu = item.getFeishu();
+                if (StrUtil.isNotEmpty(feishu)) {
+                    MonitorModel.Notify notify1 = new MonitorModel.Notify(MonitorModel.NotifyType.feishu, feishu);
+                    I18nThreadUtil.execute(() -> {
+                        try {
+                            NotifyUtil.send(notify1, I18nMessageUtil.get("i18n.user_operation_alarm.15b9"), context);
+                        } catch (Exception e) {
+                            log.error(I18nMessageUtil.get("i18n.send_alert_error.cd38"), e);
+                        }
+                    });
+                }
             }
         }
         return dataMap;

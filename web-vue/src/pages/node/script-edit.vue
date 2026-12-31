@@ -105,7 +105,7 @@
             name="autoExecCron"
             :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
           >
-            <a-space>
+            <a-space class="form-inline-field">
               <a-auto-complete
                 v-model:value="temp.autoExecCron"
                 :placeholder="$t('i18n_5dff0d31d0')"

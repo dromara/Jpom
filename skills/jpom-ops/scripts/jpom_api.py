@@ -118,12 +118,15 @@ READONLY_POST = {
     "/node/manage/file/version-list",
     "/system/ip-region/status",
     "/system/ip-region/lookup",
+    "/monitor/getMonitorList",
+    "/monitor/getMonitorCheckLog",
+    "/monitor/getMonitorCheckChart",
 }
 
 CAPABILITIES = """jpom-ops 能力覆盖（Jpom 2.11.x REST）：
   已覆盖：工作空间、节点(含监控/进程/分组/机器信息)、项目(列表/详情)、
           构建(配置/详情/历史/日志/分组/仓库/分支)、服务端与节点脚本(列表/日志)、
-          资产(机器/SSH/FTP/Docker)、项目监控、分发、系统备份、集群、
+          资产(机器/SSH/FTP/Docker)、项目监控(含监控检测历史/曲线)、分发、系统备份、集群、
           用户/权限组/登录日志/操作日志、工作空间环境变量、托管日志、系统信息与版本检查；
           只读 raw 白名单含流水线/SSH 项目/隧道/授权管理/脚本库/文件版本/IP 归属地等新端点。
   写操作（默认禁用，需 JPOM_OPS_ALLOW_WRITE=true + --confirm）：
