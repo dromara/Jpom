@@ -46,8 +46,10 @@ func TestAttachToleratesDeletedLogFile(t *testing.T) {
 	t.Cleanup(executor.CloseAll)
 	logFile := manager.LogFile("s5", executeID)
 	deadline := time.Now().Add(5 * time.Second)
+	// 必须等「首屏内容已落盘」再删：只等文件存在时，Start 之后的首次写入（开始执行等 2 行）可能还没发生，
+	// 删掉后那两行写入会把文件重新建出来，随后 Attach 就会回放 2 行，断言随机失败（2027-01-01 压力复现 got 2）。
 	for {
-		if _, err := os.Stat(logFile); err == nil {
+		if fi, err := os.Stat(logFile); err == nil && fi.Size() > 0 {
 			break
 		}
 		if time.Now().After(deadline) {

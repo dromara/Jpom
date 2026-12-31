@@ -444,8 +444,10 @@ func TestScriptCronGroupsAndYear(t *testing.T) {
 	instance.Config.Jpom.System.TimerMatchSecond = true
 	manager := runtimeFor(instance).manager
 	orExpr := "*/1 * * * * ? | 0 0 0 1 1 ?"
-	yearExpr := "*/1 * * * * ? 2026"
-	staleYearExpr := "*/1 * * * * ? 2025"
+	// 年份动态取当前年：硬编码 2026 的表达式在 2027 年运行会「不触发」导致假失败
+	currentYear := time.Now().Year()
+	yearExpr := fmt.Sprintf("*/1 * * * * ? %d", currentYear)
+	staleYearExpr := fmt.Sprintf("*/1 * * * * ? %d", currentYear-1)
 	scripts := []map[string]any{
 		{"id": "cron-g", "name": "g", "context": "echo g", "workspaceId": "DEFAULT", "autoExecCron": orExpr, "defArgs": "[]"},
 		{"id": "cron-y", "name": "y", "context": "echo y", "workspaceId": "DEFAULT", "autoExecCron": yearExpr, "defArgs": "[]"},

@@ -7,7 +7,10 @@
 1. 【server】【agent】支持 JDK 25 运行环境（Spring Boot 4.2），低于 JDK 25 无法启动
 2. 【server】【agent】提升 依赖到 Spring Boot 4.2.1、Spring 7、Jakarta EE 11 与 Jackson 3
 3. 【server】【agent】修复 结束进程时只终止直接子进程、孙进程残留的问题
-4. 【server】【agent】提升 全部第三方依赖到最新稳定版（hutool 5.9、logback 1.6.10、commons-codec 1.23、mariadb-java-client 4.0、Go 插件端依赖与 go1.26）；前端升级到 Vite 8 / ESLint 10 / Pinia 4 / Vue Router 5 / xterm 6 等最新大版本
+4. 【server】【agent】提升 第三方依赖到最新稳定版（hutool 5.9、logback 1.6.10、commons-codec 1.23、mariadb 驱动 4.0）
+5. 【server】提升 内置 H2 数据库到 2.5.252，旧数据文件首次启动自动迁移（含备份）
+6. 【web-vue】调整 前端依赖到最新大版本（Vite 8、ESLint 10、Pinia 4、Vue Router 5、xterm 6 等）
+7. 【agent-go】调整 Go 插件端依赖到最新（go 1.26）
 
 ### ⚠️ 升级说明
 
