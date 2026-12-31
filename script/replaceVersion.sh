@@ -81,7 +81,6 @@ if [ "$tag" == "release" ]; then
 	sed -i.bak "s/${old_version}/${new_version}/g" "$base/modules/agent/Dockerfile"
 	sed -i.bak "s/${old_version}/${new_version}/g" "$base/script/docker.sh"
 	sed -i.bak "s/${old_version}/${new_version}/g" "$base/modules/server/DockerfileRelease"
-	sed -i.bak "s/${old_version}/${new_version}/g" "$base/modules/server/DockerfileReleaseJdk17"
 	sed -i.bak "s/${old_version}/${new_version}/g" "$base/modules/agent/DockerfileRelease"
 	# vue version（兼容上次 beta 留下的 x.y.z.N 后缀，避免替换成 x.y.(z+1).N）
 	sed -i.bak -E "s/${old_version}(\.[0-9]+)?/${new_version}/g" "$base/web-vue/package.json"
@@ -91,7 +90,6 @@ if [ "$tag" == "release" ]; then
 	sed -i.bak "s/${old_version}/${new_version}/g" "$base/.workflow/MasterPipeline.yml"
 elif [ "$tag" == "beta" ]; then
 	beta_replace_pkg_version "$base/modules/server/DockerfileBeta"
-	beta_replace_pkg_version "$base/modules/server/DockerfileBetaJdk17"
 	beta_replace_pkg_version "$base/modules/agent/DockerfileBeta"
 	sed -i.bak -E "s/^JPOM_VERSION=.*/JPOM_VERSION=${new_version}/" "$base/env-beta.env"
 	# 前端版本号：beta 也要替换，否则候选/正式 beta 的页面 meta 与「关于」仍显示稳定版版本号
