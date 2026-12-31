@@ -37,8 +37,7 @@ public class HttpTransportServer implements TransportServer {
 
 
     private HttpRequest createRequest(INodeInfo nodeInfo, IUrlItem urlItem, Method method) {
-        String url = StrUtil.format("{}://{}/", nodeInfo.scheme(), nodeInfo.url());
-        UrlBuilder urlBuilder = UrlBuilder.of(url).addPath(urlItem.path());
+        UrlBuilder urlBuilder = buildUrlBuilder(nodeInfo.scheme(), nodeInfo.url(), urlItem.path());
         HttpRequest httpRequest = HttpRequest.of(urlBuilder);
         httpRequest.setMethod(method);
         // 添加请求头
@@ -54,6 +53,23 @@ public class HttpTransportServer implements TransportServer {
         httpRequest.header(WORKSPACE_ID_REQ_HEADER, urlItem.workspaceId());
         Optional.ofNullable(nodeInfo.proxy()).ifPresent(httpRequest::setProxy);
         return httpRequest;
+    }
+
+    /**
+     * 拼插件端请求地址：基址不带尾斜杠，再用 addPath 追加接口路径。
+     * <p>
+     * 若基址写成 {@code http://host:port/} 再 addPath("/info")，Hutool UrlBuilder 会产出 {@code /info/}（带尾斜杠）；
+     * Spring Framework 5.3 及以前靠「尾斜杠匹配」兜住，Spring Framework 7（Spring Boot 4）已移除该匹配，
+     * 请求会落到静态资源处理器返回 404。
+     *
+     * @param scheme 协议
+     * @param host   host:port
+     * @param path   接口路径（形如 /info）
+     * @return UrlBuilder
+     */
+    static UrlBuilder buildUrlBuilder(String scheme, String host, String path) {
+        String base = StrUtil.format("{}://{}", scheme, host);
+        return UrlBuilder.of(base).addPath(path);
     }
 
     private HttpRequest createRequest(INodeInfo nodeInfo, IUrlItem urlItem) {
@@ -173,8 +189,7 @@ public class HttpTransportServer implements TransportServer {
 
     @Override
     public IProxyWebSocket websocket(INodeInfo nodeInfo, IUrlItem urlItem, Object... parameters) {
-        String url = StrUtil.format("{}://{}/", nodeInfo.scheme(), nodeInfo.url());
-        UrlBuilder urlBuilder = UrlBuilder.of(url).addPath(urlItem.path());
+        UrlBuilder urlBuilder = buildUrlBuilder(nodeInfo.scheme(), nodeInfo.url(), urlItem.path());
         //
         urlBuilder.addQuery(JPOM_AGENT_AUTHORIZE, nodeInfo.authorize());
         //
