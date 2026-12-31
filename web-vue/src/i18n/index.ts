@@ -26,30 +26,30 @@ export const langDict: { [key: string]: LangType } = {
   'zh-cn': {
     // 🇨🇳
     label: '\u7b80\u4f53\u4e2d\u6587',
-    antd: () => import(/* @vite-ignore  */ 'ant-design-vue/es/locale/zh_CN'),
-    local: () => import(/* @vite-ignore  */ './locales/zh_cn.json'),
-    dayjs: () => import(/* @vite-ignore  */ 'dayjs/locale/zh-cn')
+    antd: () => import('ant-design-vue/es/locale/zh_CN'),
+    local: () => import('./locales/zh_cn.json'),
+    dayjs: () => import('dayjs/locale/zh-cn')
   },
   'zh-hk': {
     // 🇭🇰 繁體中文（中國香港）
     label: '\u7e41\u9ad4\u4e2d\u6587\uff08\u4e2d\u570b\u9999\u6e2f\uff09',
-    antd: () => import(/* @vite-ignore  */ 'ant-design-vue/es/locale/zh_HK'),
-    local: () => import(/* @vite-ignore  */ './locales/zh_hk.json'),
-    dayjs: () => import(/* @vite-ignore  */ 'dayjs/locale/zh-hk')
+    antd: () => import('ant-design-vue/es/locale/zh_HK'),
+    local: () => import('./locales/zh_hk.json'),
+    dayjs: () => import('dayjs/locale/zh-hk')
   },
   'zh-tw': {
     // 🇨🇳 繁體中文（中國臺灣）
     label: '\u7e41\u9ad4\u4e2d\u6587\uff08\u4e2d\u570b\u81fa\u7063\uff09',
-    antd: () => import(/* @vite-ignore  */ 'ant-design-vue/es/locale/zh_TW'),
-    local: () => import(/* @vite-ignore  */ './locales/zh_tw.json'),
-    dayjs: () => import(/* @vite-ignore  */ 'dayjs/locale/zh-tw')
+    antd: () => import('ant-design-vue/es/locale/zh_TW'),
+    local: () => import('./locales/zh_tw.json'),
+    dayjs: () => import('dayjs/locale/zh-tw')
   },
   'en-us': {
     // 🇺🇸
     label: 'English',
-    antd: () => import(/* @vite-ignore  */ 'ant-design-vue/es/locale/en_US'),
-    local: () => import(/* @vite-ignore  */ './locales/en_us.json'),
-    dayjs: () => import(/* @vite-ignore  */ 'dayjs/locale/en')
+    antd: () => import('ant-design-vue/es/locale/en_US'),
+    local: () => import('./locales/en_us.json'),
+    dayjs: () => import('dayjs/locale/en')
   }
 }
 

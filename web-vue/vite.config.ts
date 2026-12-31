@@ -30,7 +30,10 @@ export default defineConfig(({ mode }: ConfigEnv) => {
 
   return {
     base: JPOM_BASE_URL, // 公共基础路径，如当值为jpom时网站访问路径为：https://jpom.top/jpom
-    envPrefix: 'JPOM_', // 可在项目中通过import.meta.env.JPOM_xxx获取环境变量
+    envPrefix: 'JPOM_',
+    // JSON 动态导入（i18n locale 等）必须编译成 JS 模块：Vite 8(rolldown) 默认会输出 .json 资产，
+    // 浏览器 import() 不接受 JSON 模块（需要 import attributes），会导致页面白屏。
+    json: { stringify: true }, // 可在项目中通过import.meta.env.JPOM_xxx获取环境变量
 
     resolve: {
       alias: {
