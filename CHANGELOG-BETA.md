@@ -7,13 +7,14 @@
 1. 【server】【agent】支持 JDK 25 运行环境（Spring Boot 4.2），低于 JDK 25 无法启动
 2. 【server】【agent】提升 依赖到 Spring Boot 4.2.1、Spring 7、Jakarta EE 11 与 Jackson 3
 3. 【server】【agent】修复 结束进程时只终止直接子进程、孙进程残留的问题
+4. 【server】【agent】提升 全部第三方依赖到最新稳定版（hutool 5.9、logback 1.6.10、commons-codec 1.23、mariadb-java-client 4.0、Go 插件端依赖与 go1.26）；前端升级到 Vite 8 / ESLint 10 / Pinia 4 / Vue Router 5 / xterm 6 等最新大版本
 
 ### ⚠️ 升级说明
 
-- **影响范围**：2.12.1.1 起运行环境改为 JDK 25，服务端与 Java 插件端都需安装 JDK 25；服务端与 Java 插件端的依赖整体升级（Spring Boot 4.2 / Jakarta EE 11 / Jackson 3）；前端无改动；数据库无结构变更。
-- **升级方式**：① 在服务端与所有 Java 插件端节点安装 JDK 25，并让启动环境（`JAVA_HOME`/`PATH`/`JAVA`）指向它；② 按新键修改 `conf/application.yml`：`server.servlet.encoding.*` → `spring.servlet.encoding.*`（`forceRequest`/`forceResponse` → `force-request`/`force-response`）、`server.max-http-header-size` → `server.max-http-request-header-size`、`server.error.path` → `spring.web.error.path`，并删除 `spring.profiles` 与 `spring.mvc.throw-exception-if-no-handler-found`（不修改会启动失败）；③ 升级前备份 `data/` 与 `conf/`；④ 升级程序包并重启。
+- **影响范围**：2.12.1.1 起运行环境改为 JDK 25，服务端与 Java 插件端都需安装 JDK 25；服务端与 Java 插件端的依赖整体升级（Spring Boot 4.2 / Jakarta EE 11 / Jackson 3）；前端依赖整体升级（界面行为与路由不变）；**内置 H2 库升级到 2.5.252：旧版本（2.1.x 文件格式）的 `data/db/Server.mv.db` 会在首次启动时自动迁移**（先备份到 `data/db/backup-legacy-<时间>/`，导出→导入→逐表校验→替换，失败自动保留原库不动）；MySQL/MariaDB/PostgreSQL/达梦无变化。
+- **升级方式**：① 在服务端与所有 Java 插件端节点安装 JDK 25，并让启动环境（`JAVA_HOME`/`PATH`/`JAVA`）指向它；② 本程序支持运行在 JDK 25 下并兼容旧版配置键，若使用默认放置于 conf/application.yml 的旧键需按新键调整：`server.servlet.encoding.*` → `spring.servlet.encoding.*`（`forceRequest`/`forceResponse` → `force-request`/`force-response`）、`server.max-http-header-size` → `server.max-http-request-header-size`、`server.error.path` → `spring.web.error.path`，并删除 `spring.profiles` 与 `spring.mvc.throw-exception-if-no-handler-found`（不修改会启动失败）；③ 升级前备份 `data/` 与 `conf/`；④ 升级程序包并重启。
 - **最低版本**：仍为 `2.11.14`（`jpom-min-version` 不变）。
-- **回滚**：保留旧程序包与旧 JDK 环境；停服务后换回 2.11.17.2 程序包、还原 `conf/application.yml` 即可；数据无结构变更。
+- **回滚**：保留旧程序包与旧 JDK 环境；停服务后换回 2.11.17.3 程序包、用 `data/db/backup-legacy-<时间>/Server.mv.db` 覆盖回 H2 旧库（若发生过自动迁移）、还原 `conf/application.yml` 即可。
 
 ------
 
