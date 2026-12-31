@@ -190,7 +190,7 @@ jobs:
       - name: 设置 Go 1.22
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22.x'
+          go-version: '1.26.x'
           cache: true
           cache-dependency-path: go-agent/go.sum
 

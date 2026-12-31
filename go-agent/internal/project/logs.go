@@ -273,7 +273,7 @@ func (r *Runtime) LogBackDownloadFile(info map[string]any, name string) (string,
 	}
 	stat, err := os.Stat(target)
 	if err != nil || stat.IsDir() {
-		return "", ServiceError(Validationf(tr(r.Lang(), keyFileNotFound)))
+		return "", ServiceError(Validationf("%s", tr(r.Lang(), keyFileNotFound)))
 	}
 	return target, nil
 }

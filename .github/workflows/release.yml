@@ -265,7 +265,7 @@ jobs:
         if: ${{ inputs.skip_tests != true }}
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22'
+          go-version: '1.26'
           cache-dependency-path: go-agent/go.sum
 
       - name: Go 门禁（build/vet/test/gofmt）
