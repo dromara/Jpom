@@ -228,7 +228,7 @@
           name="execCron"
           :help="$canExecute() === false ? $t('i18n_64e45f7cc4') : undefined"
         >
-          <a-space>
+          <a-space class="form-inline-field">
             <a-auto-complete
               v-model:value="temp.execCron"
               :placeholder="$t('i18n_5dff0d31d0')"
@@ -721,7 +721,7 @@ export default {
         if (res.code === 200) {
           this.$nextTick(() => {
             this.userList = res.data.map((element) => {
-              let canUse = element.email || element.dingDing || element.workWx
+              let canUse = element.email || element.dingDing || element.workWx || element.feishu
               return { key: element.id, name: element.name, disabled: !canUse }
             })
 

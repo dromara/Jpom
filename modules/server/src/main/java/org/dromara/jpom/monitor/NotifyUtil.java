@@ -30,6 +30,7 @@ public class NotifyUtil {
 		NOTIFY_MAP.put(MonitorModel.NotifyType.dingding, new WebHookUtil());
 		NOTIFY_MAP.put(MonitorModel.NotifyType.mail, new EmailUtil());
 		NOTIFY_MAP.put(MonitorModel.NotifyType.workWx, new WebHookUtil());
+		NOTIFY_MAP.put(MonitorModel.NotifyType.feishu, new FeishuWebHookUtil());
 	}
 
 	/**

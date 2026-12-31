@@ -118,6 +118,7 @@ public class UserBasicInfoController extends BaseServerController {
         map.put("email", userModel.getEmail());
         map.put("dingDing", userModel.getDingDing());
         map.put("workWx", userModel.getWorkWx());
+        map.put("feishu", userModel.getFeishu());
         map.put("md5Token", userModel.getPassword());
         boolean bindMfa = userService.hasBindMfa(userModel.getId());
         map.put("bindMfa", bindMfa);
@@ -131,7 +132,7 @@ public class UserBasicInfoController extends BaseServerController {
 
     @RequestMapping(value = "save_basicInfo.json", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<String> saveBasicInfo(String email,
-                                              String dingDing, String workWx, String code,
+                                              String dingDing, String workWx, String feishu, String code,
                                               @ValidatorItem(value = ValidatorRule.NOT_BLANK, range = "2:10", msg = "i18n.nickname_length_limit.6312") String name) {
         UserModel user = getUser();
         UserModel userModel = userService.getByKey(user.getId());
@@ -156,6 +157,10 @@ public class UserBasicInfoController extends BaseServerController {
             Validator.validateMatchRegex(RegexPool.URL_HTTP, workWx, I18nMessageUtil.get("i18n.correct_enterprise_wechat_address_required.5f2d"));
         }
         updateModel.setWorkWx(workWx);
+        if (StrUtil.isNotEmpty(feishu)) {
+            Validator.validateMatchRegex(RegexPool.URL_HTTP, feishu, I18nMessageUtil.get("i18n.correct_feishu_address_required.6b1e"));
+        }
+        updateModel.setFeishu(feishu);
         userService.updateById(updateModel);
         return JsonMessage.success(I18nMessageUtil.get("i18n.modify_success.69be"));
     }

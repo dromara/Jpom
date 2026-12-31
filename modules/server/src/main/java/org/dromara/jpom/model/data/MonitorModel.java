@@ -267,6 +267,7 @@ public class MonitorModel extends BaseWorkspaceModel {
         mail(1, "邮箱"),
         workWx(2, "企业微信"),
         webhook(3, "webhook"),
+        feishu(4, "飞书"),
         ;
 
         private final int code;

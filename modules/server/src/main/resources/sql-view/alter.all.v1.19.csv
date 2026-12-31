@@ -1,0 +1,2 @@
+alterType,tableName,name,type,len,defaultValue,comment,notNull
+ADD,USER_INFO,feishu,String,255,,飞书通知地址,false

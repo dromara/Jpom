@@ -241,5 +241,6 @@ export const notifyStyle = {
   0: t('i18n_4a0e9142e7'),
   1: t('i18n_3bc5e602b2'),
   2: t('i18n_ff17b9f9cd'),
-  3: 'webhook'
+  3: 'webhook',
+  4: t('i18n_feishu')
 }
