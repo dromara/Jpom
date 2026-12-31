@@ -10,8 +10,19 @@
 package org.dromara.jpom.service.monitor;
 
 import cn.keepbx.jpom.cron.ICron;
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.db.Entity;
+import cn.hutool.db.Page;
+import cn.hutool.db.sql.Condition;
+import cn.hutool.db.sql.ConditionGroup;
+import cn.hutool.db.sql.Direction;
+import cn.hutool.db.sql.LogicalOperator;
+import cn.hutool.db.sql.Order;
+import cn.hutool.extra.servlet.ServletUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.cron.CronUtils;
+import org.dromara.jpom.dialect.DialectUtil;
+import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.model.data.MonitorModel;
 import org.dromara.jpom.monitor.MonitorItem;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
@@ -19,7 +30,14 @@ import org.dromara.jpom.util.StringUtil;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 监控管理Service
@@ -29,6 +47,23 @@ import java.util.List;
 @Service
 @Slf4j
 public class MonitorService extends BaseWorkspaceService<MonitorModel> implements ICron<MonitorModel> {
+
+    private static final Pattern ORDER_FIELD_PATTERN = Pattern.compile("[A-Za-z0-9_]+");
+
+    /**
+     * 监控列表允许的筛选字段（请求参数名会作为数据库列名，必须先校验）
+     */
+    private static final Set<String> FILTER_FIELDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "id", "workspaceId", "name", "monitorType", "status", "autoRestart", "alarm", "execCron",
+        "lastCheckResult", "modifyUser"
+    )));
+
+    /**
+     * 布尔筛选字段（表中为 TINYINT，前端传 1/0）
+     */
+    private static final Set<String> BOOLEAN_FILTER_FIELDS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "status", "autoRestart", "alarm"
+    )));
 
     @Override
     public int insert(MonitorModel monitorModel) {
@@ -95,6 +130,128 @@ public class MonitorService extends BaseWorkspaceService<MonitorModel> implement
         monitorModel.setId(id);
         monitorModel.setAlarm(alarm);
         super.updateById(monitorModel);
+    }
+
+    /**
+     * 更新最近一次检测结果与报警状态
+     *
+     * @param id              监控id
+     * @param alarm           是否报警
+     * @param lastCheckTime   最近一次检测时间
+     * @param lastCheckResult 最近一次检测结果摘要
+     */
+    public void updateCheckResult(String id, boolean alarm, Long lastCheckTime, String lastCheckResult) {
+        MonitorModel monitorModel = new MonitorModel();
+        monitorModel.setId(id);
+        monitorModel.setAlarm(alarm);
+        monitorModel.setLastCheckTime(lastCheckTime);
+        monitorModel.setLastCheckResult(lastCheckResult);
+        super.updateById(monitorModel);
+    }
+
+    /**
+     * 按监控类型筛选的分页查询
+     * <p>
+     * 老数据的 monitorType 为空（NULL 或空串），按项目监控处理，筛选 project 时需同时命中三种取值。
+     * </p>
+     *
+     * @param request 请求
+     * @return 分页结果
+     */
+    public PageResultDto<MonitorModel> listPageByMonitorType(HttpServletRequest request) {
+        Map<String, String> paramMap = ServletUtil.getParamMap(request);
+        String workspaceId = this.getCheckUserWorkspace(request);
+        String monitorTypeFilter = null;
+        // 监控类型筛选统一由服务端条件处理（兼容 %monitorType%、monitorType:in 等写法，避免绕过）
+        Iterator<Map.Entry<String, String>> iterator = paramMap.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, String> entry = iterator.next();
+            String key = StrUtil.removeSuffix(StrUtil.removeAll(entry.getKey(), "%"), ":in");
+            if (StrUtil.equalsIgnoreCase(key, "monitorType")) {
+                if (monitorTypeFilter == null) {
+                    monitorTypeFilter = entry.getValue();
+                }
+                iterator.remove();
+            }
+        }
+        String orderField = paramMap.get("order_field");
+        String order = paramMap.get("order");
+        Page page = this.parsePage(paramMap);
+        // 工作空间隔离：客户端传入的同名字段先剔除，只保留服务端校验后的空间
+        putForcedFilter(paramMap, "workspaceId", workspaceId);
+        Entity where = buildMonitorWhere(paramMap);
+        applyMonitorTypeFilter(where, monitorTypeFilter);
+        if (StrUtil.isNotEmpty(orderField)) {
+            String field = StrUtil.removeAll(orderField, "%");
+            if (ORDER_FIELD_PATTERN.matcher(field).matches()) {
+                Direction direction = StrUtil.equalsIgnoreCase(order, "ascend") ? Direction.ASC : Direction.DESC;
+                page.addOrder(new Order(DialectUtil.wrapField(field), direction));
+            }
+        }
+        return this.listPage(where, page, true);
+    }
+
+    /**
+     * 构造监控列表查询条件
+     *
+     * @param paramMap 请求参数（已移除分页参数并注入工作空间条件）
+     * @return 查询条件
+     */
+    private static Entity buildMonitorWhere(Map<String, String> paramMap) {
+        Entity where = Entity.create();
+        for (Map.Entry<String, String> entry : paramMap.entrySet()) {
+            String rawKey = entry.getKey();
+            String value = entry.getValue();
+            if (StrUtil.isEmpty(value)) {
+                continue;
+            }
+            String key = StrUtil.removeAll(rawKey, "%");
+            if (StrUtil.endWith(key, ":in") || !FILTER_FIELDS.contains(key)) {
+                continue;
+            }
+            String field = DialectUtil.wrapField(key);
+            boolean startPct = StrUtil.startWith(rawKey, "%");
+            boolean endPct = StrUtil.endWith(rawKey, "%");
+            if (startPct && endPct) {
+                where.set(field, new Condition(field, "like", "%" + value + "%"));
+            } else if (startPct) {
+                where.set(field, new Condition(field, "like", "%" + value));
+            } else if (endPct) {
+                where.set(field, new Condition(field, "like", value + "%"));
+            } else if (BOOLEAN_FILTER_FIELDS.contains(key) && ("1".equals(value) || "0".equals(value))) {
+                where.set(field, new Condition(field, "=", Integer.valueOf(value)));
+            } else {
+                where.set(field, new Condition(field, "=", value));
+            }
+        }
+        return where;
+    }
+
+    /**
+     * 附加监控类型筛选条件：project 需同时命中 project、空串与 NULL（兼容老数据）
+     *
+     * @param where       查询条件
+     * @param monitorType 监控类型名称，空表示不筛选
+     */
+    public static void applyMonitorTypeFilter(Entity where, String monitorType) {
+        if (StrUtil.isBlank(monitorType)) {
+            return;
+        }
+        MonitorModel.MonitorType type = MonitorModel.MonitorType.of(monitorType);
+        String field = DialectUtil.wrapField("monitorType");
+        if (type != MonitorModel.MonitorType.project) {
+            where.set(field, new Condition(field, "=", type.name()));
+            return;
+        }
+        ConditionGroup group = new ConditionGroup();
+        Condition projectCondition = new Condition(field, "=", type.name());
+        Condition emptyCondition = new Condition(field, "=", "");
+        emptyCondition.setLinkOperator(LogicalOperator.OR);
+        Condition nullCondition = new Condition(field, "IS", "NULL");
+        nullCondition.setPlaceHolder(false);
+        nullCondition.setLinkOperator(LogicalOperator.OR);
+        group.addConditions(projectCondition, emptyCondition, nullCondition);
+        where.set("monitorTypeCondition", group);
     }
 
     /**

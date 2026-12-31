@@ -63,6 +63,18 @@ public class MonitorNotifyLog extends BaseWorkspaceModel {
      * 通知异常消息
      */
     private String notifyError;
+    /**
+     * 监控类型
+     */
+    private String monitorType;
+    /**
+     * 监控目标标识
+     */
+    private String targetKey;
+    /**
+     * 监控目标名称
+     */
+    private String targetName;
 
     public boolean status() {
         return ObjectUtil.defaultIfNull(status, false);

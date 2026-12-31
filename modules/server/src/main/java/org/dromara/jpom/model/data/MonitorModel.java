@@ -81,6 +81,22 @@ public class MonitorModel extends BaseWorkspaceModel {
      * 静默单位
      */
     private String silenceUnit;
+    /**
+     * 监控类型名称
+     */
+    private String monitorType;
+    /**
+     * 非项目监控的目标列表JSON
+     */
+    private String targets;
+    /**
+     * 最近一次检测时间
+     */
+    private Long lastCheckTime;
+    /**
+     * 最近一次检测结果摘要
+     */
+    private String lastCheckResult;
 
     public String getExecCron() {
         if (execCron == null) {
@@ -123,6 +139,32 @@ public class MonitorModel extends BaseWorkspaceModel {
         }
     }
 
+    /**
+     * 监控类型，字段为空或未知时按项目监控处理（兼容老数据）
+     *
+     * @return 监控类型
+     */
+    public MonitorType monitorType() {
+        return MonitorType.of(monitorType);
+    }
+
+    /**
+     * 非项目监控的目标列表
+     *
+     * @return 目标列表
+     */
+    public List<MonitorTarget> targets() {
+        return StringUtil.jsonConvertArray(targets, MonitorTarget.class);
+    }
+
+    public void targets(List<MonitorTarget> targets) {
+        if (targets == null) {
+            this.targets = null;
+        } else {
+            this.targets = JSON.toJSONString(targets);
+        }
+    }
+
     public List<String> notifyUser() {
         return StringUtil.jsonConvertArray(notifyUser, String.class);
     }
@@ -159,6 +201,61 @@ public class MonitorModel extends BaseWorkspaceModel {
             }
         }
         return false;
+    }
+
+    @Getter
+    public enum MonitorType implements BaseEnum {
+        /**
+         * 项目监控
+         */
+        project(0, "项目监控"),
+        /**
+         * HTTP 监控
+         */
+        http(1, "HTTP 监控"),
+        /**
+         * SSL 证书监控
+         */
+        ssl(2, "SSL 证书监控"),
+        /**
+         * 端口监控
+         */
+        port(3, "端口监控"),
+        /**
+         * 节点监控
+         */
+        node(4, "节点监控"),
+        ;
+
+        private final int code;
+        private final String desc;
+
+        MonitorType(int code, String desc) {
+            this.code = code;
+            this.desc = desc;
+        }
+
+        /**
+         * 按名称解析监控类型，空或未知时按项目监控处理（兼容老数据）
+         *
+         * @param name 类型名称
+         * @return 监控类型
+         */
+        public static MonitorType of(String name) {
+            if (StrUtil.isBlank(name)) {
+                return project;
+            }
+            for (MonitorType value : values()) {
+                if (value.name().equalsIgnoreCase(name)) {
+                    return value;
+                }
+            }
+            return project;
+        }
+
+        public String getName() {
+            return this.name();
+        }
     }
 
     @Getter
@@ -238,5 +335,72 @@ public class MonitorModel extends BaseWorkspaceModel {
         public void setProjects(List<String> projects) {
             this.projects = projects;
         }
+    }
+
+    /**
+     * 非项目监控的目标
+     */
+    @Data
+    public static class MonitorTarget extends BaseJsonModel {
+        /**
+         * 目标标识
+         */
+        private String id;
+        /**
+         * 目标名称
+         */
+        private String name;
+        /**
+         * HTTP 监控地址
+         */
+        private String url;
+        /**
+         * HTTP 请求方法
+         */
+        private String method;
+        /**
+         * 期望状态码
+         */
+        private String expectStatus;
+        /**
+         * 响应关键字
+         */
+        private String keyword;
+        /**
+         * 关键字是否取反
+         */
+        private Boolean keywordInverted;
+        /**
+         * 超时时间（秒）
+         */
+        private Integer timeoutSeconds;
+        /**
+         * SSL/端口监控主机
+         */
+        private String host;
+        /**
+         * SSL/端口监控端口
+         */
+        private Integer port;
+        /**
+         * SSL 证书到期告警阈值天数
+         */
+        private Integer expireDays;
+        /**
+         * 节点监控的节点id
+         */
+        private String nodeId;
+        /**
+         * CPU 阈值
+         */
+        private Double cpuThreshold;
+        /**
+         * 内存阈值
+         */
+        private Double memoryThreshold;
+        /**
+         * 磁盘阈值
+         */
+        private Double diskThreshold;
     }
 }

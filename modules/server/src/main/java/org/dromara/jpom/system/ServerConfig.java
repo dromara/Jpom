@@ -44,7 +44,8 @@ import java.util.Optional;
     NodeConfig.class,
     UserConfig.class,
     FileStorageConfig.class,
-    WebConfig.class})
+    WebConfig.class,
+    MonitorConfig.class})
 @Data
 public class ServerConfig implements InitializingBean {
 
@@ -87,6 +88,10 @@ public class ServerConfig implements InitializingBean {
      * 文件中心配置
      */
     private FileStorageConfig fileStorage = new FileStorageConfig();
+    /**
+     * 监控配置
+     */
+    private MonitorConfig monitor;
 
     public SystemConfig getSystem() {
         return Optional.ofNullable(this.system).orElseGet(() -> {
@@ -108,6 +113,13 @@ public class ServerConfig implements InitializingBean {
         return Optional.ofNullable(this.user).orElseGet(() -> {
             this.user = new UserConfig();
             return this.user;
+        });
+    }
+
+    public MonitorConfig getMonitor() {
+        return Optional.ofNullable(this.monitor).orElseGet(() -> {
+            this.monitor = new MonitorConfig();
+            return this.monitor;
         });
     }
 

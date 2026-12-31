@@ -303,6 +303,14 @@ DEFAULT_TESTS=(
 	IpRegionServiceTest
 	# 报告 #15：docker-cli 不得再引入 Bouncy Castle jdk15on 旧版（server 包只允许 jdk18on 1.86）
 	BouncyCastleVersionGuardTest
+	# 监控类型化升级：告警状态机（沉默/恢复/自动重启通知）、HTTP/端口/SSL/节点检查器与目标校验（2026-12-31）
+	MonitorAlarmEvaluatorTest
+	HttpMonitorCheckerTest
+	PortMonitorCheckerTest
+	SslMonitorCheckerTest
+	NodeMonitorCheckerTest
+	MonitorTargetValidateTest
+	MonitorItemCheckLogRetentionTest
 )
 
 MVN_BIN=${MVN:-mvn}
