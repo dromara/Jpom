@@ -5,7 +5,7 @@ Jpom 的 [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) 服务
 （Jpom 主程序为 Java 8 / Spring Boot 2.7，MCP 侧独立发版）。
 
 - 包名：`jpom-mcp-server`
-- 版本：`0.3.0`（新增 IP 归属地数据库工具，见 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/dev/mcp-server/CHANGELOG.md)）
+- 版本：`0.4.0`（新增监控检测历史/曲线工具，见 [CHANGELOG.md](https://gitee.com/dromara/Jpom/blob/dev/mcp-server/CHANGELOG.md)）
 - 运行环境：Node.js >= 18，ESM，Linux / macOS / Windows
 - 协议：MCP stdio（stdio transport），兼容 Claude Desktop、Cursor、VS Code、DeepSeek Harness 等客户端
 - 许可证：Mulan PSL v2
@@ -211,7 +211,7 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 
 ## 工具清单
 
-共 81 个工具：68 个只读工具、12 个受控写工具、1 个通用 REST 工具。工具通过 MCP `tools/list` 暴露，
+共 84 个工具：71 个只读工具、12 个受控写工具、1 个通用 REST 工具。工具通过 MCP `tools/list` 暴露，
 只读工具标记 `readOnlyHint: true`；写工具与 `jpom_api_call` 标记 `readOnlyHint: false`，写工具另有 `destructiveHint: true`。
 
 ### 工作空间（只读）
@@ -314,7 +314,10 @@ DSH 的 MCP 配置是插件配置树（YAML），不是 `mcpServers` JSON。在 
 
 | 工具 | 说明 | 关键参数 |
 | --- | --- | --- |
-| `jpom_monitors` | 项目监控配置（分页） | `page`、`limit` |
+| `jpom_monitors` | 监控配置（项目/HTTP/SSL 证书/端口/节点阈值，可按类型筛选；分页） | `monitorType?`、`page`、`limit` |
+| `jpom_monitor_logs` | 监控通知（报警）日志（分页） | `page`、`limit` |
+| `jpom_monitor_check_logs` | 监控检测历史记录（按监控/类型/目标/状态/时间范围筛选；分页） | `monitorId?`、`monitorType?`、`targetKey?`、`status?`、`startTime?`、`endTime?`、`page`、`limit` |
+| `jpom_monitor_check_chart` | 监控检测曲线数据（时间升序，最多 1000 点） | `monitorId`、`targetKey?`、`hours?` |
 | `jpom_dispatch` | 分发任务记录（分页） | `page`、`limit` |
 | `jpom_dispatch_logs` | 分发执行日志（分页） | `page`、`limit` |
 
