@@ -21,6 +21,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.crypto.digest.DigestAlgorithm;
 import cn.hutool.crypto.digest.Digester;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.DurationStyle;
 
@@ -33,6 +34,7 @@ import java.util.stream.Stream;
 /**
  * Created by bwcx_jzy on 2019/3/1.
  */
+@Disabled("遗留手工脚本：控制台打印实验")
 public class TestString {
 
     @Test

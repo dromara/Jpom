@@ -202,9 +202,14 @@ public class RepositoryControllerWorkspaceTest {
         owner.setId("repo1");
         when(repositoryAccessService.getOwnerRepository("repo1", request)).thenReturn(owner);
 
-        // 方法尾部要清理 rsa 私钥文件，需要完整的 Spring 上下文；这里只关心「调用顺序」，
-        // 因此接住该异常后断言顺序，避免把单测绑到应用启动上
-        assertThrows(RuntimeException.class, () -> controller.delRepository("repo1", request));
+        // 方法尾部要清理 rsa 私钥文件（依赖 JpomApplication 静态实例）：未起 Spring 上下文时会在此抛出异常，
+        // 已起上下文（同一 JVM 里跑过 @SpringBootTest）时则正常返回；这里只关心「调用顺序」，两种结果都接受，
+        // 避免把单测绑到应用启动状态上
+        try {
+            controller.delRepository("repo1", request);
+        } catch (RuntimeException ignored) {
+            // 未初始化运行环境时的预期异常
+        }
 
         InOrder inOrder = inOrder(repositoryAccessService, buildInfoService, pipelineReferenceFinder, repositoryService);
         inOrder.verify(repositoryAccessService).getOwnerRepository("repo1", request);

@@ -12,12 +12,14 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.crypto.symmetric.AES;
 import cn.hutool.crypto.symmetric.DES;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy
  * @since 2022/7/22
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestSe {
 
     @Test

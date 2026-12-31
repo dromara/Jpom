@@ -20,6 +20,7 @@ import org.dromara.jpom.db.StorageServiceFactory;
 import org.dromara.jpom.system.ExtConfigBean;
 import org.h2.tools.RunScript;
 import org.h2.tools.Shell;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
@@ -35,6 +36,7 @@ import java.sql.SQLException;
  * 测试 H2 数据库工具类
  */
 @Slf4j
+@Disabled("遗留手工脚本：依赖 hutool DSFactory 的 db.setting 配置（测试环境没有）")
 public class H2ToolTest extends ApplicationStartTest {
 
 

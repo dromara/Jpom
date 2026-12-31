@@ -9,7 +9,6 @@
  */
 package org.dromara.jpom.common;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -41,15 +40,45 @@ import org.springframework.web.filter.CharacterEncodingFilter;
 @Configuration
 public class EncodingConfiguration {
 
-    static final String CHARSET_KEY = "server.servlet.encoding.charset";
-    static final String FORCE_KEY = "server.servlet.encoding.force";
-    static final String FORCE_REQUEST_KEY = "server.servlet.encoding.force-request";
-    static final String FORCE_RESPONSE_KEY = "server.servlet.encoding.force-response";
+    /** Spring Boot 4 起编码配置前缀由 server.servlet.encoding 迁到 spring.servlet.encoding（旧键 level=error，写在配置里会启动报错）。 */
+    static final String CHARSET_KEY = "spring.servlet.encoding.charset";
+    static final String FORCE_KEY = "spring.servlet.encoding.force";
+    static final String FORCE_REQUEST_KEY = "spring.servlet.encoding.force-request";
+    static final String FORCE_RESPONSE_KEY = "spring.servlet.encoding.force-response";
+    static final String ENABLED_KEY = "spring.servlet.encoding.enabled";
+    /** 旧配置键（Boot 2.7 时代安装实例的 conf/application.yml 仍可能带它） */
+    static final String LEGACY_PREFIX = "server.servlet.encoding.";
 
     @Bean
-    @ConditionalOnProperty(name = "server.servlet.encoding.enabled", havingValue = "true", matchIfMissing = true)
     public CharacterEncodingFilter characterEncodingFilter(Environment environment) {
+        if (!isEnabled(environment)) {
+            // 显式关闭编码过滤器：返回空实现，同时让 Spring Boot 的编码自动配置退让
+            return new DisabledCharacterEncodingFilter();
+        }
         return createFilter(environment);
+    }
+
+    /** 新键优先，其次兼容旧键，缺省开启。 */
+    static boolean isEnabled(Environment environment) {
+        String enabled = resolve(environment, ENABLED_KEY, LEGACY_PREFIX + "enabled");
+        return enabled == null || Boolean.parseBoolean(enabled);
+    }
+
+    /** 读取属性：新键优先，缺失时回退旧键。 */
+    private static String resolve(Environment environment, String key, String legacyKey) {
+        String value = environment.getProperty(key);
+        if (value != null) {
+            return value;
+        }
+        return environment.getProperty(legacyKey);
+    }
+
+    /** 显式关闭（enabled=false）时使用的空过滤器：不改变请求/响应编码，也不注册为编码过滤器行为。 */
+    static class DisabledCharacterEncodingFilter extends CharacterEncodingFilter {
+        @Override
+        protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response, jakarta.servlet.FilterChain filterChain) throws jakarta.servlet.ServletException, java.io.IOException {
+            filterChain.doFilter(request, response);
+        }
     }
 
     /**
@@ -59,12 +88,20 @@ public class EncodingConfiguration {
      * @return 编码过滤器
      */
     static CharacterEncodingFilter createFilter(Environment environment) {
-        String charset = environment.getProperty(CHARSET_KEY, "UTF-8");
-        boolean forceSpecified = environment.containsProperty(FORCE_KEY);
-        boolean force = environment.getProperty(FORCE_KEY, Boolean.class, false);
-        boolean forceRequest = environment.getProperty(FORCE_REQUEST_KEY, Boolean.class, force);
-        boolean forceResponse = environment.getProperty(FORCE_RESPONSE_KEY, Boolean.class, forceSpecified ? force : true);
+        String charset = resolveOrDefault(environment, CHARSET_KEY, "UTF-8");
+        String forceValue = resolve(environment, FORCE_KEY, LEGACY_PREFIX + "force");
+        boolean forceSpecified = forceValue != null;
+        boolean force = Boolean.parseBoolean(forceValue);
+        String forceRequestValue = resolve(environment, FORCE_REQUEST_KEY, LEGACY_PREFIX + "force-request");
+        boolean forceRequest = forceRequestValue == null ? force : Boolean.parseBoolean(forceRequestValue);
+        String forceResponseValue = resolve(environment, FORCE_RESPONSE_KEY, LEGACY_PREFIX + "force-response");
+        boolean forceResponse = forceResponseValue == null ? (forceSpecified ? force : true) : Boolean.parseBoolean(forceResponseValue);
         return new OrderedCharacterEncodingFilter(charset, forceRequest, forceResponse);
+    }
+
+    private static String resolveOrDefault(Environment environment, String key, String defaultValue) {
+        String value = resolve(environment, key, LEGACY_PREFIX + key.substring(key.lastIndexOf('.') + 1));
+        return value == null ? defaultValue : value;
     }
 
     /**

@@ -24,6 +24,7 @@ import lombok.Lombok;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.util.FileUtils;
 import org.dromara.jpom.util.StrictSyncFinisher;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.Assert;
 
@@ -47,6 +48,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * @since 2023/1/10
  */
 @Slf4j
+@Disabled("遗留手工脚本：读取本机大文件")
 public class TestReadBigFile {
 
 

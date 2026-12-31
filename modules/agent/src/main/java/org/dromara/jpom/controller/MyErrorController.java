@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * @since 2022/4/16
  */
 @Controller
-@RequestMapping("${server.error.path:${error.path:/error}}")
+@RequestMapping("${spring.web.error.path:${server.error.path:${error.path:/error}}}")
 public class MyErrorController extends BaseMyErrorController {
 
     public MyErrorController(ErrorAttributes errorAttributes) {

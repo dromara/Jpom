@@ -9,6 +9,7 @@
  */
 import cn.hutool.core.net.Ipv4Util;
 import cn.hutool.core.net.NetUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -22,6 +23,7 @@ import java.util.LinkedHashSet;
  * @author bwcx_jzy
  * @since Created Time 2021/8/4
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestIp {
 
     @Test

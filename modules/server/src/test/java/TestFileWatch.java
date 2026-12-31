@@ -11,6 +11,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.watch.WatchMonitor;
 import cn.hutool.core.io.watch.WatchUtil;
 import cn.hutool.core.io.watch.Watcher;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -21,6 +22,7 @@ import java.nio.file.WatchEvent;
  * Created by bwcx_jzy on 2018/10/2.
  */
 
+@Disabled("遗留手工脚本：硬编码本机盘符 Y 盘并调用 monitor.run() 永久阻塞")
 public class TestFileWatch {
 
     @Test

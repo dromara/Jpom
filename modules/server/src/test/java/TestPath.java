@@ -11,6 +11,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.comparator.VersionComparator;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.AntPathMatcher;
 
@@ -29,6 +30,7 @@ import java.util.List;
  * @author bwcx_jzy
  * @since 2019/8/24
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestPath {
 
     public static void main(String[] args) {

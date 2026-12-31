@@ -13,6 +13,7 @@ import cn.hutool.core.lang.Dict;
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.setting.yaml.YamlUtil;
 import org.dromara.jpom.db.DbExtConfig;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
@@ -30,6 +31,7 @@ import java.util.List;
  * @author bwcx_jzy
  * @since 2021/8/1
  */
+@Disabled("遗留手工脚本：读取本机 yml 文件")
 public class TestYml {
 
     @Test

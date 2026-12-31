@@ -84,17 +84,16 @@ jpom:
 server:
   #运行端口号
   port: 2123
+  tomcat:
+    uri-encoding: UTF-8
+spring:
   servlet:
     encoding:
       charset: UTF-8
       force: true
       enabled: true
-      forceRequest: true
-      forceResponse: true
-  tomcat:
-    uri-encoding: UTF-8
-spring:
-  servlet:
+      force-request: true
+      force-response: true
     session:
       timeout: 1H
       cookie:
@@ -104,5 +103,4 @@ spring:
       max-request-size: 20MB
       max-file-size: 5MB
   mvc:
-    throw-exception-if-no-handler-found: true
     log-request-details: true

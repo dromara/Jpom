@@ -17,6 +17,7 @@ import com.jcraft.jsch.Channel;
 import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.ChannelShell;
 import com.jcraft.jsch.Session;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.*;
@@ -25,6 +26,7 @@ import java.io.*;
  * @author bwcx_jzy
  * @since 2019/8/8
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestSSh {
     private static String charset = "UTF-8"; // 设置编码格式
 

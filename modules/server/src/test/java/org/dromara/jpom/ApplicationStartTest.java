@@ -27,7 +27,7 @@ import jakarta.annotation.Resource;
  * @author Hotstrip
  * Test application start, then you can use such as service instance to test your methods
  */
-@SpringBootTest(classes = {JpomServerApplication.class, InitDb.class, PluginFactory.class})
+@SpringBootTest(classes = {JpomServerApplication.class, InitDb.class, PluginFactory.class}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @EnableAutoConfiguration
 @ContextConfiguration(initializers = PluginFactory.class)

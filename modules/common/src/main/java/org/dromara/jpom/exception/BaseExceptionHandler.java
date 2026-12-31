@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.yaml.snakeyaml.constructor.ConstructorException;
 import org.yaml.snakeyaml.scanner.ScannerException;
 
@@ -162,6 +163,15 @@ public abstract class BaseExceptionHandler {
     @ExceptionHandler({NoHandlerFoundException.class})
     @ResponseBody
     public IJsonMessage<String> handleNoHandlerFoundException(NoHandlerFoundException e) {
+        return new JsonMessage<>(HttpStatus.NOT_FOUND.value(), I18nMessageUtil.get("i18n.no_resource_found.dc22"), e.getMessage());
+    }
+
+    /**
+     * 静态资源/未匹配路径（Spring Framework 6.1+ 默认抛 NoResourceFoundException，NoHandlerFoundException 不再抛出）
+     */
+    @ExceptionHandler({NoResourceFoundException.class})
+    @ResponseBody
+    public IJsonMessage<String> handleNoResourceFoundException(NoResourceFoundException e) {
         return new JsonMessage<>(HttpStatus.NOT_FOUND.value(), I18nMessageUtil.get("i18n.no_resource_found.dc22"), e.getMessage());
     }
 

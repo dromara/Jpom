@@ -79,14 +79,29 @@ if [ -z "$JAVA" ]; then
   fi
 fi
 if [ -z "$JAVA" ]; then
-  errorExit "Cannot find a Java JDK. Please set either set JAVA or put java (>=1.8) in your PATH."
+  errorExit "Cannot find a Java JDK. Please set either set JAVA or put java (>=25) in your PATH."
 fi
+
+# Spring Boot 4.2 / Jakarta EE 11 基线为 JDK 25：低于 25 直接拒绝启动并给出指引
+java_version=$($JAVA -version 2>&1 | awk -F'"' '/version/ {print $2; exit}')
+if [ -z "$java_version" ]; then
+  java_version=$($JAVA -version 2>&1 | awk '/version/ {print $3; exit}')
+fi
+java_major=$(echo "$java_version" | awk -F. '{ if ($1 == "1") print $2; else print $1 }')
+case "$java_major" in
+  ''|*[!0-9]*) ;;
+  *)
+    if [ "$java_major" -lt 25 ]; then
+      errorExit "Jpom requires JDK 25 or later, but current Java is ${java_version}. Please install JDK 25+ and point JAVA_HOME/PATH to it. 需要 JDK 25 或更高版本，请安装后重启。"
+    fi
+    ;;
+esac
 
 Java64Str=$($JAVA -version 2>&1 | grep -E '64-bit|64-Bit')
 
 JAVA_OPTS="$JAVA_OPTS -Xss1024k -XX:-OmitStackTraceInFastThrow -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=$LogPath"
 
-JAVA_OPTS="$JAVA_OPTS -XX:+UseFastAccessorMethods -XX:+PrintAdaptiveSizePolicy -XX:+PrintTenuringDistribution"
+# 说明：-XX:+UseFastAccessorMethods / -XX:+PrintAdaptiveSizePolicy / -XX:+PrintTenuringDistribution 在 JDK 9+ 已被移除，JDK 25 下直接导致启动失败，故删除
 
 #-Xms1g -Xmx2g
 if [[ -z "${USR_JVM_SIZE}" ]]; then
@@ -97,23 +112,13 @@ if [[ -z "${USR_JVM_SIZE}" ]]; then
   fi
 fi
 
-if [ -n "$Java64Str" ]; then
-  # For G1
-  JAVA_OPTS="-server ${USR_JVM_SIZE} -XX:+UseG1GC -XX:MaxGCPauseMillis=250 -XX:+UseGCOverheadLimit -XX:+ExplicitGCInvokesConcurrent $JAVA_OPTS"
-else
-  JAVA_OPTS="-server ${USR_JVM_SIZE} -XX:NewSize=256m -XX:MaxNewSize=256m -XX:MaxPermSize=128m $JAVA_OPTS"
-fi
+JAVA_OPTS="-server ${USR_JVM_SIZE} -XX:+UseG1GC -XX:MaxGCPauseMillis=250 -XX:+UseGCOverheadLimit -XX:+ExplicitGCInvokesConcurrent $JAVA_OPTS"
 JAVA_OPTS="$JAVA_OPTS -Djava.awt.headless=true -Djava.net.preferIPv4Stack=true -Dfile.encoding=UTF-8"
 JAVA_OPTS="$JAVA_OPTS -Dlogging.config=$logback_configurationFile -Dspring.config.location=$application_conf"
 JAVA_OPTS="$JAVA_OPTS -Djava.io.tmpdir=$tmpdir"
 
-java_8=$($JAVA -version 2>&1 | grep -E '1.8\..*')
-if [ -n "$java_8" ]; then
-  JAVA_OPTS="$JAVA_OPTS "
-else
-  # JDK9+
-  JAVA_OPTS="$JAVA_OPTS --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED"
-fi
+# JDK 25 固定需要（--add-opens 自 JDK 9 起）
+JAVA_OPTS="$JAVA_OPTS --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED"
 
 MAIN_ARGS="$*"
 

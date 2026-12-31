@@ -19,6 +19,7 @@ import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -34,6 +35,7 @@ import java.util.concurrent.TimeUnit;
  * @since 2021/7/29
  */
 @Slf4j
+@Disabled("遗留手工脚本：尝试 SSH 连接固定内网地址 192.168.1.8")
 public class TestJschExec {
 
 	//private static final String cmd = "java -Dappliction=jpom-test-jar -jar /home/data/test/springboot-test-jar-0.0.1-SNAPSHOT.jar";

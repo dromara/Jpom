@@ -9,6 +9,7 @@
  */
 import cn.hutool.core.lang.PatternPool;
 import cn.hutool.core.util.ReUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.regex.Pattern;
  * @author bwcx_jzy
  * @since 2024/6/16
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestScriptLink {
 
     @Test

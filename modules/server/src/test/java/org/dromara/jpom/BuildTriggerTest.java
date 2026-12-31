@@ -14,6 +14,7 @@ import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import org.dromara.jpom.common.ServerOpenApi;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -21,6 +22,7 @@ import org.springframework.http.MediaType;
  * @author bwcx_jzy
  * @since 2021/12/14
  */
+@Disabled("遗留手工脚本：要求 127.0.0.1:2122 上已有运行中的服务端")
 public class BuildTriggerTest {
 
     @Test

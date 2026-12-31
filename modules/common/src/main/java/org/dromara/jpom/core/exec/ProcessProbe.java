@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 平台差异：
  * <ul>
- *     <li>pid：JDK 8 的 {@code java.lang.UNIXProcess} 反射字段 {@code pid}，Windows 为 {@code handle}；</li>
+ *     <li>pid：JDK 9+ 公共 API {@code Process.pid()}（JDK 8 兼容时代用反射读 {@code UNIXProcess.pid}，在 JDK 17+ 模块边界下不可用）；</li>
  *     <li>子孙枚举：Linux 读 {@code /proc/<pid>/task/<tid>/children}（procfs 文件 size 恒为 0，
  *     必须按字节读，不能用按长度判断的封装），其它 Unix 回退 {@code ps -eo pid=,ppid=}；</li>
  *     <li>存活：Linux 直接看 {@code /proc/<pid>} 是否存在，其它平台用 {@code kill -0}。</li>
@@ -66,21 +66,9 @@ final class ProcessProbe {
         if (process == null) {
             return -1;
         }
-        Object value = readField(process, "pid");
-        if (value == null) {
-            value = readField(process, "handle");
-        }
-        return value instanceof Number ? ((Number) value).longValue() : -1;
-    }
-
-    private static Object readField(Process process, String name) {
-        try {
-            Field field = process.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.get(process);
-        } catch (Exception ignored) {
-            return null;
-        }
+        // JDK 9+ 起 java.lang 不再向未命名模块开放反射（原反射 UNIXProcess.pid / ProcessImpl.pid 字段在 JDK 17+ 抛 InaccessibleObjectException，
+        // 被吞后 pid 恒为 -1 → ProcessTree 退化成只 destroy 直接子进程、孙进程杀不掉），改用公共 API Process.pid()
+        return process.pid();
     }
 
     /**

@@ -10,12 +10,14 @@
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import com.sun.jna.Platform;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy
  * @since 24/3/5 005
  */
+@Disabled("遗留手工脚本：依赖本机 JNA/系统环境")
 public class TestJna {
 
     @Test

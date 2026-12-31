@@ -11,6 +11,7 @@ import cn.hutool.core.io.CharsetDetector;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.crypto.SecureUtil;
 import org.dromara.jpom.util.CommandUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -22,6 +23,7 @@ import java.nio.file.Path;
 /**
  * Created by bwcx_jzy on 2019/3/15.
  */
+@Disabled("遗留手工脚本：依赖本机文件与固定路径")
 public class TestFile {
     public static void main(String[] args) throws IOException {
 //        File file = new File("C:/WINDOWS/system32/s/s");

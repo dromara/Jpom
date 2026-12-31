@@ -18,6 +18,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.cron.pattern.CronPatternUtil;
 import org.dromara.jpom.util.AntPathUtil;
 import org.dromara.jpom.util.FileUtils;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -30,6 +31,7 @@ import java.util.List;
  * @author bwcx_jzy
  * @since 2019/9/4
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestT {
 
     @Test

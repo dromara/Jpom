@@ -9,6 +9,7 @@
  */
 import cn.hutool.core.thread.ExecutorBuilder;
 import cn.hutool.core.thread.ThreadUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.*;
@@ -17,6 +18,7 @@ import java.util.concurrent.*;
  * @author bwcx_jzy
  * @since 2022/5/13
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestThread implements Callable<String> {
 
     @Test

@@ -54,15 +54,16 @@ set JAVA_OPTS_EXT= -Djava.awt.headless=true -Djava.net.preferIPv4Stack=true -Dap
 set APP_OPTS= -Djpom.application.tag="%PID_TAG%" -Dlogging.config="%logback_configurationFile%" -Dspring.config.location="%application_conf%"
 set JAVA_OPTS= %JAVA_MEM_OPTS% %JAVA_OPTS_EXT% %APP_OPTS%
 
-java -version 2>&1 | findstr "version" > temp.txt
-set /p temp_version= < temp.txt
-rem del temp_version.txt
-echo %temp_version% | findstr "1.8." > nul
-if %errorlevel% equ 0 (
-    set JAVA_OPTS= %JAVA_OPTS%
-) else (
-	set JAVA_OPTS= %JAVA_OPTS% --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED
+rem Jpom 基线为 JDK 25+（Spring Boot 4.2 / Jakarta EE 11）：低于 25 直接拒绝启动并给出指引
+for /f "tokens=3" %%v in ('java -version 2^>^&1 ^| findstr /i "version"') do set "JPOM_JAVA_VERSION=%%~v"
+for /f "tokens=1 delims=." %%m in ("%JPOM_JAVA_VERSION%") do set "JPOM_JAVA_MAJOR=%%m"
+if "%JPOM_JAVA_MAJOR%"=="1" for /f "tokens=2 delims=." %%m in ("%JPOM_JAVA_VERSION%") do set "JPOM_JAVA_MAJOR=%%m"
+if not "%JPOM_JAVA_MAJOR%"=="" if %JPOM_JAVA_MAJOR% LSS 25 (
+    echo [ERROR] Jpom requires JDK 25 or later, but current Java is %JPOM_JAVA_VERSION%. Please install JDK 25+ and point JAVA_HOME/PATH to it.
+    echo [ERROR] 需要 JDK 25 或更高版本，请安装后重启。
+    exit /b 1
 )
+set JAVA_OPTS= %JAVA_OPTS% --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED
 
 set ARGS=%*
 set JPOM_LOG=%log_dir%

@@ -9,12 +9,14 @@
  */
 import cn.hutool.core.util.HexUtil;
 import cn.hutool.core.util.RandomUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
  * @author bwcx_jzy
  * @since 2024/6/21
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestRoomId {
 
     private final long ID_BITS = 12L;

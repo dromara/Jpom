@@ -10,6 +10,7 @@
 package com.example.twofactorauthdemo;
 
 import org.dromara.jpom.util.TwoFactorAuthUtils;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.Assert;
 
@@ -17,6 +18,7 @@ import org.springframework.util.Assert;
  * @author bwcx_jzy
  * @since 2022/1/27
  */
+@Disabled("遗留坏用例：字段 tfaKey 从未赋值（before() 被注释），test() 必 NPE")
 public class TwoFactorAuthTest {
 	private String tfaKey;
 

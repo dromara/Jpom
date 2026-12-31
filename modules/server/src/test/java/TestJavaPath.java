@@ -8,6 +8,7 @@
  * See the Mulan PSL v2 for more details.
  */
 import org.dromara.jpom.util.CommandUtil;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.Map;
  * @author bwcx_jzy
  * @since 2019/9/28
  */
+@Disabled("遗留手工脚本（默认包）：依赖本机环境或为一次性调试代码，不纳入自动化单测")
 public class TestJavaPath {
 
     @Test
