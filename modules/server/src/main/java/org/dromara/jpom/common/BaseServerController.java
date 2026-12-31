@@ -182,6 +182,25 @@ public abstract class BaseServerController extends BaseJpomController {
     }
 
     /**
+     * 可自动执行的数据内容变更闸门
+     * <p>
+     * 数据已经能自动执行（存在定时表达式或触发器地址）时，修改「会被自动执行的内容」等价于修改要执行的动作，
+     * 需要当前用户在所属工作空间持有 {@link MethodFeature#EXECUTE}；只改名称、描述等不影响执行内容的字段不校验。
+     * </p>
+     *
+     * @param request       请求
+     * @param autoRunnable  是否已有自动执行路径（定时或触发器）
+     * @param contentChanged 可执行内容是否发生变化
+     */
+    protected void requireExecuteForAutoRunnableContent(HttpServletRequest request, boolean autoRunnable, boolean contentChanged) {
+        if (!autoRunnable || !contentChanged) {
+            return;
+        }
+        checkWorkspaceMethod(request, null, MethodFeature.EXECUTE,
+            I18nMessageUtil.get("i18n.runnable_content_requires_execute_permission.2f7c"));
+    }
+
+    /**
      * 判断本次提交是否「新开启/修改」了定时执行
      * <p>
      * 表达式规范化后比较：未变（含空值与空串、{@code !} 前缀关闭）返回 false；只有「从无到有」或「换成另一个表达式」

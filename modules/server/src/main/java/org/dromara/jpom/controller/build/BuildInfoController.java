@@ -157,6 +157,8 @@ public class BuildInfoController extends BaseServerController {
         PageResultDto<BuildInfoModel> page = buildInfoService.listPage(request);
         Map<String, Boolean> remoteSourceExists = this.queryRemoteSourceExists(page.getResult());
         page.each(buildInfoModel -> {
+            // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+            buildInfoModel.setTriggerToken(null);
             // 构建方式是「节点构建」时源码目录在节点上，Server 本地看不到
             int buildMode = BuildMode.normalize(buildInfoModel.getBuildMode(), buildInfoModel.getBuildNodeId());
             buildInfoModel.setBuildMode(buildMode);
@@ -189,6 +191,8 @@ public class BuildInfoController extends BaseServerController {
         // load list with page
         BuildInfoModel buildInfoModel = buildInfoService.getByKey(id, request);
         Assert.notNull(buildInfoModel, I18nMessageUtil.get("i18n.build_not_exist.c2ac"));
+        // 触发器 token 不随详情元数据下发
+        buildInfoModel.setTriggerToken(null);
         // 构建方式是「节点构建」时源码目录在节点上，Server 本地看不到
         int buildMode = BuildMode.normalize(buildInfoModel.getBuildMode(), buildInfoModel.getBuildNodeId());
         buildInfoModel.setBuildMode(buildMode);
@@ -488,6 +492,28 @@ public class BuildInfoController extends BaseServerController {
             }
         }
         buildInfoModel.setExtraData(jsonObject.toJSONString());
+
+        // 已有定时/触发器的构建：修改构建内容等同于修改自动执行的动作，需要执行权限
+        if (StrUtil.isNotEmpty(id)) {
+            BuildInfoModel original = buildInfoService.getByKey(id, request);
+            if (original != null) {
+                boolean autoRunnable = StrUtil.isNotEmpty(original.getAutoBuildCron()) || StrUtil.isNotEmpty(original.getTriggerToken());
+                int originalBuildMode = BuildMode.normalize(original.getBuildMode(), original.getBuildNodeId());
+                String originalBuildNodeId = originalBuildMode == BuildMode.Node.getCode() ? original.getBuildNodeId() : null;
+                boolean contentChanged = !StrUtil.equals(original.getRepositoryId(), buildInfoModel.getRepositoryId())
+                    || !StrUtil.equals(original.getBranchName(), buildInfoModel.getBranchName())
+                    || !StrUtil.equals(original.getBranchTagName(), buildInfoModel.getBranchTagName())
+                    || !StrUtil.equals(original.getScript(), buildInfoModel.getScript())
+                    || !StrUtil.equals(original.getResultDirFile(), buildInfoModel.getResultDirFile())
+                    || !StrUtil.equals(original.getBuildEnvParameter(), buildInfoModel.getBuildEnvParameter())
+                    || !StrUtil.equals(originalBuildNodeId, buildInfoModel.getBuildNodeId())
+                    || !StrUtil.equals(original.getExtraData(), buildInfoModel.getExtraData())
+                    || !StrUtil.equals(original.getReleaseMethodDataId(), buildInfoModel.getReleaseMethodDataId())
+                    || !StrUtil.equals(String.valueOf(original.getReleaseMethod()), String.valueOf(buildInfoModel.getReleaseMethod()))
+                    || originalBuildMode != buildInfoModel.getBuildMode();
+                this.requireExecuteForAutoRunnableContent(request, autoRunnable, contentChanged);
+            }
+        }
 
         // 新增构建信息
         if (StrUtil.isEmpty(id)) {

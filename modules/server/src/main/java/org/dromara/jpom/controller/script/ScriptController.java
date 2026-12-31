@@ -96,6 +96,8 @@ public class ScriptController extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<ScriptModel>> scriptList(HttpServletRequest request) {
         PageResultDto<ScriptModel> pageResultDto = scriptServer.listPage(request);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+        pageResultDto.each(item -> item.setTriggerToken(null));
         return JsonMessage.success("", pageResultDto);
     }
 
@@ -108,6 +110,7 @@ public class ScriptController extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<List<ScriptModel>> scriptListAll(HttpServletRequest request) {
         List<ScriptModel> pageResultDto = scriptServer.listByWorkspace(request);
+        pageResultDto.forEach(item -> item.setTriggerToken(null));
         return JsonMessage.success("", pageResultDto);
     }
 
@@ -132,10 +135,16 @@ public class ScriptController extends BaseServerController {
 
         Assert.hasText(scriptModel.getContext(), I18nMessageUtil.get("i18n.content_is_empty.3122"));
         // 定时表达式变更（无 → 有、A → B）要求执行权限：EDIT 只负责编写，调度执行需要 EXECUTE
-        String currentCron = StrUtil.isEmpty(id) ? null : Optional.ofNullable(scriptServer.getByKeyAndGlobal(id, request))
-            .map(ScriptModel::getAutoExecCron)
-            .orElse(null);
+        ScriptModel current = StrUtil.isEmpty(id) ? null : scriptServer.getByKeyAndGlobal(id, request);
+        String currentCron = current == null ? null : current.getAutoExecCron();
         this.requireExecuteForScheduledExecution(request, autoExecCron, currentCron);
+        // 已有自动执行路径（定时或触发器）时，修改可执行内容等同于修改自动执行的动作，需 EXECUTE
+        if (current != null) {
+            boolean autoRunnable = StrUtil.isNotEmpty(current.getAutoExecCron()) || StrUtil.isNotEmpty(current.getTriggerToken());
+            boolean contentChanged = !StrUtil.equals(current.getContext(), scriptModel.getContext())
+                || !CommandParam.sameDefArgs(current.getDefArgs(), scriptModel.getDefArgs());
+            this.requireExecuteForAutoRunnableContent(request, autoRunnable, contentChanged);
+        }
         //
         scriptModel.setAutoExecCron(this.checkCron(autoExecCron));
         // 先校验目标节点全部属于当前工作空间：批量入口不在权限拦截器的 nodeId 收口范围内（见 requireWorkspaceNodes 注释），
@@ -232,6 +241,8 @@ public class ScriptController extends BaseServerController {
         String workspaceId = scriptServer.getCheckUserWorkspace(request);
         ScriptModel server = scriptServer.getByKeyAndGlobal(id, request);
         Assert.notNull(server, I18nMessageUtil.get("i18n.no_script.93c4"));
+        // 触发器 token 不随详情元数据下发
+        server.setTriggerToken(null);
         String nodeIds = server.getNodeIds();
         List<String> newNodeIds = StrUtil.splitTrim(nodeIds, StrUtil.COMMA);
         List<JSONObject> nodeList = newNodeIds.stream()

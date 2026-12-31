@@ -84,6 +84,8 @@ public class CommandInfoController extends BaseServerController {
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<CommandModel>> page(HttpServletRequest request) {
         PageResultDto<CommandModel> page = sshCommandService.listPage(request);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+        page.each(item -> item.setTriggerToken(null));
         return JsonMessage.success("", page);
     }
 
@@ -114,15 +116,23 @@ public class CommandInfoController extends BaseServerController {
         Assert.hasText(command, I18nMessageUtil.get("i18n.command_content_required.6005"));
         String autoExecCron = this.checkCron(data.getString("autoExecCron"));
         String id = data.getString("id");
+        String sshIds = data.getString("sshIds");
         // 定时表达式变更要求执行权限：EDIT 负责编写命令，调度执行需要 EXECUTE
         CommandModel currentModel = StrUtil.isEmpty(id) ? null : sshCommandService.getByKey(id, request);
         this.requireExecuteForScheduledExecution(request, autoExecCron, currentModel == null ? null : currentModel.getAutoExecCron());
+        String normalizedDefParams = CommandParam.checkStr(defParams);
+        if (currentModel != null) {
+            boolean autoRunnable = StrUtil.isNotEmpty(currentModel.getAutoExecCron()) || StrUtil.isNotEmpty(currentModel.getTriggerToken());
+            boolean contentChanged = !StrUtil.equals(currentModel.getCommand(), command)
+                || !CommandParam.sameDefArgs(currentModel.getDefParams(), normalizedDefParams)
+                || !StrUtil.equals(currentModel.getSshIds(), sshIds);
+            this.requireExecuteForAutoRunnableContent(request, autoRunnable, contentChanged);
+        }
         //
         CommandModel commandModel = new CommandModel();
         commandModel.setName(name);
         commandModel.setCommand(command);
         commandModel.setDesc(desc);
-        String sshIds = data.getString("sshIds");
         List<String> sshIdList = StrUtil.split(sshIds, StrUtil.COMMA, true, true);
         if (CollUtil.isNotEmpty(sshIdList)) {
             List<SshModel> commandModels = sshService.getByKey(sshIdList, request);
@@ -131,7 +141,7 @@ public class CommandInfoController extends BaseServerController {
         commandModel.setSshIds(sshIds);
         commandModel.setAutoExecCron(autoExecCron);
         //
-        commandModel.setDefParams(CommandParam.checkStr(defParams));
+        commandModel.setDefParams(normalizedDefParams);
 
         if (StrUtil.isEmpty(id)) {
             sshCommandService.insert(commandModel);

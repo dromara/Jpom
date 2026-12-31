@@ -16,6 +16,8 @@ import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.date.SystemClock;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.alibaba.fastjson2.annotation.JSONField;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -99,6 +101,8 @@ public class FileStorageModel extends BaseWorkspaceModel implements IFileStorage
     /**
      * 触发器 token
      */
+    @JsonIgnore
+    @JSONField(serialize = false)
     private String triggerToken;
 
     /**

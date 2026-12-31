@@ -84,6 +84,47 @@ public class ScheduledExecutionGateTest {
         Assertions.assertDoesNotThrow(() -> probe.gate(new MockHttpServletRequest(), null, "0 0 1 * * ?"));
     }
 
+    /**
+     * 已定时/已启用触发器的数据：修改可执行内容时，没有 EXECUTE 的普通用户必须被拒
+     */
+    @Test
+    public void requireExecuteForAutoRunnableContentRejectsOrdinaryUser() {
+        UserModel ordinary = new UserModel();
+        ordinary.setId("user-2");
+        ordinary.setParent("group-1");
+        BaseServerController.resetInfo(ordinary);
+        injectPermissionChecker(false);
+        GateProbe probe = new GateProbe();
+        IllegalStateException exception = Assertions.assertThrows(IllegalStateException.class,
+            () -> probe.contentGate(new MockHttpServletRequest(), true, true));
+        Assertions.assertTrue(exception.getMessage().contains("no workspace execute"), exception.getMessage());
+    }
+
+    /**
+     * 超级管理员豁免
+     */
+    @Test
+    public void requireExecuteForAutoRunnableContentAllowsSuperSystemUser() {
+        UserModel superUser = new UserModel();
+        superUser.setId("sys");
+        superUser.setParent(UserModel.SYSTEM_ADMIN);
+        BaseServerController.resetInfo(superUser);
+        injectPermissionChecker(false);
+        GateProbe probe = new GateProbe();
+        Assertions.assertDoesNotThrow(() -> probe.contentGate(new MockHttpServletRequest(), true, true));
+    }
+
+    /**
+     * 内容未变或本就没有自动执行路径时不校验（EDIT 用户改名称/描述不受影响）
+     */
+    @Test
+    public void requireExecuteForAutoRunnableContentSkipsUnchangedOrNotAuto() {
+        BaseServerController.removeAll();
+        GateProbe probe = new GateProbe();
+        Assertions.assertDoesNotThrow(() -> probe.contentGate(new MockHttpServletRequest(), true, false));
+        Assertions.assertDoesNotThrow(() -> probe.contentGate(new MockHttpServletRequest(), false, true));
+    }
+
     private static void injectPermissionChecker(boolean allowed) {
         UserBindWorkspaceService workspaceService = Mockito.mock(UserBindWorkspaceService.class);
         Mockito.when(workspaceService.checkPermission(ArgumentMatchers.any(), ArgumentMatchers.any()))
@@ -136,6 +177,10 @@ public class ScheduledExecutionGateTest {
     private static class GateProbe extends BaseServerController {
         private void gate(HttpServletRequest request, String incomingCron, String currentCron) {
             this.requireExecuteForScheduledExecution(request, incomingCron, currentCron);
+        }
+
+        private void contentGate(HttpServletRequest request, boolean autoRunnable, boolean contentChanged) {
+            this.requireExecuteForAutoRunnableContent(request, autoRunnable, contentChanged);
         }
     }
 

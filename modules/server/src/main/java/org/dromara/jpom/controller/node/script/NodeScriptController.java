@@ -13,6 +13,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.keepbx.jpom.IJsonMessage;
 import cn.keepbx.jpom.model.JsonMessage;
+import com.alibaba.fastjson2.JSONObject;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.common.ServerOpenApi;
@@ -29,6 +30,7 @@ import org.dromara.jpom.model.node.NodeScriptCacheModel;
 import org.dromara.jpom.model.node.ProjectInfoCacheModel;
 import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.permission.*;
+import org.dromara.jpom.script.CommandParam;
 import org.dromara.jpom.service.node.script.NodeScriptExecuteLogServer;
 import org.dromara.jpom.service.node.script.NodeScriptServer;
 import org.springframework.http.MediaType;
@@ -76,6 +78,8 @@ public class NodeScriptController extends BaseServerController {
     @PostMapping(value = "list_all", produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<PageResultDto<NodeScriptCacheModel>> listAll(HttpServletRequest request) {
         PageResultDto<NodeScriptCacheModel> modelPageResultDto = nodeScriptServer.listPage(request);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+        modelPageResultDto.each(item -> item.setTriggerToken(null));
         return JsonMessage.success("", modelPageResultDto);
     }
 
@@ -121,6 +125,14 @@ public class NodeScriptController extends BaseServerController {
         // 定时表达式变更要求执行权限（当前值取服务端缓存的节点脚本快照）
         NodeScriptCacheModel current = StrUtil.isEmpty(id) ? null : nodeScriptServer.getData(node.getId(), id);
         this.requireExecuteForScheduledExecution(request, autoExecCron, current == null ? null : current.getAutoExecCron());
+        // 已有定时/触发器的节点脚本：修改会被自动执行的内容需要执行权限（内容保存在插件端，先取当前内容比对）
+        if (current != null && (StrUtil.isNotEmpty(current.getAutoExecCron()) || StrUtil.isNotEmpty(current.getTriggerToken()))) {
+            JSONObject agentItem = NodeForward.requestData(node, NodeUrl.Script_Item, request, JSONObject.class);
+            boolean contentChanged = agentItem == null
+                || !StrUtil.equals(agentItem.getString("context"), request.getParameter("context"))
+                || !CommandParam.sameDefArgs(agentItem.getString("defArgs"), request.getParameter("defArgs"));
+            this.requireExecuteForAutoRunnableContent(request, true, contentChanged);
+        }
         this.checkCron(autoExecCron);
         JsonMessage<Object> jsonMessage = NodeForward.request(node, request, NodeUrl.Script_Save, new String[]{}, "nodeId", node.getId());
         if (jsonMessage.success()) {

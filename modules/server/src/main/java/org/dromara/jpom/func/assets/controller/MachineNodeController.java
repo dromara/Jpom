@@ -260,6 +260,9 @@ public class MachineNodeController extends BaseGroupNameController {
         Assert.notNull(machineNodeModel, I18nMessageUtil.get("i18n.no_machine.89ed"));
         List<ProjectInfoCacheModel> models = projectInfoCacheService.lonelyDataArray(machineNodeModel);
         List<NodeScriptCacheModel> scriptCacheModels = nodeScriptServer.lonelyDataArray(machineNodeModel);
+        // 触发器 token 是免登录凭据，不随列表元数据下发
+        models.forEach(item -> item.setTriggerToken(null));
+        scriptCacheModels.forEach(item -> item.setTriggerToken(null));
         JSONObject jsonObject = new JSONObject();
         jsonObject.put("projects", models);
         jsonObject.put("scripts", scriptCacheModels);

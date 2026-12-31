@@ -74,6 +74,8 @@ public class StaticFileStorageController extends BaseServerController {
         //
         String workspace = fileStorageService.getCheckUserWorkspace(request);
         PageResultDto<StaticFileStorageModel> listPage = staticFileStorageService.listPage(request, workspace);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按权限单独签发
+        listPage.each(item -> item.setTriggerToken(null));
         return JsonMessage.success("", listPage);
     }
 
@@ -167,6 +169,8 @@ public class StaticFileStorageController extends BaseServerController {
     public IJsonMessage<StaticFileStorageModel> hasFile(@ValidatorItem String fileId, HttpServletRequest request) {
         StaticFileStorageModel storageModel = staticFileStorageService.getByKey(fileId);
         this.checkStaticDir(storageModel, request);
+        // 触发器 token 不随元数据下发
+        storageModel.setTriggerToken(null);
         return JsonMessage.success("", storageModel);
     }
 

@@ -162,6 +162,11 @@ DEFAULT_TESTS=(
 	TriggerUrlAssemblerTest
 	# 触发器权限契约：默认 EXECUTE，只读写数据的功能显式 NULL（未登录触发器入口的签发门槛）
 	TriggerTokenPermissionContractTest
+	# 触发器 token 不随接口元数据下发：模型 Jackson/fastjson2 序列化隐藏 + 脚本列表/详情清空（报告 #16）
+	TriggerTokenExposureTest
+	ScriptControllerTokenExposureTest
+	# 默认参数空值写法等价（null/空串/[]），避免已定时数据只改名称被误判为修改可执行内容（报告 #16 复核 R1）
+	CommandParamDefArgsEquivalenceTest
 	# DSL 内联 script 解析：内联优先于 scriptId、多行块逐字保留、不依赖项目目录文件（2.11.16.6-beta）
 	DslInlineScriptResolveTest
 	# 系统备份触发器执行端：签发人撤销系统管理权限即失效、旧 token 兼容、参数被清空时拒绝（2.11.16.6-beta）

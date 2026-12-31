@@ -149,7 +149,10 @@ public class PipelineController extends BaseServerController {
     @RequestMapping(value = "/list", method = RequestMethod.POST, produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST)
     public IJsonMessage<PageResultDto<PipelineInfoModel>> list(HttpServletRequest request) {
-        return JsonMessage.success("", pipelineInfoService.listPage(request));
+        PageResultDto<PipelineInfoModel> page = pipelineInfoService.listPage(request);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+        page.each(item -> item.setTriggerToken(null));
+        return JsonMessage.success("", page);
     }
 
     /**
@@ -197,6 +200,8 @@ public class PipelineController extends BaseServerController {
                                  HttpServletRequest request) {
         PipelineInfoModel item = pipelineInfoService.getByKey(id, request);
         Assert.notNull(item, I18nMessageUtil.get("i18n.no_data_found.4ffb"));
+        // 触发器 token 不随详情元数据下发
+        item.setTriggerToken(null);
         return JsonMessage.success("", item);
     }
 
@@ -248,6 +253,7 @@ public class PipelineController extends BaseServerController {
         model.setSourcesJson(JSON.toJSONString(definition.getSources()));
         model.setStagesJson(JSON.toJSONString(definition.getStages()));
         model.setHooksJson(JSON.toJSONString(definition.getHooks()));
+        PipelineInfoModel old = null;
         // 以 YAML 为准时保留原文（注释与排版不丢）；传空表示回到编排/表单为准，下次按定义重新生成
         model.setYamlText(StrUtil.isBlank(yamlText) ? StrUtil.EMPTY : yamlText);
         String cron = StringUtil.parseCron(options.cron());
@@ -263,13 +269,21 @@ public class PipelineController extends BaseServerController {
         // 流水线定时执行同样会在服务端主机跑构建/发布：表达式变更要求执行权限（当前值取已保存的 options）
         String currentCron = null;
         if (StrUtil.isNotEmpty(id)) {
-            PipelineInfoModel old = pipelineInfoService.getByKey(id, request);
+            old = pipelineInfoService.getByKey(id, request);
             if (old != null) {
                 PipelineOptions oldOptions = PipelineOptions.parse(old.getOptionsJson());
                 currentCron = oldOptions == null ? null : oldOptions.cron();
             }
         }
         this.requireExecuteForScheduledExecution(request, cron, currentCron);
+        // 已有定时/触发器的流水线：修改定义（会被自动执行的内容）需要执行权限
+        if (old != null) {
+            boolean autoRunnable = StrUtil.isNotEmpty(currentCron) || StrUtil.isNotEmpty(old.getTriggerToken());
+            boolean contentChanged = !StrUtil.equals(old.getSourcesJson(), model.getSourcesJson())
+                || !StrUtil.equals(old.getStagesJson(), model.getStagesJson())
+                || !StrUtil.equals(old.getHooksJson(), model.getHooksJson());
+            this.requireExecuteForAutoRunnableContent(request, autoRunnable, contentChanged);
+        }
         model.setSchemaVersion(PipelineDefinition.CURRENT_SCHEMA_VERSION);
         if (StrUtil.isEmpty(id)) {
             model.setWorkspaceId(getWorkspaceId());
@@ -281,7 +295,11 @@ public class PipelineController extends BaseServerController {
             model.setId(id);
             pipelineInfoService.updateById(model);
         }
-        return JsonMessage.success("", pipelineInfoService.getByKey(model.getId()));
+        PipelineInfoModel saved = pipelineInfoService.getByKey(model.getId());
+        if (saved != null) {
+            saved.setTriggerToken(null);
+        }
+        return JsonMessage.success("", saved);
     }
 
     /**

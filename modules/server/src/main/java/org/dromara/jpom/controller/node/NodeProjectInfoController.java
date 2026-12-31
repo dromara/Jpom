@@ -72,6 +72,8 @@ public class NodeProjectInfoController extends BaseServerController {
     @PostMapping(value = "project_list", produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<PageResultDto<ProjectInfoCacheModel>> projectList(HttpServletRequest request) {
         PageResultDto<ProjectInfoCacheModel> resultDto = projectInfoCacheService.listPage(request);
+        // 触发器 token 是免登录凭据，不随列表元数据下发；需要地址时由 trigger-url 按 EXECUTE 单独签发
+        resultDto.each(item -> item.setTriggerToken(null));
         return JsonMessage.success("", resultDto);
     }
 
@@ -86,6 +88,7 @@ public class NodeProjectInfoController extends BaseServerController {
     @GetMapping(value = "project_list_all", produces = MediaType.APPLICATION_JSON_VALUE)
     public IJsonMessage<List<ProjectInfoCacheModel>> projectListAll(HttpServletRequest request) {
         List<ProjectInfoCacheModel> projectInfoCacheModels = projectInfoCacheService.listByWorkspace(request);
+        projectInfoCacheModels.forEach(item -> item.setTriggerToken(null));
         return JsonMessage.success("", projectInfoCacheModels);
     }
 
