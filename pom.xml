@@ -36,7 +36,7 @@
         简而轻的低侵入式在线构建、自动部署、日常运维、项目监控软件
     </description>
     <inceptionYear>2017</inceptionYear>
-    <version>2.11.17.2</version>
+    <version>2.11.17.3</version>
     <url>https://gitee.com/dromara/Jpom</url>
     <properties>
         <!-- 编译/运行基线：JDK 25。Spring Boot 4.2 要求 Java 17–27，官方对 17/21/25 三个 LTS 完整测试，取 25 以减少后续再迁一次 -->
