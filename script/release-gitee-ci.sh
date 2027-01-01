@@ -10,15 +10,16 @@
 #
 
 #-----------------------------------------------------------
-# CI 专用：创建/更新 Gitee Release 并上传附件（tar.gz + sha1）
+# CI 专用：创建/更新 Gitee Release（只发布发行说明，不挂安装包附件）
 #
 # 用法（在 jpom-parent 仓库根目录执行）：
 #   GITEE_TOKEN=*** bash script/release-gitee-ci.sh --version 2.11.17 \
 #     [--repo dromara/Jpom] [--public-base https://...] [--dry-run]
 #
 # 说明：
-#   - 幂等：Release 已存在则复用；附件已存在同名则不重复上传；
-#   - 附件从下载中心（--public-base）下载后上传到 Gitee Release（与 release-post.sh 一致）；
+#   - 幂等：Release 已存在则直接复用（不改写发行说明）；
+#   - 不上传任何附件：安装包与 sha1 只由下载中心（--public-base，Cloudflare R2）维护，
+#     Gitee Release 只放发行说明 + 平台自动生成的源码归档（同一份安装包只存下载中心，避免重复存储与版本口径分裂）；
 #   - 发行说明取 CHANGELOG.md 的 `## <version>-release` 段 + 下载表格；
 #   - 只用于 release 渠道（beta 不打 tag、不建 Release）。
 #-----------------------------------------------------------
@@ -92,7 +93,7 @@ body += """
 {table}
 
 > tar.gz 为默认发布格式。
-> 安装包与 sha1 校验文件见发行版附件；Docker 镜像：`jpomdocker/jpom:{v}`、`jpomdocker/jpom-agent:{v}`。
+> 安装包与 sha1 校验文件统一在下载中心维护，本 Release 只提供发行说明与源码归档，不附安装包；Docker 镜像：`jpomdocker/jpom:{v}`、`jpomdocker/jpom-agent:{v}`。
 """.replace('{base}', base).replace('{table}', table).replace('{v}', version)
 open(out, 'w', encoding='utf-8').write(body)
 print('发行说明已生成：%s（%d 字）' % (out, len(body)))
@@ -112,15 +113,6 @@ try:
     print(json.load(sys.stdin).get("id") or "")
 except Exception:
     print("")'
-}
-
-gitee_asset_names() {
-	gitee_api GET "/repos/${repo}/releases/$1" 2>/dev/null | python3 -c 'import json,sys
-try:
-    d = json.load(sys.stdin)
-    print("\n".join(a.get("name", "") for a in (d.get("assets") or [])))
-except Exception:
-    pass'
 }
 
 rid="$(gitee_release_id)"
@@ -147,27 +139,5 @@ except Exception:
 	fi
 fi
 
-assets=(server-${version}-release.tar.gz server-${version}-release.tar.gz.sha1 agent-${version}-release.tar.gz agent-${version}-release.tar.gz.sha1)
-existing=""
-[ "${rid}" != "dry-run" ] && existing="$(gitee_asset_names "${rid}")"
-
-for name in "${assets[@]}"; do
-	if printf '%s\n' "${existing}" | grep -qxF -- "${name}"; then
-		echo "附件已存在：${name}"
-		continue
-	fi
-	if [ "${dry_run}" = "1" ]; then
-		echo "(dry-run) 上传附件：${name}"
-		continue
-	fi
-	curl -fsSL --retry 3 --retry-delay 2 -o "${tmp_dir}/${name}" "${public_base}/release/${version}/${name}" || {
-		echo "ERROR: 下载附件失败：${public_base}/release/${version}/${name}" >&2
-		exit 1
-	}
-	gitee_api POST "/repos/${repo}/releases/${rid}/attach_files" -F "file=@${tmp_dir}/${name}" >/dev/null || {
-		echo "ERROR: 上传 Gitee 附件失败：${name}" >&2
-		exit 1
-	}
-	echo "已上传附件：${name}"
-done
-echo "Gitee Release 完成：${tag}"
+# 安装包与 sha1 只由下载中心维护：Gitee Release 不挂任何附件，这里不再下载/上传产物
+echo "Gitee Release 完成：${tag}（仅发行说明，无安装包附件；安装包见下载中心 ${public_base}/release/${version}/）"

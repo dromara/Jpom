@@ -16,7 +16,7 @@ name: release-package
 #      version/buildTime/minVersion/platform），tar.gz 内不再有旁挂 agent.json。
 #      DEPRECATED-REMOVAL-3.0：jar 升级容器过渡期双发（见下方「在线升级容器（旧格式）」），3.0 停发。
 # 6. 一键发布后置（可选，默认关闭）：workflow_dispatch 传 `publish=true` 时，release 渠道额外执行 publish job：
-#    创建/更新 GitHub Release（附 tar.gz/sha1，过渡期附 zip），并用 `gh workflow run` 触发 docker-publish。
+#    创建/更新 GitHub Release（只发布发行说明，不挂安装包附件），并用 `gh workflow run` 触发 docker-publish。
 #    注意：Gitee Release 仍由本机 script/release-post.sh 创建（Gitee Release 是平台对象，CI 只做 GitHub 侧），
 #    tag push 自动构建默认不 publish，避免误发布，保持与既有人工发布流程一致。
 # 7. 需要仓库 secrets：R2_ACCOUNT_ID、R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY（建议只对 jpom-releases-apac bucket 读写）。
@@ -347,32 +347,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: 整理发布产物（供 publish job 下载使用）
-        shell: bash
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          LEGACY_ZIP: ${{ steps.meta.outputs.legacy_zip }}
-        run: |
-          set -euo pipefail
-          rm -rf release-assets
-          mkdir -p release-assets
-          for kind in server agent; do
-            cp "modules/${kind}/target/${kind}-${VERSION}-release.tar.gz" release-assets/
-            cp "modules/${kind}/target/${kind}-${VERSION}-release.tar.gz.sha1" release-assets/
-            if [ "${LEGACY_ZIP}" = "true" ]; then
-              cp "modules/${kind}/target/${kind}-${VERSION}-release.zip" release-assets/
-              cp "modules/${kind}/target/${kind}-${VERSION}-release.zip.sha1" release-assets/
-            fi
-          done
-          ls -lh release-assets/
-
-      - name: 保存发布产物（actions artifact，保留 14 天）
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-assets
-          path: release-assets/
-          if-no-files-found: error
-          retention-days: 14
+      # 安装包与 sha1 只由下载中心（Cloudflare R2）维护，GitHub Release 只发布发行说明。
+      # 这里刻意不再上传 release-assets artifact：Release 附件会形成同一份安装包的重复存储。
 
       - name: 安装 rclone
         if: ${{ steps.meta.outputs.dry_run != 'true' }}
@@ -484,13 +460,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
 
-      - name: 下载构建产物
-        uses: actions/download-artifact@v4
-        with:
-          name: release-assets
-          path: release-assets
-
-      - name: 创建/更新 GitHub Release（tar.gz/sha1，过渡期含 zip）
+      - name: 创建/更新 GitHub Release（仅发行说明，不挂安装包附件）
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -502,12 +472,6 @@ jobs:
           # Release 基于 tag：本地 release.sh 已把 tag 双推到 GitHub；缺失时直接失败，避免创建空 Release
           if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
             echo "::error::GitHub 上不存在 tag ${tag}，请先双推 tag 后再创建 Release"
-            exit 1
-          fi
-          shopt -s nullglob
-          assets=(release-assets/*)
-          if [ ${#assets[@]} -eq 0 ]; then
-            echo "::error::没有可上传的 Release 附件（release-assets 为空）"
             exit 1
           fi
           # 发行说明：优先取 CHANGELOG.md 中 “## <version>-release” 段落
@@ -524,11 +488,12 @@ jobs:
               echo "详见仓库 CHANGELOG.md。"
             } >"${notes_file}"
           fi
+          # 安装包与 sha1 统一由下载中心（Cloudflare R2）维护：Release 只发布发行说明与平台自动生成的
+          # 源码归档，禁止上传安装包附件（同一份产物存多份 = 成本翻倍且版本口径分裂）。
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            echo "Release ${tag} 已存在，补传/覆盖附件"
-            gh release upload "${tag}" "${assets[@]}" --repo "${GITHUB_REPOSITORY}" --clobber
+            echo "Release ${tag} 已存在：保留现有发行说明，不上传/不补传任何附件"
           else
-            gh release create "${tag}" "${assets[@]}" \
+            gh release create "${tag}" \
               --repo "${GITHUB_REPOSITORY}" \
               --title "Jpom ${VERSION}" \
               --notes-file "${notes_file}" \
@@ -564,7 +529,7 @@ jobs:
           {
             echo "## 发布后置：Jpom ${VERSION}"
             echo
-            echo "- GitHub Release：v${VERSION}（附件为 tar.gz/sha1，过渡期含 zip）"
+            echo "- GitHub Release：v${VERSION}（仅发行说明，不挂安装包附件；安装包见下载中心 ${PUBLIC_BASE}/${REMOTE_REL}/）"
             echo "- 下载基址：${PUBLIC_BASE}/${REMOTE_REL}/"
             echo "- 已触发 docker-publish（channel=release，images=both）"
             echo "- Gitee Release 仍由本机 script/release-post.sh 创建"

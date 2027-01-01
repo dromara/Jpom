@@ -16,7 +16,7 @@ name: release
 #               → 先 Gitee 后 GitHub 双推并逐仓校验 SHA
 #   package     调用 release-package.yml（workflow_call：构建+校验+冒烟+上传 R2；release 传 publish=true）
 #   docs        更新文档站版本/更新日志/下载页（DOCS_TOKEN；缺失时跳过并提示）
-#   gitee-release  Gitee Release + 附件（GITEE_TOKEN；仅 release）
+#   gitee-release  Gitee Release 发行说明，不挂安装包附件（GITEE_TOKEN；仅 release）
 #   backmerge   master→beta→dev（beta：beta→dev）并双推
 #   verify      R2 产物 200 / 文档站含版本（轮询）/ Release 存在
 #
@@ -444,7 +444,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.tag }}
 
-      - name: 创建/更新 Gitee Release 并上传附件
+      - name: 创建/更新 Gitee Release（仅发行说明，不挂安装包附件）
         shell: bash
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}

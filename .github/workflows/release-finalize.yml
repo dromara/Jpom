@@ -5,8 +5,8 @@ name: release-finalize
 # 与 release-package.yml 的关系：
 # - 一键发布：release-package.yml 在构建成功后传 publish=true，由它的 publish job 直接做 GitHub Release + Docker dispatch；
 # - 本工作流：用于事后补发/编排（例如正式发布时漏了 GitHub Release、需要补 Docker、或单独更新文档），
-#   不重新构建发布包，而是从 R2 下载已发布资产后创建 GitHub Release。
-#   （跨 workflow run 无法直接复用 release-package 的 actions artifact，故 GitHub Release 逻辑与 publish job 保持一致。）
+#   不重新构建发布包；GitHub Release 只发布发行说明，不下载也不上传安装包（安装包统一由下载中心维护）。
+#   （与 release-package 的 publish job 保持一致：Release 附件一律不挂。）
 #
 # 各步骤都可以独立关闭：publish_docker / publish_docs；Gitee Release 不在本工作流处理（继续用本机 script/release-post.sh）。
 #
@@ -40,7 +40,7 @@ on:
         options: [zip, tar.gz]
         default: tar.gz
       legacy_zip:
-        description: '若 R2 上仍有 zip（仅兜底发版时存在）则一并作为 GitHub Release 附件'
+        description: '过渡期兼容：仅传给文档站更新脚本的 legacy zip 标记（GitHub Release 不再上传任何附件）'
         type: boolean
         default: false
       dry_run:
@@ -122,7 +122,7 @@ jobs:
           echo "public_url=${JPOM_DOWNLOAD_BASE}/${remote_rel}" >>"$GITHUB_OUTPUT"
           echo "解析完成：channel=${channel} version=${version} url=${JPOM_DOWNLOAD_BASE}/${remote_rel}/"
 
-      - name: 创建/更新 GitHub Release（从 R2 下载已发布资产）
+      - name: 创建/更新 GitHub Release（仅发行说明，不挂安装包附件）
         if: ${{ steps.meta.outputs.channel == 'release' && inputs.dry_run != true }}
         shell: bash
         env:
@@ -130,57 +130,15 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
           VERSION: ${{ steps.meta.outputs.version }}
-          LEGACY_ZIP: ${{ inputs.legacy_zip }}
         run: |
           set -euo pipefail
           tag="v${VERSION}"
-          base="${JPOM_DOWNLOAD_BASE}/${CHANNEL}/${VERSION}"
           # Release 基于 tag：tag 必须已双推到 GitHub
           if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
             echo "::error::GitHub 上不存在 tag ${tag}，无法创建 Release"
             exit 1
           fi
-          rm -rf release-assets
-          mkdir -p release-assets
-          # 1) 必选：server/agent 的 tar.gz + sha1
-          for kind in server agent; do
-            for suffix in tar.gz tar.gz.sha1; do
-              name="${kind}-${VERSION}-release.${suffix}"
-              curl -fsSL --retry 3 --retry-delay 2 -o "release-assets/${name}" "${base}/${name}"
-            done
-          done
-          # 2) 可选：过渡期 zip（R2 上不存在时告警跳过，不阻塞；zip 与 sha1 必须成对存在）
-          if [ "${LEGACY_ZIP}" = "true" ]; then
-            for kind in server agent; do
-              zip_name="${kind}-${VERSION}-release.zip"
-              sha_name="${zip_name}.sha1"
-              if curl -fsSL --retry 2 -o "release-assets/${zip_name}" "${base}/${zip_name}" 2>/dev/null \
-                && curl -fsSL --retry 2 -o "release-assets/${sha_name}" "${base}/${sha_name}" 2>/dev/null; then
-                :
-              else
-                rm -f "release-assets/${zip_name}" "release-assets/${sha_name}"
-                echo "::warning::R2 上没有完整的 ${zip_name}(.sha1)（该版本可能已是 tar.gz-only），跳过 zip 附件"
-                break
-              fi
-            done
-          fi
-          # 3) sha1 回验
-          shopt -s nullglob
-          for sha in release-assets/*.sha1; do
-            file="${sha%.sha1}"
-            expected=$(tr -d ' \r\n' <"${sha}")
-            actual=$(sha1sum "${file}" | awk '{print $1}')
-            if [ "${expected}" != "${actual}" ]; then
-              echo "::error::${file##*/} sha1 不一致（期望 ${expected}，实际 ${actual}）"
-              exit 1
-            fi
-          done
-          assets=(release-assets/*)
-          if [ ${#assets[@]} -eq 0 ]; then
-            echo "::error::没有可上传的 Release 附件"
-            exit 1
-          fi
-          # 4) 发行说明：取 CHANGELOG.md 中 “## <version>-release” 段落
+          # 发行说明：取 CHANGELOG.md 中 “## <version>-release” 段落
           notes_file="${RUNNER_TEMP}/release-notes.md"
           awk -v marker="## ${VERSION}-release" '
             index($0, marker) == 1 { found = 1; next }
@@ -194,12 +152,12 @@ jobs:
               echo "详见仓库 CHANGELOG.md。"
             } >"${notes_file}"
           fi
-          # 5) 已存在则补传/覆盖附件，否则创建
+          # 安装包与 sha1 统一由下载中心（Cloudflare R2）维护：Release 只发布发行说明 + 平台自动生成的
+          # 源码归档，禁止上传安装包附件。
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            echo "Release ${tag} 已存在，补传/覆盖附件"
-            gh release upload "${tag}" "${assets[@]}" --repo "${GITHUB_REPOSITORY}" --clobber
+            echo "Release ${tag} 已存在：保留现有发行说明，不上传/不补传任何附件"
           else
-            gh release create "${tag}" "${assets[@]}" \
+            gh release create "${tag}" \
               --repo "${GITHUB_REPOSITORY}" \
               --title "Jpom ${VERSION}" \
               --notes-file "${notes_file}" \
