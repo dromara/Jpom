@@ -87,7 +87,7 @@ public class OpenAiCompatibleLlmClientTest {
             writeSse(exchange, chunk("你", null), chunk("好", "stop"), "data: [DONE]");
         });
         List<String> deltas = new ArrayList<>();
-        LlmChatResult result = OpenAiCompatibleLlmClient.stream(new AiEndpoint(baseUrl, "sk-test", "demo-model"), request(), deltas::add, () -> false);
+        LlmChatResult result = OpenAiCompatibleLlmClient.stream(new AiEndpoint(LlmProtocol.OPENAI_COMPAT, baseUrl, "sk-test", "demo-model", 1024, 0.7), request(), deltas::add, () -> false);
         Assertions.assertEquals("你好", result.getContent());
         Assertions.assertEquals("stop", result.getFinishReason());
         Assertions.assertFalse(result.isAborted());
@@ -96,6 +96,8 @@ public class OpenAiCompatibleLlmClientTest {
         Assertions.assertEquals("POST", method.get());
         Assertions.assertTrue(bodyText.get().contains("\"model\":\"demo-model\""));
         Assertions.assertTrue(bodyText.get().contains("\"stream\":true"));
+        Assertions.assertTrue(bodyText.get().contains("\"max_tokens\":1024"));
+        Assertions.assertTrue(bodyText.get().contains("\"temperature\":0.7"));
         Assertions.assertTrue(bodyText.get().contains("你好"));
     }
 
@@ -105,7 +107,7 @@ public class OpenAiCompatibleLlmClientTest {
         AtomicBoolean aborted = new AtomicBoolean(false);
         List<String> deltas = new ArrayList<>();
         Consumer<String> consumer = deltas::add;
-        LlmChatResult result = OpenAiCompatibleLlmClient.stream(new AiEndpoint(baseUrl, "sk-test", "demo-model"), request(), delta -> {
+        LlmChatResult result = OpenAiCompatibleLlmClient.stream(new AiEndpoint(LlmProtocol.OPENAI_COMPAT, baseUrl, "sk-test", "demo-model", 1024, 0.7), request(), delta -> {
             consumer.accept(delta);
             aborted.set(true);
         }, aborted::get);
@@ -132,7 +134,7 @@ public class OpenAiCompatibleLlmClientTest {
             }
         });
         LlmException exception = Assertions.assertThrows(LlmException.class,
-            () -> OpenAiCompatibleLlmClient.stream(new AiEndpoint(baseUrl, "sk-test", "demo-model"), request(), delta -> {
+            () -> OpenAiCompatibleLlmClient.stream(new AiEndpoint(LlmProtocol.OPENAI_COMPAT, baseUrl, "sk-test", "demo-model", 1024, 0.7), request(), delta -> {
             }, () -> false));
         Assertions.assertEquals(expect, exception.getCode());
         Assertions.assertFalse(exception.getMessage().contains("sk-test"));
@@ -143,7 +145,7 @@ public class OpenAiCompatibleLlmClientTest {
     public void testMalformedStreamRaisesProtocolError() throws Exception {
         String baseUrl = start(exchange -> writeSse(exchange, "data: not-json"));
         LlmException exception = Assertions.assertThrows(LlmException.class,
-            () -> OpenAiCompatibleLlmClient.stream(new AiEndpoint(baseUrl, "sk-test", "demo-model"), request(), delta -> {
+            () -> OpenAiCompatibleLlmClient.stream(new AiEndpoint(LlmProtocol.OPENAI_COMPAT, baseUrl, "sk-test", "demo-model", 1024, 0.7), request(), delta -> {
             }, () -> false));
         Assertions.assertEquals(LlmErrorCode.PROTOCOL_ERROR, exception.getCode());
     }

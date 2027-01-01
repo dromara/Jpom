@@ -3748,5 +3748,22 @@
   "i18n_ai_assistant_stop": "停止",
   "i18n_ai_assistant_send": "傳送",
   "i18n_ai_assistant_send_failed": "傳送失敗",
-  "i18n_ai_assistant_stream_interrupted": "連線中斷，請重試"
+  "i18n_ai_assistant_stream_interrupted": "連線中斷，請重試",
+  "i18n_ai_config_protocol": "介面協議",
+  "i18n_ai_config_protocol_help": "模型服務的介面協議：OpenAI 相容（/chat/completions）或 Anthropic Messages（/messages）",
+  "i18n_ai_config_protocol_openai": "OpenAI 相容",
+  "i18n_ai_config_protocol_anthropic": "Anthropic Messages",
+  "i18n_ai_config_system_prompt": "系統提示詞",
+  "i18n_ai_config_system_prompt_help": "上下文指令（system prompt），留空使用內建預設提示詞，最多 4000 個字元",
+  "i18n_ai_config_system_prompt_placeholder": "留空使用預設提示詞",
+  "i18n_ai_config_system_prompt_invalid": "系統提示詞不能超過 4000 個字元",
+  "i18n_ai_config_history_limit": "上下文訊息條數",
+  "i18n_ai_config_history_limit_help": "每次對話攜帶的歷史訊息條數（上下文），取值 1–100，預設 20",
+  "i18n_ai_config_history_limit_invalid": "上下文訊息條數取值為 1–100",
+  "i18n_ai_config_max_tokens": "最大輸出 token",
+  "i18n_ai_config_max_tokens_help": "模型單次回覆的最大輸出 token 數，取值 1–100000，預設 1024",
+  "i18n_ai_config_max_tokens_invalid": "最大輸出 token 取值为 1–100000",
+  "i18n_ai_config_temperature": "溫度",
+  "i18n_ai_config_temperature_help": "輸出取樣溫度，取值 0–2，預設 0.7（越低越穩定）",
+  "i18n_ai_config_temperature_invalid": "溫度取值為 0–2"
 }

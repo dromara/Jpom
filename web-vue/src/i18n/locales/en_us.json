@@ -3748,5 +3748,22 @@
   "i18n_ai_assistant_stop": "Stop",
   "i18n_ai_assistant_send": "Send",
   "i18n_ai_assistant_send_failed": "Failed to send",
-  "i18n_ai_assistant_stream_interrupted": "Connection interrupted, please try again"
+  "i18n_ai_assistant_stream_interrupted": "Connection interrupted, please try again",
+  "i18n_ai_config_protocol": "Protocol",
+  "i18n_ai_config_protocol_help": "API protocol of the model service: OpenAI compatible (/chat/completions) or Anthropic Messages (/messages)",
+  "i18n_ai_config_protocol_openai": "OpenAI compatible",
+  "i18n_ai_config_protocol_anthropic": "Anthropic Messages",
+  "i18n_ai_config_system_prompt": "System prompt",
+  "i18n_ai_config_system_prompt_help": "Context instruction (system prompt); leave empty to use the built-in default; at most 4000 characters",
+  "i18n_ai_config_system_prompt_placeholder": "Leave empty to use the default prompt",
+  "i18n_ai_config_system_prompt_invalid": "System prompt must not exceed 4000 characters",
+  "i18n_ai_config_history_limit": "Context messages",
+  "i18n_ai_config_history_limit_help": "Number of history messages carried in each conversation (context), 1–100, default 20",
+  "i18n_ai_config_history_limit_invalid": "Context message count must be between 1 and 100",
+  "i18n_ai_config_max_tokens": "Max output tokens",
+  "i18n_ai_config_max_tokens_help": "Maximum output tokens per reply, 1–100000, default 1024",
+  "i18n_ai_config_max_tokens_invalid": "Max output tokens must be between 1 and 100000",
+  "i18n_ai_config_temperature": "Temperature",
+  "i18n_ai_config_temperature_help": "Output sampling temperature, 0–2, default 0.7 (lower is more deterministic)",
+  "i18n_ai_config_temperature_invalid": "Temperature must be between 0 and 2"
 }

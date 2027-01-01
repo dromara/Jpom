@@ -280,6 +280,12 @@
           <a-form-item :label="$t('i18n_ai_config_enabled')" name="enabled" :help="$t('i18n_ai_config_enabled_help')">
             <a-switch v-model:checked="aiConfig.enabled" />
           </a-form-item>
+          <a-form-item :label="$t('i18n_ai_config_protocol')" name="protocol" :help="$t('i18n_ai_config_protocol_help')">
+            <a-select v-model:value="aiConfig.protocol" style="width: 240px">
+              <a-select-option value="openai">{{ $t('i18n_ai_config_protocol_openai') }}</a-select-option>
+              <a-select-option value="anthropic">{{ $t('i18n_ai_config_protocol_anthropic') }}</a-select-option>
+            </a-select>
+          </a-form-item>
           <a-form-item :label="$t('i18n_ai_config_base_url')" name="baseUrl" :help="$t('i18n_ai_config_base_url_help')">
             <a-input
               v-model:value="aiConfig.baseUrl"
@@ -308,6 +314,39 @@
                 }}
               </a-button>
             </a-space>
+          </a-form-item>
+          <a-form-item
+            :label="$t('i18n_ai_config_system_prompt')"
+            name="systemPrompt"
+            :help="$t('i18n_ai_config_system_prompt_help')"
+          >
+            <a-textarea
+              v-model:value="aiConfig.systemPrompt"
+              :auto-size="{ minRows: 2, maxRows: 6 }"
+              :maxlength="4000"
+              :placeholder="$t('i18n_ai_config_system_prompt_placeholder')"
+            />
+          </a-form-item>
+          <a-form-item
+            :label="$t('i18n_ai_config_history_limit')"
+            name="historyLimit"
+            :help="$t('i18n_ai_config_history_limit_help')"
+          >
+            <a-input-number v-model:value="aiConfig.historyLimit" :min="1" :max="100" :precision="0" />
+          </a-form-item>
+          <a-form-item
+            :label="$t('i18n_ai_config_max_tokens')"
+            name="maxTokens"
+            :help="$t('i18n_ai_config_max_tokens_help')"
+          >
+            <a-input-number v-model:value="aiConfig.maxTokens" :min="1" :max="100000" :precision="0" />
+          </a-form-item>
+          <a-form-item
+            :label="$t('i18n_ai_config_temperature')"
+            name="temperature"
+            :help="$t('i18n_ai_config_temperature_help')"
+          >
+            <a-input-number v-model:value="aiConfig.temperature" :min="0" :max="2" :step="0.1" />
           </a-form-item>
           <a-form-item
             :label="$t('i18n_ai_config_rate_limit')"
@@ -393,6 +432,11 @@ export default {
         apiKey: '',
         apiKeyConfigured: false,
         clearApiKey: false,
+        protocol: 'openai',
+        systemPrompt: '',
+        historyLimit: 20,
+        maxTokens: 1024,
+        temperature: 0.7,
         rateLimitPerMinute: 20
       },
       aiConfigLoading: false,
@@ -401,6 +445,19 @@ export default {
       aiConfigRules: {
         baseUrl: [{ validator: this.validateAiBaseUrl, trigger: 'blur' }],
         model: [{ max: 200, message: this.$t('i18n_ai_config_model_invalid'), trigger: 'blur' }],
+        systemPrompt: [{ max: 4000, message: this.$t('i18n_ai_config_system_prompt_invalid'), trigger: 'blur' }],
+        historyLimit: [
+          { required: true, message: this.$t('i18n_ai_config_history_limit_invalid'), trigger: 'change' },
+          { type: 'number', min: 1, max: 100, message: this.$t('i18n_ai_config_history_limit_invalid'), trigger: 'change' }
+        ],
+        maxTokens: [
+          { required: true, message: this.$t('i18n_ai_config_max_tokens_invalid'), trigger: 'change' },
+          { type: 'number', min: 1, max: 100000, message: this.$t('i18n_ai_config_max_tokens_invalid'), trigger: 'change' }
+        ],
+        temperature: [
+          { required: true, message: this.$t('i18n_ai_config_temperature_invalid'), trigger: 'change' },
+          { type: 'number', min: 0, max: 2, message: this.$t('i18n_ai_config_temperature_invalid'), trigger: 'change' }
+        ],
         rateLimitPerMinute: [
           { required: true, message: this.$t('i18n_ai_config_rate_invalid'), trigger: 'change' },
           { type: 'number', min: 1, max: 600, message: this.$t('i18n_ai_config_rate_invalid'), trigger: 'change' }
@@ -697,6 +754,11 @@ export default {
         apiKey: '',
         apiKeyConfigured: data.apiKeyConfigured === true,
         clearApiKey: false,
+        protocol: data.protocol || 'openai',
+        systemPrompt: data.systemPrompt || '',
+        historyLimit: data.historyLimit || 20,
+        maxTokens: data.maxTokens || 1024,
+        temperature: typeof data.temperature === 'number' ? data.temperature : 0.7,
         rateLimitPerMinute: data.rateLimitPerMinute || 20
       }
     },
@@ -736,10 +798,15 @@ export default {
           this.aiConfigSaving = true
           return saveAiConfig({
             enabled: this.aiConfig.enabled,
+            protocol: this.aiConfig.protocol,
             baseUrl: this.aiConfig.baseUrl,
             model: this.aiConfig.model,
             apiKey: this.aiConfig.apiKey,
             clearApiKey: this.aiConfig.clearApiKey,
+            systemPrompt: this.aiConfig.systemPrompt,
+            historyLimit: this.aiConfig.historyLimit,
+            maxTokens: this.aiConfig.maxTokens,
+            temperature: this.aiConfig.temperature,
             rateLimitPerMinute: this.aiConfig.rateLimitPerMinute
           })
             .then((res) => {

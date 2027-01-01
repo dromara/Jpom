@@ -44,8 +44,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AiChatService {
 
     public static final int MAX_MESSAGE_LENGTH = 4000;
-    public static final int MAX_HISTORY_MESSAGES = 20;
-    private static final String SYSTEM_PROMPT = "你是 Jpom 运维平台内置的「Jpom 助手」。回答简洁、准确，使用与用户相同的语言。";
     private static final long SSE_TIMEOUT_MILLIS = 180_000L;
 
     private final AiChatSessionService sessionService;
@@ -155,7 +153,8 @@ public class AiChatService {
         List<AiChatMessageModel> history = messageService.listBySession(sessionId);
         List<LlmMessage> reversed = new ArrayList<>();
         int count = 0;
-        for (int i = history.size() - 1; i >= 0 && count < MAX_HISTORY_MESSAGES; i--) {
+        int historyLimit = configService.historyLimit();
+        for (int i = history.size() - 1; i >= 0 && count < historyLimit; i--) {
             AiChatMessageModel item = history.get(i);
             if (!StrUtil.equalsAny(item.getRole(), "user", "assistant") || StrUtil.isBlank(item.getContent())) {
                 // 跳过正在生成的助手占位与空回复
@@ -166,7 +165,7 @@ public class AiChatService {
         }
         Collections.reverse(reversed);
         List<LlmMessage> messages = new ArrayList<>(reversed.size() + 1);
-        messages.add(new LlmMessage("system", SYSTEM_PROMPT));
+        messages.add(new LlmMessage("system", configService.systemPrompt()));
         messages.addAll(reversed);
         return messages;
     }

@@ -49,4 +49,29 @@ public class AiConfigModel extends BaseJsonModel {
      * 每用户每分钟最多请求次数
      */
     private Integer rateLimitPerMinute = 20;
+
+    /**
+     * 接口协议：openai（OpenAI 兼容，默认）/ anthropic（Anthropic Messages）
+     */
+    private String protocol = "openai";
+
+    /**
+     * 系统提示词（对话上下文指令），为空时使用内置默认提示词
+     */
+    private String systemPrompt;
+
+    /**
+     * 对话上下文最多携带的历史消息条数
+     */
+    private Integer historyLimit = 20;
+
+    /**
+     * 最大输出 token 数
+     */
+    private Integer maxTokens = 1024;
+
+    /**
+     * 温度（输出采样温度，0–2）
+     */
+    private Double temperature = 0.7d;
 }
