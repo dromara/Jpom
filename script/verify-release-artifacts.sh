@@ -427,6 +427,8 @@ verify_java_artifacts() {
 		local tgz="${parent_dir}/modules/${kind}/target/${kind}-${version}-release.tar.gz"
 		local zip_pkg="${parent_dir}/modules/${kind}/target/${kind}-${version}-release.zip"
 		local member=""
+		# 2.12.1.1 起不能在线升级：发布包必须带手动升级脚本 bin/upgrade.sh（检查 JDK 25、备份、替换脚本与 jar、启动）
+		tar -tzf "$tgz" | grep -qE '(^|/)bin/upgrade\.sh$' || die "${tgz##*/} 中缺少 bin/upgrade.sh（手动升级辅助脚本）"
 		# 优先使用 Assembly 解压出的运行目录（mvn package 后存在），避免重复解压大包；
 		# 否则从 tar.gz 内提取（--downloaded 下载校验场景一致）；tar/zip 内条目可能带 ./ 前缀。
 		if [ -s "${run_dir}/lib/${kind}-${version}.jar" ]; then
