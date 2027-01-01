@@ -16,6 +16,7 @@ import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.ai.llm.LlmMessage;
+import org.dromara.jpom.func.ai.tool.AiBuiltinSkill;
 import org.dromara.jpom.func.ai.model.AiChatMessageModel;
 import org.dromara.jpom.func.ai.model.AiChatSessionModel;
 import org.dromara.jpom.model.user.UserModel;
@@ -165,7 +166,8 @@ public class AiChatService {
         }
         Collections.reverse(reversed);
         List<LlmMessage> messages = new ArrayList<>(reversed.size() + 1);
-        messages.add(new LlmMessage("system", configService.systemPrompt()));
+        // 系统提示词 = 管理员配置的提示词 + 内置官方 skill（能力清单与安全规范）
+        messages.add(new LlmMessage("system", configService.systemPrompt() + "\n\n" + AiBuiltinSkill.text()));
         messages.addAll(reversed);
         return messages;
     }

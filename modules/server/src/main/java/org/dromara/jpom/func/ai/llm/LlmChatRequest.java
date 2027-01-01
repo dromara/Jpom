@@ -14,7 +14,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 模型对话请求。本轮（只读问答）只携带消息列表；工具调用在后续版本扩展，不改变本契约。
+ * 模型对话请求：消息列表 + 当前登录用户上下文（工具调用按该用户权限执行）
  *
  * @author jpom
  * @since 2.12.1.1
@@ -22,12 +22,34 @@ import java.util.List;
 public class LlmChatRequest {
 
     private final List<LlmMessage> messages;
+    private final String userId;
+    private final String workspaceId;
+    private final String sessionId;
 
     public LlmChatRequest(List<LlmMessage> messages) {
+        this(messages, null, null, null);
+    }
+
+    public LlmChatRequest(List<LlmMessage> messages, String userId, String workspaceId, String sessionId) {
         this.messages = Collections.unmodifiableList(new ArrayList<>(messages));
+        this.userId = userId;
+        this.workspaceId = workspaceId;
+        this.sessionId = sessionId;
     }
 
     public List<LlmMessage> getMessages() {
         return messages;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public String getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public String getSessionId() {
+        return sessionId;
     }
 }

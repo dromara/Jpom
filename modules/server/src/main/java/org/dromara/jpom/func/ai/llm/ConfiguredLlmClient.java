@@ -15,40 +15,43 @@ import com.anthropic.models.messages.Model;
 import com.openai.errors.OpenAIServiceException;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.ai.service.AiConfigService;
+import org.dromara.jpom.func.ai.tool.AgentTool;
+import org.dromara.jpom.func.ai.tool.AgentToolCallback;
+import org.dromara.jpom.func.ai.tool.ToolCallContext;
+import org.dromara.jpom.func.ai.tool.ToolRegistry;
+import org.dromara.jpom.func.ai.tool.ToolSupport;
 import org.springframework.ai.anthropic.AnthropicChatModel;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
-import reactor.core.Disposable;
 
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
  * Jpom 助手模型调用实现：基于 Spring AI 2.x 的 {@link ChatModel}（OpenAI 兼容 / Anthropic Messages），
- * 按系统配置（协议、地址、模型、上下文与输出参数）动态构建；协议与供应商差异由 Spring AI 承担。
+ * 按系统配置（协议、地址、模型、上下文与输出参数）动态构建；工具调用（agent loop）按当前登录用户执行。
  * <p>
- * 对外仍是 {@link LlmClient} 契约（AiChatRunner 不感知 Spring AI），错误统一映射为 {@link LlmException}。
+ * 工具：把 {@link org.dromara.jpom.func.ai.tool.AgentTool} 适配为 Spring AI ToolCallback，
+ * 最多 {@value #MAX_TOOL_ROUNDS} 轮工具调用；工具上下文（用户/工作空间）来自服务端登录态，不信任模型传入。
+ * 错误统一映射为 {@link LlmException}（不携带密钥与上游响应原文）。
  *
  * @author jpom
  * @since 2.12.1.1
@@ -57,25 +60,93 @@ import java.util.function.Consumer;
 public class ConfiguredLlmClient implements LlmClient {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(120);
+    private static final int MAX_TOOL_ROUNDS = 4;
 
     private final AiConfigService aiConfigService;
+    private final ToolRegistry toolRegistry;
 
-    public ConfiguredLlmClient(AiConfigService aiConfigService) {
+    public ConfiguredLlmClient(AiConfigService aiConfigService, ToolRegistry toolRegistry) {
         this.aiConfigService = aiConfigService;
+        this.toolRegistry = toolRegistry;
     }
 
     @Override
     public LlmChatResult streamChat(LlmChatRequest request, Consumer<String> onDelta, BooleanSupplier aborted) {
         AiEndpoint endpoint = aiConfigService.requireEndpoint();
-        ChatModel chatModel = createChatModel(endpoint);
-        Prompt prompt = createPrompt(request);
-        return stream(chatModel, prompt, onDelta, aborted);
+        List<Message> messages = createMessages(request.getMessages());
+        ToolCallContext context = new ToolCallContext(request.getUserId(), request.getWorkspaceId(), request.getSessionId());
+        List<ToolCallback> toolCallbacks = createToolCallbacks(context);
+        Map<String, ToolCallback> toolMap = new LinkedHashMap<>();
+        for (ToolCallback toolCallback : toolCallbacks) {
+            toolMap.put(toolCallback.getToolDefinition().name(), toolCallback);
+        }
+        StringBuilder answer = new StringBuilder();
+        String finishReason = null;
+        int round = 0;
+        while (true) {
+            if (round++ > MAX_TOOL_ROUNDS) {
+                throw new LlmException(LlmErrorCode.UPSTREAM_ERROR, I18nMessageUtil.get("i18n.ai_tool_rounds_exceeded.2b7c"));
+            }
+            ChatModel chatModel = createChatModel(endpoint, toolCallbacks);
+            LlmRoundExecutor.RoundResult result = LlmRoundExecutor.streamRound(chatModel, new Prompt(messages), onDelta, aborted);
+            answer.append(result.content);
+            if (result.finishReason != null) {
+                finishReason = result.finishReason;
+            }
+            if (result.aborted) {
+                return new LlmChatResult(answer.toString(), finishReason, true);
+            }
+            if (result.toolCalls.isEmpty()) {
+                return new LlmChatResult(answer.toString(), finishReason, false);
+            }
+            messages.add(AssistantMessage.builder().content(result.content).toolCalls(result.toolCalls).build());
+            List<ToolResponseMessage.ToolResponse> responses = new ArrayList<>();
+            for (AssistantMessage.ToolCall call : result.toolCalls) {
+                responses.add(new ToolResponseMessage.ToolResponse(call.id(), call.name(), executeTool(toolMap, call)));
+            }
+            messages.add(ToolResponseMessage.builder().responses(responses).build());
+        }
+    }
+
+    private List<ToolCallback> createToolCallbacks(ToolCallContext context) {
+        List<ToolCallback> callbacks = new ArrayList<>();
+        for (AgentTool tool : toolRegistry.list()) {
+            callbacks.add(new AgentToolCallback(tool, context));
+        }
+        return callbacks;
+    }
+
+    private static String executeTool(Map<String, ToolCallback> toolMap, AssistantMessage.ToolCall call) {
+        ToolCallback toolCallback = toolMap.get(call.name());
+        if (toolCallback == null) {
+            return ToolSupport.error("未知工具：" + call.name());
+        }
+        try {
+            return toolCallback.call(call.arguments());
+        } catch (Exception e) {
+            return ToolSupport.error("工具执行失败");
+        }
+    }
+
+    private static List<Message> createMessages(List<LlmMessage> source) {
+        List<Message> messages = new ArrayList<>();
+        for (LlmMessage message : source) {
+            String role = StrUtil.nullToEmpty(message.role());
+            if ("system".equalsIgnoreCase(role)) {
+                messages.add(new SystemMessage(message.content()));
+            } else if ("assistant".equalsIgnoreCase(role)) {
+                messages.add(new AssistantMessage(message.content()));
+            } else {
+                messages.add(new UserMessage(message.content()));
+            }
+        }
+        return messages;
     }
 
     /**
-     * 按端点配置构建 Spring AI ChatModel（每次按当前配置构建，协议差异收口在 Spring AI 内）
+     * 按端点配置构建 Spring AI ChatModel（协议差异收口在 Spring AI 内）
      */
-    static ChatModel createChatModel(AiEndpoint endpoint) {
+    static ChatModel createChatModel(AiEndpoint endpoint, List<ToolCallback> toolCallbacks) {
         LlmProtocol protocol = endpoint.protocol() == null ? LlmProtocol.OPENAI_COMPAT : endpoint.protocol();
         if (protocol == LlmProtocol.ANTHROPIC) {
             AnthropicChatOptions.Builder builder = AnthropicChatOptions.builder();
@@ -87,6 +158,9 @@ public class ConfiguredLlmClient implements LlmClient {
             }
             if (endpoint.temperature() != null) {
                 builder.temperature(endpoint.temperature());
+            }
+            if (!toolCallbacks.isEmpty()) {
+                builder.toolCallbacks(toolCallbacks);
             }
             builder.timeout(REQUEST_TIMEOUT).maxRetries(0);
             return AnthropicChatModel.builder().options(builder.build()).build();
@@ -101,83 +175,11 @@ public class ConfiguredLlmClient implements LlmClient {
         if (endpoint.temperature() != null) {
             builder.temperature(endpoint.temperature());
         }
+        if (!toolCallbacks.isEmpty()) {
+            builder.toolCallbacks(toolCallbacks);
+        }
         builder.timeout(REQUEST_TIMEOUT).maxRetries(0);
         return OpenAiChatModel.builder().options(builder.build()).build();
-    }
-
-    private static Prompt createPrompt(LlmChatRequest request) {
-        List<Message> messages = new ArrayList<>();
-        for (LlmMessage message : request.getMessages()) {
-            String role = StrUtil.nullToEmpty(message.role());
-            if ("system".equalsIgnoreCase(role)) {
-                messages.add(new SystemMessage(message.content()));
-            } else if ("assistant".equalsIgnoreCase(role)) {
-                messages.add(new AssistantMessage(message.content()));
-            } else {
-                messages.add(new UserMessage(message.content()));
-            }
-        }
-        return new Prompt(messages);
-    }
-
-    /**
-     * 订阅 Spring AI 的流式回复（Flux<ChatResponse>），逐段回调并支持中止
-     */
-    static LlmChatResult stream(ChatModel chatModel, Prompt prompt, Consumer<String> onDelta, BooleanSupplier aborted) {
-        StringBuilder content = new StringBuilder();
-        String[] finishReason = new String[1];
-        AtomicBoolean abortedFlag = new AtomicBoolean(false);
-        AtomicReference<Throwable> error = new AtomicReference<>();
-        CountDownLatch latch = new CountDownLatch(1);
-        Disposable[] disposable = new Disposable[1];
-        disposable[0] = chatModel.stream(prompt).subscribe(response -> collect(response, content, onDelta, finishReason),
-            throwable -> {
-                error.set(throwable);
-                latch.countDown();
-            }, latch::countDown);
-        try {
-            while (!latch.await(100, TimeUnit.MILLISECONDS)) {
-                if (aborted.getAsBoolean()) {
-                    abortedFlag.set(true);
-                    dispose(disposable[0]);
-                    break;
-                }
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            abortedFlag.set(true);
-            dispose(disposable[0]);
-        }
-        if (error.get() != null && !abortedFlag.get()) {
-            throw mapException(error.get());
-        }
-        return new LlmChatResult(content.toString(), finishReason[0], abortedFlag.get());
-    }
-
-    private static void dispose(Disposable disposable) {
-        if (disposable != null) {
-            disposable.dispose();
-        }
-    }
-
-    private static void collect(ChatResponse response, StringBuilder content, Consumer<String> onDelta, String[] finishReason) {
-        if (response == null) {
-            return;
-        }
-        Generation result = response.getResult();
-        if (result == null) {
-            return;
-        }
-        AssistantMessage output = result.getOutput();
-        String text = output == null ? null : output.getText();
-        if (StrUtil.isNotEmpty(text)) {
-            content.append(text);
-            onDelta.accept(text);
-        }
-        ChatGenerationMetadata metadata = result.getMetadata();
-        if (metadata != null && StrUtil.isNotBlank(metadata.getFinishReason())) {
-            finishReason[0] = metadata.getFinishReason();
-        }
     }
 
     /**

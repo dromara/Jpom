@@ -72,7 +72,8 @@ public class AiChatRunner {
         String errorMsg = null;
         try {
             this.sendEvent(running.getEmitter(), "start", startData(running));
-            LlmChatResult result = llmClient.streamChat(new LlmChatRequest(llmMessages), delta -> {
+            LlmChatRequest chatRequest = new LlmChatRequest(llmMessages, running.getUser().getId(), running.getWorkspaceId(), running.getSessionId());
+            LlmChatResult result = llmClient.streamChat(chatRequest, delta -> {
                 content.append(delta);
                 if (!this.sendEvent(running.getEmitter(), "chunk", chunkData(delta))) {
                     running.abort();
