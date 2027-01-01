@@ -1,0 +1,47 @@
+/*
+ * Copyright (c) 2019 Of Him Code Technology Studio
+ * Jpom is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ * 			http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+package org.dromara.jpom.func.ai.model;
+
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import org.dromara.jpom.db.TableName;
+import org.dromara.jpom.model.BaseDbModel;
+
+/**
+ * Jpom 助手会话
+ *
+ * @author jpom
+ * @since 2.12.1.1
+ */
+@EqualsAndHashCode(callSuper = true)
+@Data
+@TableName(value = "AI_CHAT_SESSION", nameKey = "i18n.ai_chat_session.3f9a")
+public class AiChatSessionModel extends BaseDbModel {
+
+    /**
+     * 所属用户ID
+     */
+    private String userId;
+
+    /**
+     * 会话标题（取首条用户消息截断）
+     */
+    private String title;
+
+    /**
+     * 会话使用的模型名称
+     */
+    private String model;
+
+    /**
+     * 最近一条消息时间（毫秒）
+     */
+    private Long lastMessageTime;
+}

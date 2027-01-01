@@ -18,6 +18,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverManager;
@@ -78,7 +79,7 @@ class H2LegacyMigrationTest {
             if (in == null) {
                 throw new IllegalStateException("缺少旧版 h2 驱动资源 h2-legacy/h2-2.1.214.jar");
             }
-            Files.copy(in, jar, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(in, jar, StandardCopyOption.REPLACE_EXISTING);
         }
         try (URLClassLoader loader = new URLClassLoader(new URL[]{jar.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
             Driver driver = (Driver) loader.loadClass("org.h2.Driver").getDeclaredConstructor().newInstance();

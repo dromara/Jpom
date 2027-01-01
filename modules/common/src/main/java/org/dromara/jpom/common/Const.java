@@ -102,5 +102,6 @@ public class Const {
     /**
      * 隐私变量关键词（避免在日志中出现）
      */
-    public static final String[] PRIVACY_VARIABLE_KEYWORDS = new String[]{"pwd", "pass", "password", "token"};
+    // apiKey、secret 同样按隐私值处理：操作日志与构建环境变量输出中统一脱敏
+    public static final String[] PRIVACY_VARIABLE_KEYWORDS = new String[]{"pwd", "pass", "password", "token", "apikey", "secret"};
 }

@@ -12,6 +12,10 @@
 6. 【web-vue】调整 前端依赖到最新大版本（Vite 8、ESLint 10、Pinia 4、Vue Router 5、xterm 6 等）
 7. 【agent-go】调整 Go 插件端依赖到最新（go 1.26）
 
+### 🐣 新增功能
+
+1. 【server】【web-vue】新增 Jpom 助手（只读问答）：模型配置、流式对话、历史会话、权限点与审计
+
 ### ⚠️ 升级说明
 
 - **影响范围**：2.12.1.1 起运行环境改为 JDK 25，服务端与 Java 插件端都需安装 JDK 25；服务端与 Java 插件端的依赖整体升级（Spring Boot 4.2 / Jakarta EE 11 / Jackson 3）；前端依赖整体升级（界面行为与路由不变）；**内置 H2 库升级到 2.5.252：旧版本（2.1.x 文件格式）的 `data/db/Server.mv.db` 会在首次启动时自动迁移**（先备份到 `data/db/backup-legacy-<时间>/`，导出→导入→逐表校验→替换，失败自动保留原库不动）；MySQL/MariaDB/PostgreSQL/达梦无变化。

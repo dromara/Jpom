@@ -15,6 +15,12 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 import org.springframework.web.filter.CharacterEncodingFilter;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
 /**
  * 响应编码兜底配置（服务端与插件端共用，组件扫描自动生效）。
  * <p>
@@ -76,7 +82,7 @@ public class EncodingConfiguration {
     /** 显式关闭（enabled=false）时使用的空过滤器：不改变请求/响应编码，也不注册为编码过滤器行为。 */
     static class DisabledCharacterEncodingFilter extends CharacterEncodingFilter {
         @Override
-        protected void doFilterInternal(jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response, jakarta.servlet.FilterChain filterChain) throws jakarta.servlet.ServletException, java.io.IOException {
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
             filterChain.doFilter(request, response);
         }
     }

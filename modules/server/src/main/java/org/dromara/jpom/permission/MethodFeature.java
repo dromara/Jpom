@@ -33,6 +33,10 @@ public enum MethodFeature {
     UPLOAD(() -> I18nMessageUtil.get("i18n.upload_action.d5a7")),
     EXECUTE(() -> I18nMessageUtil.get("i18n.execute.1a6a")),
     REMOTE_DOWNLOAD(() -> I18nMessageUtil.get("i18n.download_remote_file.ae84")),
+    /**
+     * Jpom 助手对话（按工作空间单独授权；可在权限组里单独勾选）
+     */
+    AI_CHAT(() -> I18nMessageUtil.get("i18n.ai_chat_operation.d4c7")),
     ;
 
     private final Supplier<String> name;

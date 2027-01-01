@@ -1,0 +1,3 @@
+indexType,tableName,name,field
+ADD,AI_CHAT_SESSION,AI_SESSION_USER,userId
+ADD,AI_CHAT_MESSAGE,AI_MESSAGE_SESSION,sessionId

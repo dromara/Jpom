@@ -11,6 +11,7 @@
 -->
 <template>
   <div class="user-header">
+    <ai-assistant />
     <a-button-group>
       <!-- 工作空间信息 -->
       <a-button v-if="mode === 'normal'" type="dashed" class="workspace jpom-workspace btn-group-item">
@@ -530,6 +531,7 @@ import sha1 from 'js-sha1'
 import { itemGroupBy } from '@/utils/const'
 import { MFA_APP_TIP_ARRAY } from '@/utils/const-i18n'
 import UserLog from './user-log.vue'
+import AiAssistant from '@/components/ai-assistant/index.vue'
 import { mapState } from 'pinia'
 import { useUserStore } from '@/stores/user'
 import { useAppStore } from '@/stores/app'
@@ -538,7 +540,8 @@ import { supportLang } from '@/i18n'
 import { useAllMenuStore } from '@/stores/menu2'
 export default {
   components: {
-    UserLog
+    UserLog,
+    AiAssistant
   },
   inject: ['reload'],
   props: {
@@ -1120,6 +1123,11 @@ export default {
 }
 </script>
 <style scoped>
+.user-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .btn-group-item {
   padding: 0 5px;
 }

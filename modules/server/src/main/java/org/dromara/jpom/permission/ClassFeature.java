@@ -161,6 +161,11 @@ public enum ClassFeature {
     NODE_UPGRADE(() -> I18nMessageUtil.get("i18n.node_online_upgrade.f144"), ClassFeature.NODE),
 
 
+    /**
+     * Jpom 助手（系统内 AI 问答）
+     */
+    AI_CHAT(() -> I18nMessageUtil.get("i18n.ai_assistant.5e1d")),
+
 //	PROJECT_RECOVER("项目回收", ClassFeature.NODE),
 
     ;
