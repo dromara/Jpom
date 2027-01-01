@@ -42,8 +42,10 @@
         <!-- 编译/运行基线：JDK 25。Spring Boot 4.2 要求 Java 17–27，官方对 17/21/25 三个 LTS 完整测试，取 25 以减少后续再迁一次 -->
         <java.version>25</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!--当前程序兼容 jpom 最新版本号：2.11.14 起才支持 tar.gz 发布包（zip 已下线）-->
-        <jpom-min-version>2.11.14</jpom-min-version>
+        <!-- 在线升级最低兼容版本：2.12.1.1 起运行环境要求 JDK 25，旧版本（JDK 8）在线换包重启后无法启动，
+             故低于 2.12.1.1 的实例一律拒绝在线升级与上传程序包（JpomManifest#checkJpomJar 校验 Jpom-Min-Version），
+             须手工安装 JDK 25 并替换程序包；2.12.1.1 起可恢复在线升级 -->
+        <jpom-min-version>2.12.1.1</jpom-min-version>
 
         <!-- 跳过测试 -->
         <skipTests>true</skipTests>
@@ -58,7 +60,7 @@
              （旧版驱动 SCRIPT 导出 → 新版 RUNSCRIPT 导入，含备份/校验/回滚），见 H2StorageServiceImpl。
              不再在本文件覆盖 h2.version。 -->
         <!-- 以下为 Boot 4.2.1 BOM 托管但 Central 已有更新补丁的依赖，按「最新稳定」原则显式覆盖；
-             逐项经过编译/单测/回归验证，见 archive/2026-12-jdk25-upgrade/dependency-audit-2026-12-31.md。 -->
+             逐项经过编译/单测/回归验证后保留覆盖版本。 -->
         <logback.version>1.6.10</logback.version>
         <commons-codec.version>1.23.0</commons-codec.version>
         <mariadb.version>4.0.0</mariadb.version>
