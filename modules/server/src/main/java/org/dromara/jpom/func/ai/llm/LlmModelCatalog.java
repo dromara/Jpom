@@ -211,11 +211,11 @@ public final class LlmModelCatalog {
     }
 
     private static LlmException mapHttpError(int status) {
-        if (status == 401 || status == 403) {
-            return new LlmException(LlmErrorCode.AUTH_FAILED, I18nMessageUtil.get("i18n.ai_chat_auth_failed.9a2d"));
-        }
-        if (status == 404) {
-            return new LlmException(LlmErrorCode.NOT_FOUND, I18nMessageUtil.get("i18n.ai_chat_not_found.b8e6"));
+        // 模型列表接口不是所有兼容服务都提供（如火山方舟 Agent Plan 的 /models 返回 401/404）：
+        // 不能直接按鉴权失败提示，否则用户会误以为 Key 无效，实际对话接口可用。
+        if (status == 401 || status == 403 || status == 404 || status == 405) {
+            return new LlmException(LlmErrorCode.AUTH_FAILED,
+                StrUtil.format(I18nMessageUtil.get("i18n.ai_models_list_unsupported.c7a1"), status));
         }
         if (status == 429) {
             return new LlmException(LlmErrorCode.RATE_LIMITED, I18nMessageUtil.get("i18n.ai_chat_rate_limited.5f7c"));
