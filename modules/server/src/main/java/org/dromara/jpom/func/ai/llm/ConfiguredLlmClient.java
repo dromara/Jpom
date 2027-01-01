@@ -10,11 +10,13 @@
 package org.dromara.jpom.func.ai.llm;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.core.date.SystemClock;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.messages.Model;
 import com.openai.errors.OpenAIServiceException;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.ai.service.AiConfigService;
+import org.dromara.jpom.func.ai.service.AiToolAuditService;
 import org.dromara.jpom.func.ai.tool.AgentTool;
 import org.dromara.jpom.func.ai.tool.AgentToolCallback;
 import org.dromara.jpom.func.ai.tool.ToolCallContext;
@@ -64,10 +66,12 @@ public class ConfiguredLlmClient implements LlmClient {
 
     private final AiConfigService aiConfigService;
     private final ToolRegistry toolRegistry;
+    private final AiToolAuditService toolAuditService;
 
-    public ConfiguredLlmClient(AiConfigService aiConfigService, ToolRegistry toolRegistry) {
+    public ConfiguredLlmClient(AiConfigService aiConfigService, ToolRegistry toolRegistry, AiToolAuditService toolAuditService) {
         this.aiConfigService = aiConfigService;
         this.toolRegistry = toolRegistry;
+        this.toolAuditService = toolAuditService;
     }
 
     @Override
@@ -82,11 +86,8 @@ public class ConfiguredLlmClient implements LlmClient {
         }
         StringBuilder answer = new StringBuilder();
         String finishReason = null;
-        int round = 0;
+        int toolRounds = 0;
         while (true) {
-            if (round++ > MAX_TOOL_ROUNDS) {
-                throw new LlmException(LlmErrorCode.UPSTREAM_ERROR, I18nMessageUtil.get("i18n.ai_tool_rounds_exceeded.2b7c"));
-            }
             ChatModel chatModel = createChatModel(endpoint, toolCallbacks);
             LlmRoundExecutor.RoundResult result = LlmRoundExecutor.streamRound(chatModel, new Prompt(messages), onDelta, aborted);
             answer.append(result.content);
@@ -99,10 +100,14 @@ public class ConfiguredLlmClient implements LlmClient {
             if (result.toolCalls.isEmpty()) {
                 return new LlmChatResult(answer.toString(), finishReason, false);
             }
+            toolRounds++;
+            if (toolRounds > MAX_TOOL_ROUNDS) {
+                throw new LlmException(LlmErrorCode.UPSTREAM_ERROR, I18nMessageUtil.get("i18n.ai_tool_rounds_exceeded.2b7c"));
+            }
             messages.add(AssistantMessage.builder().content(result.content).toolCalls(result.toolCalls).build());
             List<ToolResponseMessage.ToolResponse> responses = new ArrayList<>();
             for (AssistantMessage.ToolCall call : result.toolCalls) {
-                responses.add(new ToolResponseMessage.ToolResponse(call.id(), call.name(), executeTool(toolMap, call)));
+                responses.add(new ToolResponseMessage.ToolResponse(call.id(), call.name(), executeTool(toolMap, call, context)));
             }
             messages.add(ToolResponseMessage.builder().responses(responses).build());
         }
@@ -116,16 +121,27 @@ public class ConfiguredLlmClient implements LlmClient {
         return callbacks;
     }
 
-    private static String executeTool(Map<String, ToolCallback> toolMap, AssistantMessage.ToolCall call) {
+    private String executeTool(Map<String, ToolCallback> toolMap, AssistantMessage.ToolCall call, ToolCallContext context) {
+        long start = SystemClock.now();
+        String result;
+        String status = "success";
         ToolCallback toolCallback = toolMap.get(call.name());
         if (toolCallback == null) {
-            return ToolSupport.error("未知工具：" + call.name());
+            result = ToolSupport.error("未知工具：" + call.name());
+            status = "failed";
+        } else {
+            try {
+                result = toolCallback.call(call.arguments());
+                if (result != null && result.contains("\"ok\":false")) {
+                    status = "failed";
+                }
+            } catch (Exception e) {
+                result = ToolSupport.error("工具执行失败");
+                status = "failed";
+            }
         }
-        try {
-            return toolCallback.call(call.arguments());
-        } catch (Exception e) {
-            return ToolSupport.error("工具执行失败");
-        }
+        toolAuditService.record(context, call.name(), status, SystemClock.now() - start);
+        return result;
     }
 
     private static List<Message> createMessages(List<LlmMessage> source) {

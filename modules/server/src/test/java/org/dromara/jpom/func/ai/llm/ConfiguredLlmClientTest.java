@@ -13,6 +13,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.alibaba.fastjson2.JSONObject;
 import org.dromara.jpom.func.ai.service.AiConfigService;
+import org.dromara.jpom.func.ai.service.AiToolAuditService;
 import org.dromara.jpom.func.ai.tool.AgentTool;
 import org.dromara.jpom.func.ai.tool.ToolCallContext;
 import org.dromara.jpom.func.ai.tool.ToolRegistry;
@@ -97,7 +98,7 @@ public class ConfiguredLlmClientTest {
     private static LlmClient client(AiEndpoint endpoint) {
         AiConfigService configService = Mockito.mock(AiConfigService.class);
         Mockito.when(configService.requireEndpoint()).thenReturn(endpoint);
-        return new ConfiguredLlmClient(configService, new ToolRegistry(Collections.emptyList()));
+        return new ConfiguredLlmClient(configService, new ToolRegistry(Collections.emptyList()), Mockito.mock(AiToolAuditService.class));
     }
 
     @Test
@@ -252,7 +253,7 @@ public class ConfiguredLlmClientTest {
         };
         AiConfigService configService = Mockito.mock(AiConfigService.class);
         Mockito.when(configService.requireEndpoint()).thenReturn(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d));
-        LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.singletonList(tool)));
+        LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.singletonList(tool)), Mockito.mock(AiToolAuditService.class));
         List<String> deltas = new ArrayList<>();
         LlmChatRequest request = new LlmChatRequest(Arrays.asList(new LlmMessage("user", "查询")), "user-u1", "WS1", "session-s1");
         LlmChatResult result = client.streamChat(request, deltas::add, () -> false);
@@ -261,6 +262,49 @@ public class ConfiguredLlmClientTest {
         Assertions.assertEquals("WS1", seenWorkspace.get());
         Assertions.assertEquals(2, counter.get());
         Assertions.assertTrue(secondBody.get().contains("tool-result") || secondBody.get().contains("工具结果") || secondBody.get().contains("probe_tool"), "second body: " + secondBody.get());
+    }
+
+    @Test
+    public void testToolRoundsLimit() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        String base = start(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            calls.incrementAndGet();
+            String toolChunk = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"demo-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"probe_tool\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}";
+            String doneChunk = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"demo-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}";
+            writeSse(exchange, toolChunk, doneChunk, "data: [DONE]");
+        });
+        AtomicInteger invoked = new AtomicInteger();
+        AgentTool tool = new AgentTool() {
+            @Override
+            public String name() {
+                return "probe_tool";
+            }
+
+            @Override
+            public String description() {
+                return "probe tool";
+            }
+
+            @Override
+            public String inputSchema() {
+                return "{\"type\":\"object\",\"properties\":{}}";
+            }
+
+            @Override
+            public String execute(ToolCallContext context, JSONObject arguments) {
+                invoked.incrementAndGet();
+                return "{\"ok\":true,\"data\":{}}";
+            }
+        };
+        AiConfigService configService = Mockito.mock(AiConfigService.class);
+        Mockito.when(configService.requireEndpoint()).thenReturn(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d));
+        LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.singletonList(tool)), Mockito.mock(AiToolAuditService.class));
+        LlmChatRequest request = new LlmChatRequest(Arrays.asList(new LlmMessage("user", "hi")), "user-u1", "WS1", "session-s1");
+        Assertions.assertThrows(LlmException.class, () -> client.streamChat(request, delta -> {
+        }, () -> false));
+        Assertions.assertEquals(4, invoked.get());
+        Assertions.assertEquals(5, calls.get());
     }
 
     @Test

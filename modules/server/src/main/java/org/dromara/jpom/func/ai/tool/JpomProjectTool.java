@@ -72,11 +72,9 @@ public class JpomProjectTool implements AgentTool {
         }
         if (StrUtil.isNotBlank(nodeId)) {
             NodeModel node = nodeService.getByKey(nodeId);
-            if (node == null) {
-                return ToolSupport.error("节点不存在：" + nodeId);
-            }
-            if (!toolSupport.canAccessWorkspace(user, node.getWorkspaceId())) {
-                return ToolSupport.error("无权限访问该节点：" + nodeId);
+            if (node == null || !toolSupport.canAccessWorkspace(user, node.getWorkspaceId())) {
+                // 不区分「节点不存在」与「无权限」，避免泄露对象是否存在
+                return ToolSupport.error("无权限访问该节点或节点不存在：" + nodeId);
             }
             if (StrUtil.isNotBlank(workspaceId) && !StrUtil.equals(workspaceId, node.getWorkspaceId())) {
                 return ToolSupport.error("节点不属于指定工作空间：" + nodeId);
