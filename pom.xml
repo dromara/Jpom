@@ -82,6 +82,7 @@
         <trilead.version>1.0.0-build222</trilead.version>
         <svnkit.version>1.10.11</svnkit.version>
         <dameng.version>8.1.1.49</dameng.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
     </properties>
     <dependencies>
         <!-- 测试框架：JUnit Jupiter（版本由 spring-boot-dependencies 托管） -->
@@ -219,6 +220,13 @@
                 <groupId>com.dameng</groupId>
                 <artifactId>Dm8JdbcDriver18</artifactId>
                 <version>${dameng.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>

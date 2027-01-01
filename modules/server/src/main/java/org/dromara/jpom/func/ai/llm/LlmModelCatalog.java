@@ -13,16 +13,25 @@ import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.ProxySelector;
+import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 按协议拉取模型服务的可用模型列表：
+ * 按协议拉取模型服务的可用模型列表（模型发现，Spring AI 未提供统一接口，走各协议的标准 REST）：
  * <ul>
  *     <li>OpenAI 兼容：{@code GET {baseUrl}/models}（{@code Authorization: Bearer <apiKey>}），取 {@code data[].id} 或 {@code models[].id}；</li>
  *     <li>Anthropic：{@code GET {baseUrl}/models?limit=1000}（{@code x-api-key} + {@code anthropic-version}），按 {@code has_more}/{@code last_id} 翻页。</li>
@@ -31,11 +40,14 @@ import java.util.List;
  * @author jpom
  * @since 2.12.1.1
  */
+@Slf4j
 public final class LlmModelCatalog {
 
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final String ANTHROPIC_VERSION = "2023-06-01";
     private static final int ANTHROPIC_PAGE_LIMIT = 1000;
     private static final int MAX_PAGES = 5;
+    private static final int ERROR_BODY_LIMIT = 4096;
 
     private LlmModelCatalog() {
     }
@@ -48,11 +60,6 @@ public final class LlmModelCatalog {
 
     /**
      * 拉取模型列表
-     *
-     * @param protocol 接口协议
-     * @param baseUrl  接口地址
-     * @param apiKey   API Key 明文
-     * @return 模型列表（按上游返回顺序）
      */
     public static List<LlmModelItem> list(LlmProtocol protocol, String baseUrl, String apiKey) {
         if (protocol == LlmProtocol.ANTHROPIC) {
@@ -62,10 +69,10 @@ public final class LlmModelCatalog {
     }
 
     private static List<LlmModelItem> listOpenAi(String baseUrl, String apiKey) {
-        HttpRequest request = LlmHttpSupport.getJsonRequest(modelsUrl(baseUrl))
+        HttpRequest request = getJsonRequest(modelsUrl(baseUrl))
             .header("Authorization", "Bearer " + apiKey)
             .build();
-        JSONArray array = extractArray(LlmHttpSupport.getText(request));
+        JSONArray array = extractArray(getText(request));
         List<LlmModelItem> items = new ArrayList<>();
         if (array == null) {
             return items;
@@ -92,11 +99,11 @@ public final class LlmModelCatalog {
             if (StrUtil.isNotBlank(afterId)) {
                 url.append("&after_id=").append(URLEncoder.encode(afterId, StandardCharsets.UTF_8));
             }
-            HttpRequest request = LlmHttpSupport.getJsonRequest(url.toString())
+            HttpRequest request = getJsonRequest(url.toString())
                 .header("x-api-key", apiKey)
                 .header("anthropic-version", ANTHROPIC_VERSION)
                 .build();
-            JSONObject json = parseObject(LlmHttpSupport.getText(request));
+            JSONObject json = parseObject(getText(request));
             if (json == null) {
                 break;
             }
@@ -156,5 +163,63 @@ public final class LlmModelCatalog {
             return url;
         }
         return url + "/models";
+    }
+
+    private static HttpRequest.Builder getJsonRequest(String url) {
+        return HttpRequest.newBuilder(URI.create(url))
+            .timeout(REQUEST_TIMEOUT)
+            .header("Accept", "application/json")
+            .GET();
+    }
+
+    private static String getText(HttpRequest request) {
+        try {
+            HttpResponse<InputStream> response = newHttpClient().send(request, HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            if (status != 200) {
+                try (InputStream ignored = response.body()) {
+                    ignored.readNBytes(ERROR_BODY_LIMIT);
+                }
+                log.warn("ai model list upstream returned http status={}", status);
+                throw mapHttpError(status);
+            }
+            try (InputStream body = response.body()) {
+                return new String(body.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (LlmException e) {
+            throw e;
+        } catch (HttpTimeoutException e) {
+            throw new LlmException(LlmErrorCode.TIMEOUT, I18nMessageUtil.get("i18n.ai_chat_timeout.2f6a"), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new LlmException(LlmErrorCode.NETWORK_ERROR, I18nMessageUtil.get("i18n.ai_chat_network_error.e4d9"), e);
+        } catch (IOException e) {
+            throw new LlmException(LlmErrorCode.NETWORK_ERROR, I18nMessageUtil.get("i18n.ai_chat_network_error.e4d9"), e);
+        }
+    }
+
+    private static HttpClient newHttpClient() {
+        HttpClient.Builder builder = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NORMAL);
+        ProxySelector proxySelector = ProxySelector.getDefault();
+        if (proxySelector != null) {
+            builder.proxy(proxySelector);
+        }
+        return builder.build();
+    }
+
+    private static LlmException mapHttpError(int status) {
+        if (status == 401 || status == 403) {
+            return new LlmException(LlmErrorCode.AUTH_FAILED, I18nMessageUtil.get("i18n.ai_chat_auth_failed.9a2d"));
+        }
+        if (status == 404) {
+            return new LlmException(LlmErrorCode.NOT_FOUND, I18nMessageUtil.get("i18n.ai_chat_not_found.b8e6"));
+        }
+        if (status == 429) {
+            return new LlmException(LlmErrorCode.RATE_LIMITED, I18nMessageUtil.get("i18n.ai_chat_rate_limited.5f7c"));
+        }
+        return new LlmException(LlmErrorCode.UPSTREAM_ERROR, StrUtil.format(I18nMessageUtil.get("i18n.ai_chat_upstream_error.3d1a"), status));
     }
 }
