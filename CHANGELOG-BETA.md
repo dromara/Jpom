@@ -2,10 +2,6 @@
 
 ## 2.12.1.1-beta
 
-### 🐣 新增功能
-
-1. 【server】【agent-java】新增 手动升级脚本 `bin/upgrade.sh`：检查 JDK 25 与旧配置键、备份、替换脚本与 jar 并启动
-
 ### ⚙️ 升级依赖
 
 1. 【server】【agent】支持 JDK 25 运行环境（Spring Boot 4.2），低于 JDK 25 无法启动
@@ -19,8 +15,8 @@
 ### ⚠️ 升级说明
 
 - **影响范围**：2.12.1.1 起运行环境改为 JDK 25，服务端与 Java 插件端都需安装 JDK 25；服务端与 Java 插件端的依赖整体升级（Spring Boot 4.2 / Jakarta EE 11 / Jackson 3）；前端依赖整体升级（界面行为与路由不变）；**内置 H2 库升级到 2.5.252：旧版本（2.1.x 文件格式）的 `data/db/Server.mv.db` 会在首次启动时自动迁移**（先备份到 `data/db/backup-legacy-<时间>/`，导出→导入→逐表校验→替换，失败自动保留原库不动）；MySQL/MariaDB/PostgreSQL/达梦无变化。
-- **在线升级**：本版本**不能在线升级**——低于 2.12.1.1 的实例点在线升级或上传程序包会被拒绝；装好 JDK 25 并升级到 2.12.1.1 后可继续在线升级。
-- **升级方式**：服务端与所有 Java 插件端节点先装 JDK 25 并让 `JAVA_HOME`/`PATH` 指向它，再用新版发布包 `bin/upgrade.sh --install-dir <安装目录>` 检查、加 `--apply` 自动完成备份、替换启动脚本与 jar、修正配置键并启动；也可按版本差异页手工替换。
+- **在线升级**：本版本**不能在线升级**（低于 2.12.1.1 的实例点在线升级或上传程序包会被拒绝）；按文档装配好 JDK 25 升级后可恢复在线升级。
+- **升级方式**：服务端与所有 Java 插件端节点先安装 JDK 25；按文档站「2.11.x 升级到 2.12.x」操作，Linux 可执行升级脚本 `upgrade2.11.x.sh` 一键完成（校验、备份、替换脚本与 jar、迁移配置、启动），Windows 按文档手动步骤。
 - **启动脚本**：`bin/Server.sh`、`bin/Agent.sh` 增加 JDK 25 校验、移除失效的 JVM 参数，须与 jar 一起替换（只换 jar 启动不了）。
 - **配置键**：`server.max-http-header-size` 改为 `server.max-http-request-header-size`；`conf/application.yml` 含 `spring.profiles` 必须删除（否则启动失败）；`server.servlet.encoding.*` 旧键仍兼容读取。
 - **最低版本**：提升为 `2.12.1.1`（`jpom-min-version` 由 2.11.14 抬到 2.12.1.1）：低于该版本不能在线升级，提示「当前程序版本 X 新版程序最低兼容 2.12.1.1 不能直接升级」。
