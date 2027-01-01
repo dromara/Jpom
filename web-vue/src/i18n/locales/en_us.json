@@ -3718,7 +3718,7 @@
   "i18n_ai_config_base_url_invalid": "The model endpoint must start with http:// or https:// and be at most 500 characters",
   "i18n_ai_config_model": "Model name",
   "i18n_ai_config_model_placeholder": "e.g. gpt-4o-mini",
-  "i18n_ai_config_model_help": "Model name, at most 200 characters",
+  "i18n_ai_config_model_help": "Model name, at most 200 characters; click \"Fetch models\" to load the available models from the model service using the selected protocol (OpenAI compatible GET /models, Anthropic GET /models), or type it manually",
   "i18n_ai_config_model_invalid": "The model name must be at most 200 characters",
   "i18n_ai_config_api_key": "API Key",
   "i18n_ai_config_api_key_placeholder": "Enter the API Key",
@@ -3765,5 +3765,8 @@
   "i18n_ai_config_max_tokens_invalid": "Max output tokens must be between 1 and 100000",
   "i18n_ai_config_temperature": "Temperature",
   "i18n_ai_config_temperature_help": "Output sampling temperature, 0–2, default 0.7 (lower is more deterministic)",
-  "i18n_ai_config_temperature_invalid": "Temperature must be between 0 and 2"
+  "i18n_ai_config_temperature_invalid": "Temperature must be between 0 and 2",
+  "i18n_ai_config_model_fetch": "Fetch models",
+  "i18n_ai_config_model_fetch_ok": "{count} models fetched",
+  "i18n_ai_config_model_fetch_empty": "The model service returned no available models"
 }

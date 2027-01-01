@@ -3718,7 +3718,7 @@
   "i18n_ai_config_base_url_invalid": "模型地址需以 http:// 或 https:// 開頭，且不超過 500 個字元",
   "i18n_ai_config_model": "模型名稱",
   "i18n_ai_config_model_placeholder": "例如 gpt-4o-mini",
-  "i18n_ai_config_model_help": "模型名稱，最多 200 個字元",
+  "i18n_ai_config_model_help": "模型名稱，最多 200 個字元；可點「拉取模型」依目前協定自動取得（OpenAI 相容 GET /models，Anthropic GET /models），也可手動填寫",
   "i18n_ai_config_model_invalid": "模型名稱不超過 200 個字元",
   "i18n_ai_config_api_key": "API Key",
   "i18n_ai_config_api_key_placeholder": "請輸入 API Key",
@@ -3765,5 +3765,8 @@
   "i18n_ai_config_max_tokens_invalid": "最大輸出 token 取值為 1–100000",
   "i18n_ai_config_temperature": "溫度",
   "i18n_ai_config_temperature_help": "輸出取樣溫度，取值 0–2，預設 0.7（越低越穩定）",
-  "i18n_ai_config_temperature_invalid": "溫度取值為 0–2"
+  "i18n_ai_config_temperature_invalid": "溫度取值為 0–2",
+  "i18n_ai_config_model_fetch": "拉取模型",
+  "i18n_ai_config_model_fetch_ok": "已拉取 {count} 個模型",
+  "i18n_ai_config_model_fetch_empty": "模型服務未回傳可用模型"
 }

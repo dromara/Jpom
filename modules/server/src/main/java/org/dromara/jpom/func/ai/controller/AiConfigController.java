@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.ai.service.AiConfigService;
+import org.dromara.jpom.func.ai.llm.LlmException;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
@@ -25,6 +26,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * Jpom 助手模型配置（系统配置 → 仅超级管理员）
@@ -63,5 +66,18 @@ public class AiConfigController extends BaseServerController {
                                         String systemPrompt, Integer historyLimit, Integer maxTokens, Double temperature, Integer rateLimitPerMinute) {
         aiConfigService.save(enabled, protocol, baseUrl, model, apiKey, clearApiKey, systemPrompt, historyLimit, maxTokens, temperature, rateLimitPerMinute);
         return JsonMessage.success(I18nMessageUtil.get("i18n.ai_config_saved.7f2b"), aiConfigService.view());
+    }
+
+    /**
+     * 拉取模型服务可用模型列表（按协议调用 {模型地址}/models；apiKey 为空时回退已保存的密文）
+     */
+    @PostMapping(value = "models", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST, log = false)
+    public IJsonMessage<List<JSONObject>> models(String protocol, String baseUrl, String apiKey) {
+        try {
+            return JsonMessage.success("", aiConfigService.listModels(protocol, baseUrl, apiKey));
+        } catch (LlmException e) {
+            return new JsonMessage<>(500, e.getMessage());
+        }
     }
 }

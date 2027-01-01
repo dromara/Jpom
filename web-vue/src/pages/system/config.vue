@@ -294,11 +294,20 @@
             />
           </a-form-item>
           <a-form-item :label="$t('i18n_ai_config_model')" name="model" :help="$t('i18n_ai_config_model_help')">
-            <a-input
-              v-model:value="aiConfig.model"
-              :maxlength="200"
-              :placeholder="$t('i18n_ai_config_model_placeholder')"
-            />
+            <a-space>
+              <a-auto-complete
+                v-model:value="aiConfig.model"
+                v-model:open="aiModelDropdownOpen"
+                :options="aiModelOptions"
+                :maxlength="200"
+                :placeholder="$t('i18n_ai_config_model_placeholder')"
+                style="width: 280px"
+                @select="aiModelDropdownOpen = false"
+              />
+              <a-button :loading="aiModelsLoading" @click="fetchAiModelsHandler">
+                {{ $t('i18n_ai_config_model_fetch') }}
+              </a-button>
+            </a-space>
           </a-form-item>
           <a-form-item :label="$t('i18n_ai_config_api_key')" name="apiKey" :help="apiKeyHelp">
             <a-space>
@@ -383,6 +392,7 @@ import {
 import codeEditor from '@/components/codeEditor'
 import { parseTime, RESTART_UPGRADE_WAIT_TIME_COUNT } from '@/utils/const'
 import { getAiConfig, saveAiConfig } from '@/api/ai'
+import { fetchAiModels } from '@/api/ai'
 import { useAiStore } from '@/stores/ai'
 
 export default {
@@ -441,6 +451,9 @@ export default {
       },
       aiConfigLoading: false,
       aiConfigSaving: false,
+      aiModelOptions: [],
+      aiModelsLoading: false,
+      aiModelDropdownOpen: false,
       aiConfigLoadError: '',
       aiConfigRules: {
         baseUrl: [{ validator: this.validateAiBaseUrl, trigger: 'blur' }],
@@ -786,6 +799,39 @@ export default {
       if (this.aiConfig.clearApiKey) {
         this.aiConfig.apiKey = ''
       }
+    },
+    // 按当前协议/地址/API Key 拉取模型服务可用模型（OpenAI 兼容 GET /models，Anthropic GET /models）
+    fetchAiModelsHandler() {
+      this.aiModelsLoading = true
+      fetchAiModels({
+        protocol: this.aiConfig.protocol,
+        baseUrl: this.aiConfig.baseUrl,
+        apiKey: this.aiConfig.apiKey
+      })
+        .then((res) => {
+          if (res.code === 200) {
+            const list = Array.isArray(res.data) ? res.data : []
+            this.aiModelOptions = list.map((item) => ({
+              value: item.id,
+              label: item.name && item.name !== item.id ? `${item.id}（${item.name}）` : item.id
+            }))
+            if (!this.aiModelOptions.length) {
+              $message.warning(this.$t('i18n_ai_config_model_fetch_empty'))
+            } else {
+              $message.success(this.$t('i18n_ai_config_model_fetch_ok', { count: this.aiModelOptions.length }))
+              this.aiModelDropdownOpen = true
+              if (!this.aiConfig.model && this.aiModelOptions.length === 1) {
+                this.aiConfig.model = this.aiModelOptions[0].value
+              }
+            }
+          }
+        })
+        .catch(() => {
+          // 失败提示由 axios 拦截器统一给出
+        })
+        .finally(() => {
+          this.aiModelsLoading = false
+        })
     },
     saveAiConfigHandler() {
       const form = this.$refs.aiConfigForm

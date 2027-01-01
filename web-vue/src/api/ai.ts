@@ -142,6 +142,18 @@ export function saveAiConfig(params: any) {
   })
 }
 
+/**
+ * 拉取模型服务可用模型列表（按协议调用模型服务的 /models 接口；apiKey 为空时使用已保存的密钥）
+ * @param params protocol / baseUrl / apiKey
+ */
+export function fetchAiModels(params: any) {
+  return request({
+    url: '/system/ai/models',
+    method: 'post',
+    data: params
+  })
+}
+
 export interface AiSendStartData {
   requestId: string
   sessionId: string

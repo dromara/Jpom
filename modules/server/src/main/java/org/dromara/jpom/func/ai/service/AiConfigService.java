@@ -15,11 +15,15 @@ import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.ai.llm.AiEndpoint;
 import org.dromara.jpom.func.ai.llm.LlmErrorCode;
 import org.dromara.jpom.func.ai.llm.LlmException;
+import org.dromara.jpom.func.ai.llm.LlmModelCatalog;
 import org.dromara.jpom.func.ai.llm.LlmProtocol;
 import org.dromara.jpom.func.ai.model.AiConfigModel;
 import org.dromara.jpom.service.system.SystemParametersServer;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Jpom 助手模型配置服务：读写系统参数 {@code AI_CONFIG}，apiKey 只存密文、读接口只回「已配置/未配置」
@@ -171,6 +175,49 @@ public class AiConfigService {
         json.put("temperature", this.temperature());
         json.put("rateLimitPerMinute", this.rateLimit());
         return json;
+    }
+
+    /**
+     * 保存配置。null 表示不修改该字段；apiKey 为空时保持原密文不变，clearApiKey 显式清除
+     */
+    /**
+     * 按协议拉取模型服务可用模型列表。protocol/baseUrl/apiKey 为空时回退到已保存配置（apiKey 可为临时填写的明文）
+     *
+     * @param protocol 协议（可选）
+     * @param baseUrl  接口地址（可选）
+     * @param apiKey   API Key 明文（可选，为空回退已保存的密文）
+     * @return 模型列表 [{id, name}]
+     */
+    public List<JSONObject> listModels(String protocol, String baseUrl, String apiKey) {
+        AiConfigModel config = this.config();
+        LlmProtocol llmProtocol = StrUtil.isNotBlank(protocol) ? LlmProtocol.parse(protocol) : this.protocol();
+        Assert.notNull(llmProtocol, I18nMessageUtil.get("i18n.ai_config_protocol_invalid.3f71"));
+        String url = StrUtil.isNotBlank(baseUrl) ? StrUtil.trim(baseUrl) : StrUtil.trim(config.getBaseUrl());
+        Assert.hasText(url, I18nMessageUtil.get("i18n.ai_models_fetch_url_required.4c2e"));
+        String lower = url.toLowerCase();
+        Assert.isTrue(lower.startsWith("http://") || lower.startsWith("https://"), I18nMessageUtil.get("i18n.ai_config_url_invalid.d6a4"));
+        String key;
+        if (StrUtil.isNotBlank(apiKey)) {
+            key = StrUtil.trim(apiKey);
+        } else if (StrUtil.isNotBlank(config.getApiKeyCipher())) {
+            try {
+                key = AiSecretCipher.decrypt(config.getApiKeyCipher());
+            } catch (Exception e) {
+                throw new LlmException(LlmErrorCode.NOT_CONFIGURED, I18nMessageUtil.get("i18n.ai_api_key_decrypt_failed.1c5e"));
+            }
+        } else {
+            key = StrUtil.EMPTY;
+        }
+        Assert.hasText(key, I18nMessageUtil.get("i18n.ai_models_fetch_api_key_required.8e1b"));
+        List<LlmModelCatalog.LlmModelItem> items = LlmModelCatalog.list(llmProtocol, url, key);
+        List<JSONObject> result = new ArrayList<>(items.size());
+        for (LlmModelCatalog.LlmModelItem item : items) {
+            JSONObject json = new JSONObject();
+            json.put("id", item.id());
+            json.put("name", item.name());
+            result.add(json);
+        }
+        return result;
     }
 
     /**

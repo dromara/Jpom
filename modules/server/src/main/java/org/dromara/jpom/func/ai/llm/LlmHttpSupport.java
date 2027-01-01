@@ -122,6 +122,40 @@ final class LlmHttpSupport {
             .header("Accept", "text/event-stream");
     }
 
+    static HttpRequest.Builder getJsonRequest(String url) {
+        return HttpRequest.newBuilder(URI.create(url))
+            .timeout(REQUEST_TIMEOUT)
+            .header("Accept", "application/json")
+            .GET();
+    }
+
+    /**
+     * GET 请求并读取响应文本（非 200 映射为 {@link LlmException}）
+     */
+    static String getText(HttpRequest request) {
+        try {
+            HttpResponse<InputStream> response = newHttpClient().send(request, HttpResponse.BodyHandlers.ofInputStream());
+            int status = response.statusCode();
+            if (status != 200) {
+                discard(response.body());
+                log.warn("ai model list upstream returned http status={}", status);
+                throw mapHttpError(status);
+            }
+            try (InputStream body = response.body()) {
+                return new String(body.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        } catch (LlmException e) {
+            throw e;
+        } catch (HttpTimeoutException e) {
+            throw new LlmException(LlmErrorCode.TIMEOUT, I18nMessageUtil.get("i18n.ai_chat_timeout.2f6a"), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new LlmException(LlmErrorCode.NETWORK_ERROR, I18nMessageUtil.get("i18n.ai_chat_network_error.e4d9"), e);
+        } catch (IOException e) {
+            throw new LlmException(LlmErrorCode.NETWORK_ERROR, I18nMessageUtil.get("i18n.ai_chat_network_error.e4d9"), e);
+        }
+    }
+
     static HttpRequest.BodyPublisher jsonBody(JSONObject body) {
         return HttpRequest.BodyPublishers.ofString(body.toJSONString(), StandardCharsets.UTF_8);
     }
