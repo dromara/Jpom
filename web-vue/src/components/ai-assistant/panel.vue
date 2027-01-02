@@ -22,38 +22,17 @@
         </div>
         <div v-else class="ai-chat-layout">
           <aside class="ai-sidebar">
-            <div class="ai-sidebar-header">
-              <a-button type="primary" block @click="newSession">
-                <template #icon><PlusOutlined /></template>
-                {{ $t('i18n_ai_assistant_new_session') }}
-              </a-button>
-              <div class="ai-sidebar-title">{{ $t('i18n_ai_assistant_session_list') }}</div>
-            </div>
+            <div class="ai-sidebar-title">{{ $t('i18n_ai_assistant_session_list') }}</div>
             <div class="ai-session-list">
               <a-spin :spinning="sessionLoading">
+                <Conversations
+                  :items="conversationItems"
+                  :active-key="currentSessionId"
+                  :menu="conversationMenu"
+                  :creation="conversationCreation"
+                  @active-change="onConversationActiveChange"
+                />
                 <a-empty v-if="!sessions.length" :description="$t('i18n_ai_assistant_session_empty')" />
-                <div
-                  v-for="session in sessions"
-                  :key="session.id"
-                  class="ai-session-item"
-                  :class="{ 'ai-session-item--active': session.id === currentSessionId }"
-                  @click="openSession(session)"
-                >
-                  <div class="ai-session-info">
-                    <div class="ai-session-title">{{ session.title || $t('i18n_ai_assistant_untitled') }}</div>
-                    <div class="ai-session-time">{{ parseTime(session.lastMessageTime) }}</div>
-                  </div>
-                  <a-button
-                    type="text"
-                    danger
-                    size="small"
-                    :title="$t('i18n_ai_assistant_delete_session')"
-                    :aria-label="$t('i18n_ai_assistant_delete_session')"
-                    @click.stop="deleteSession(session)"
-                  >
-                    <template #icon><DeleteOutlined /></template>
-                  </a-button>
-                </div>
               </a-spin>
             </div>
           </aside>
@@ -97,89 +76,103 @@
                   <a-select-option value="operate">{{ $t('i18n_ai_assistant_mode_operate') }}</a-select-option>
                 </a-select>
                 <a-button @click="openPromptModal">{{ $t('i18n_ai_assistant_prompt_config') }}</a-button>
-                <a-tag v-if="contextUsageText" color="default">{{ contextUsageText }}</a-tag>
               </a-space>
             </div>
             <div ref="messageListRef" class="ai-message-list">
               <a-empty v-if="!messages.length" :description="$t('i18n_ai_assistant_message_empty')" />
-              <div
+              <Bubble
                 v-for="(message, index) in messages"
                 :key="message.id || index"
                 class="ai-message"
                 :class="'ai-message--' + message.role"
+                :placement="message.role === 'user' ? 'end' : 'start'"
+                :variant="message.role === 'user' ? 'filled' : 'outlined'"
+                :loading="
+                  message.role === 'assistant' &&
+                  message.status === 'streaming' &&
+                  !message.content &&
+                  !message.reasoningContent
+                "
+                :streaming="message.role === 'assistant' && message.status === 'streaming'"
               >
-                <div class="ai-message-role">
-                  {{ message.role === 'user' ? $t('i18n_ai_assistant_role_user') : $t('i18n_ai_assistant') }}
-                  <a-tag v-if="message.compressed" color="blue" style="margin-left: 8px">
-                    {{ $t('i18n_ai_assistant_context_compressed') }}
-                  </a-tag>
-                </div>
-                <a-collapse v-if="message.role === 'assistant' && message.reasoningContent" class="ai-reasoning" ghost>
-                  <a-collapse-panel key="reasoning" :header="$t('i18n_ai_assistant_reasoning')">
-                    <div class="ai-reasoning-content">{{ message.reasoningContent }}</div>
-                  </a-collapse-panel>
-                </a-collapse>
-                <a-collapse
-                  v-if="message.role === 'assistant' && message.toolCalls && message.toolCalls.length"
-                  class="ai-tool-calls"
-                  ghost
-                >
-                  <a-collapse-panel key="tools" :header="$t('i18n_ai_assistant_tool_calls')">
-                    <div v-for="(tool, toolIndex) in message.toolCalls" :key="tool.id || toolIndex" class="ai-tool-call">
-                      <div class="ai-tool-call-header">
-                        <a-tag :color="toolStatusColor(tool.status)">{{ toolStatusText(tool.status) }}</a-tag>
-                        <span class="ai-tool-call-name">{{ tool.name }}</span>
-                      </div>
-                      <div class="ai-tool-call-line">
-                        <span class="ai-tool-call-label">{{ $t('i18n_ai_assistant_tool_arguments') }}：</span>
-                        <code>{{ tool.arguments }}</code>
-                      </div>
-                      <div v-if="tool.result" class="ai-tool-call-line">
-                        <span class="ai-tool-call-label">{{ $t('i18n_ai_assistant_tool_result') }}：</span>
-                        <pre class="ai-tool-call-result">{{ tool.result }}</pre>
-                      </div>
-                    </div>
-                  </a-collapse-panel>
-                </a-collapse>
-                <div
-                  v-if="message.role === 'assistant'"
-                  class="ai-message-content ai-markdown"
-                  v-html="renderMarkdown(message.content)"
-                ></div>
-                <div v-else class="ai-message-content">{{ message.content }}</div>
-                <div v-if="message.role === 'assistant' && message.status === 'streaming'" class="ai-message-status">
-                  <a-tag color="processing">{{ $t('i18n_ai_assistant_generating') }}</a-tag>
-                </div>
-                <div v-else-if="message.role === 'assistant' && message.status === 'stopped'" class="ai-message-status">
-                  <a-tag>{{ $t('i18n_ai_assistant_stopped') }}</a-tag>
-                </div>
-                <div v-else-if="message.role === 'assistant' && message.status === 'failed'" class="ai-message-status">
-                  <a-tag color="error">{{ failedText(message) }}</a-tag>
-                </div>
-              </div>
+                <template #header>
+                  <div class="ai-message-role">
+                    {{ message.role === 'user' ? $t('i18n_ai_assistant_role_user') : $t('i18n_ai_assistant') }}
+                    <span v-if="messageTimeText(message)" class="ai-message-time">{{ messageTimeText(message) }}</span>
+                    <a-tag v-if="message.compressed" color="blue" style="margin-left: 8px">
+                      {{ $t('i18n_ai_assistant_context_compressed') }}
+                    </a-tag>
+                  </div>
+                </template>
+                <template #content>
+                  <template v-if="message.role === 'assistant'">
+                    <ThoughtChain
+                      v-if="thoughtItems(message).length"
+                      class="ai-thought-chain"
+                      :items="thoughtItems(message)"
+                      line="dashed"
+                    />
+                    <div
+                      v-if="message.content"
+                      class="ai-message-content ai-markdown"
+                      v-html="renderMarkdown(message.content)"
+                    ></div>
+                  </template>
+                  <div v-else class="ai-message-content">{{ message.content }}</div>
+                </template>
+                <template #footer>
+                  <div v-if="message.role === 'assistant'" class="ai-message-footer">
+                    <a-tag v-if="message.status === 'streaming'" color="processing">
+                      {{ $t('i18n_ai_assistant_generating') }}
+                    </a-tag>
+                    <a-tag v-else-if="message.status === 'stopped'">{{ $t('i18n_ai_assistant_stopped') }}</a-tag>
+                    <a-tag v-else-if="message.status === 'failed'" color="error">{{ failedText(message) }}</a-tag>
+                    <span v-if="message.model" class="ai-message-meta-item">{{ message.model }}</span>
+                    <span v-if="message.durationMs" class="ai-message-meta-item">
+                      {{ $t('i18n_ai_assistant_duration', { duration: formatDuration(message.durationMs) }) }}
+                    </span>
+                    <span v-if="message.inputTokens || message.outputTokens" class="ai-message-meta-item">
+                      {{
+                        $t('i18n_ai_assistant_message_tokens', {
+                          input: formatTokens(message.inputTokens || 0),
+                          output: formatTokens(message.outputTokens || 0)
+                        })
+                      }}
+                    </span>
+                  </div>
+                </template>
+              </Bubble>
             </div>
           </section>
         </div>
         <div class="ai-input-area">
-          <a-textarea
+          <Sender
             v-model:value="inputValue"
-            :auto-size="{ minRows: 2, maxRows: 6 }"
+            :loading="streaming"
             :disabled="inputDisabled"
             :placeholder="$t('i18n_ai_assistant_input_placeholder')"
-            @press-enter="handlePressEnter"
-          />
-          <div class="ai-input-actions">
-            <a-space>
-              <a-button type="primary" :disabled="!canSend" @click="sendMessage">
-                <template #icon><SendOutlined /></template>
-                {{ $t('i18n_ai_assistant_send') }}
-              </a-button>
-              <a-button v-if="streaming" danger @click="stopGeneration">
-                <template #icon><StopOutlined /></template>
-                {{ $t('i18n_ai_assistant_stop') }}
-              </a-button>
-            </a-space>
-          </div>
+            :auto-size="{ minRows: 2, maxRows: 6 }"
+            @submit="onSenderSubmit"
+          >
+            <template #footer>
+              <div class="ai-composer-stats">
+                <span v-if="contextUsageText" class="ai-composer-stat">{{ contextUsageText }}</span>
+                <span v-if="sessionTokenSummaryText" class="ai-composer-stat">{{ sessionTokenSummaryText }}</span>
+              </div>
+            </template>
+            <template #suffix>
+              <a-space>
+                <a-button type="primary" :disabled="!canSend" @click="sendMessage">
+                  <template #icon><SendOutlined /></template>
+                  {{ $t('i18n_ai_assistant_send') }}
+                </a-button>
+                <a-button v-if="streaming" danger @click="stopGeneration">
+                  <template #icon><StopOutlined /></template>
+                  {{ $t('i18n_ai_assistant_stop') }}
+                </a-button>
+              </a-space>
+            </template>
+          </Sender>
         </div>
       </div>
     <a-modal
@@ -235,6 +228,8 @@ import type { AiSendDoneData, AiSendStartData } from '@/api/ai'
 import { parseTime } from '@/utils/const'
 import { renderAiMarkdown } from '@/utils/ai-markdown'
 import codeEditor from '@/components/codeEditor/index.vue'
+import { Bubble, Conversations, Sender, ThoughtChain } from 'ant-design-x-vue'
+import { h } from 'vue'
 
 const { t: $t } = useI18n()
 const aiStore = useAiStore()
@@ -262,7 +257,6 @@ const promptModalOpen = ref(false)
 const sessionPromptDraft = ref('')
 const selectedPromptId = ref('')
 const currentContextTokens = ref(0)
-const currentContextBudget = ref(0)
 
 let sendSeq = 0
 const activeSendId = ref(0)
@@ -286,15 +280,117 @@ const selectedModelConfig = computed<any>(
   () => selectedProviderModels.value.find((item: any) => item.id === selectedModel.value) || null
 )
 const thinkingSupported = computed(() => selectedModelConfig.value?.thinkingSupported === true)
+const formatTokens = (value: number) => {
+  const num = Math.max(0, Math.round(Number(value) || 0))
+  return num.toLocaleString('en-US')
+}
+
+const formatDuration = (ms: number) => {
+  const value = Math.max(0, Number(ms) || 0)
+  if (value < 1000) {
+    return `${value}ms`
+  }
+  return `${(value / 1000).toFixed(1)}s`
+}
+
+const messageTimeText = (message: any) => {
+  const ms = Number(message.createTimeMillis) || 0
+  if (!ms) {
+    return ''
+  }
+  const date = new Date(ms)
+  const now = new Date()
+  const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+  return parseTime(ms, sameDay ? 'HH:mm:ss' : 'MM-DD HH:mm')
+}
+
+/** 上下文预算：与后端一致（上下文窗口 - 最大输出，至少 1024），模型级配置优先于全局 */
+const contextBudget = computed(() => {
+  const modelConfig = selectedModelConfig.value || {}
+  const contextWindow = Number(modelConfig.contextWindow) || Number(status.value.contextWindow) || 32000
+  const maxTokens = Number(modelConfig.maxTokens) || Number(status.value.maxTokens) || 1024
+  return Math.max(1024, contextWindow - maxTokens)
+})
+
+const contextUsagePercent = computed(() => {
+  if (!currentContextTokens.value || !contextBudget.value) {
+    return 0
+  }
+  return Math.min(100, Math.round((currentContextTokens.value / contextBudget.value) * 100))
+})
+
 const contextUsageText = computed(() => {
-  if (!currentContextTokens.value || !currentContextBudget.value) {
+  if (!currentContextTokens.value || !contextBudget.value) {
     return ''
   }
   return $t('i18n_ai_assistant_context_usage', {
-    tokens: currentContextTokens.value,
-    budget: currentContextBudget.value
+    tokens: formatTokens(currentContextTokens.value),
+    budget: formatTokens(contextBudget.value),
+    percent: contextUsagePercent.value
   })
 })
+
+const sessionTokenSummary = computed(() => {
+  let input = 0
+  let output = 0
+  messages.value.forEach((message: any) => {
+    input += Number(message.inputTokens) || 0
+    output += Number(message.outputTokens) || 0
+  })
+  return { input, output }
+})
+
+const sessionTokenSummaryText = computed(() => {
+  const { input, output } = sessionTokenSummary.value
+  if (!input && !output) {
+    return ''
+  }
+  return $t('i18n_ai_assistant_session_tokens', {
+    input: formatTokens(input),
+    output: formatTokens(output)
+  })
+})
+
+const conversationItems = computed(() =>
+  sessions.value.map((session: any) => ({
+    key: session.id,
+    className: 'ai-session-item',
+    label: h('div', { class: 'ai-session-info' }, [
+      h('div', { class: 'ai-session-title' }, session.title || $t('i18n_ai_assistant_untitled')),
+      h('div', { class: 'ai-session-time' }, parseTime(session.lastMessageTime))
+    ])
+  }))
+)
+
+const conversationCreation = computed(() => ({
+  label: $t('i18n_ai_assistant_new_session'),
+  onClick: () => newSession()
+}))
+
+const conversationMenu = (item: any) => ({
+  items: [
+    {
+      key: 'delete',
+      danger: true,
+      label: $t('i18n_ai_assistant_delete_session')
+    }
+  ],
+  onClick: (info: any) => {
+    if (info && info.key === 'delete') {
+      const session = sessions.value.find((row: any) => row.id === item.key)
+      if (session) {
+        deleteSession(session)
+      }
+    }
+  }
+})
+
+const onConversationActiveChange = (key: string) => {
+  const session = sessions.value.find((row: any) => row.id === key)
+  if (session) {
+    openSession(session)
+  }
+}
 const drawerBodyStyle = {
   padding: '0',
   display: 'flex',
@@ -329,16 +425,6 @@ const toolStatusText = (toolStatus: string) => {
   return $t('i18n_ai_assistant_tool_running')
 }
 
-const toolStatusColor = (toolStatus: string) => {
-  if (toolStatus === 'success') {
-    return 'success'
-  }
-  if (toolStatus === 'failed') {
-    return 'error'
-  }
-  return 'processing'
-}
-
 const parseToolCalls = (raw: any) => {
   if (!raw) {
     return []
@@ -352,6 +438,55 @@ const parseToolCalls = (raw: any) => {
   } catch {
     return []
   }
+}
+
+const toolChainStatus = (toolStatus: string) => {
+  if (toolStatus === 'success') {
+    return 'success'
+  }
+  if (toolStatus === 'failed') {
+    return 'error'
+  }
+  return 'loading'
+}
+
+const thoughtItems = (message: any) => {
+  if (!message || message.role !== 'assistant') {
+    return []
+  }
+  const items: any[] = []
+  if (message.reasoningContent) {
+    items.push({
+      key: 'reasoning',
+      title: $t('i18n_ai_assistant_reasoning'),
+      content: h('div', { class: 'ai-reasoning-content' }, message.reasoningContent),
+      status: message.status === 'streaming' && !message.content ? 'loading' : 'success',
+      collapsible: true
+    })
+  }
+  const toolCalls = Array.isArray(message.toolCalls) ? message.toolCalls : []
+  toolCalls.forEach((tool: any, index: number) => {
+    items.push({
+      key: tool.id || 'tool-' + index,
+      title: tool.name || $t('i18n_ai_assistant_tool_name'),
+      description: toolStatusText(tool.status),
+      status: toolChainStatus(tool.status),
+      collapsible: true,
+      content: h('div', { class: 'ai-tool-call-body' }, [
+        h('div', { class: 'ai-tool-call-line' }, [
+          h('span', { class: 'ai-tool-call-label' }, $t('i18n_ai_assistant_tool_arguments') + '：'),
+          h('code', null, tool.arguments || '')
+        ]),
+        tool.result
+          ? h('div', { class: 'ai-tool-call-line' }, [
+              h('span', { class: 'ai-tool-call-label' }, $t('i18n_ai_assistant_tool_result') + '：'),
+              h('pre', { class: 'ai-tool-call-result' }, tool.result)
+            ])
+          : null
+      ])
+    })
+  })
+  return items
 }
 
 const syncSelection = () => {
@@ -497,9 +632,17 @@ const loadMessages = async (sessionId: string) => {
         reasoningContent: item.reasoningContent || '',
         toolCalls: parseToolCalls(item.toolCalls),
         compressed: false,
+        createTimeMillis: item.createTimeMillis || 0,
+        model: item.model || '',
+        durationMs: item.durationMs || 0,
         inputTokens: item.inputTokens || 0,
         outputTokens: item.outputTokens || 0
       }))
+      // 恢复上下文用量：取最近一条带输入 token 的助手消息（即最后一次请求的上下文大小）
+      const lastWithTokens = [...messages.value]
+        .reverse()
+        .find((message: any) => message.role === 'assistant' && Number(message.inputTokens) > 0)
+      currentContextTokens.value = lastWithTokens ? Number(lastWithTokens.inputTokens) : 0
       activeAssistantIndex = -1
       scrollToBottom()
     }
@@ -561,8 +704,15 @@ const sendMessage = async () => {
   }
   inputValue.value = ''
   const sendId = ++sendSeq
+  const sendStartedAt = Date.now()
   activeSendId.value = sendId
-  messages.value.push({ role: 'user', content: text, status: 'success', errorMsg: '' })
+  messages.value.push({
+    role: 'user',
+    content: text,
+    status: 'success',
+    errorMsg: '',
+    createTimeMillis: sendStartedAt
+  })
   messages.value.push({
     role: 'assistant',
     content: '',
@@ -570,7 +720,12 @@ const sendMessage = async () => {
     errorMsg: '',
     reasoningContent: '',
     toolCalls: [],
-    compressed: false
+    compressed: false,
+    createTimeMillis: sendStartedAt,
+    model: selectedModel.value || '',
+    durationMs: 0,
+    inputTokens: 0,
+    outputTokens: 0
   })
   const assistantIndex = messages.value.length - 1
   activeAssistantIndex = assistantIndex
@@ -616,6 +771,9 @@ const sendMessage = async () => {
           const message = messages.value[assistantIndex]
           if (message && data.messageId) {
             message.id = data.messageId
+          }
+          if (message && data.model) {
+            message.model = data.model
           }
         },
         onReasoning: (delta: string) => {
@@ -692,7 +850,6 @@ const sendMessage = async () => {
             message.compressed = true
           }
           currentContextTokens.value = data.estimatedTokens || 0
-          currentContextBudget.value = data.inputBudget || 0
           scrollToBottom()
         },
         onDone: (data: AiSendDoneData) => {
@@ -713,12 +870,15 @@ const sendMessage = async () => {
               message.compressed = true
             }
             if (data.inputTokens) {
+              message.inputTokens = data.inputTokens
               currentContextTokens.value = data.inputTokens
             }
-            currentContextBudget.value = Math.max(
-              0,
-              (status.value.contextWindow || 32000) - (status.value.maxTokens || 1024)
-            )
+            if (data.outputTokens) {
+              message.outputTokens = data.outputTokens
+            }
+            if (!message.durationMs) {
+              message.durationMs = Math.max(0, Date.now() - sendStartedAt)
+            }
           }
           if (data.sessionId) {
             currentSessionId.value = data.sessionId
@@ -767,11 +927,10 @@ const sendMessage = async () => {
   }
 }
 
-const handlePressEnter = (event: KeyboardEvent) => {
-  if (event.shiftKey || event.isComposing || event.keyCode === 229) {
-    return
+const onSenderSubmit = (value?: string) => {
+  if (typeof value === 'string' && value !== inputValue.value) {
+    inputValue.value = value
   }
-  event.preventDefault()
   if (canSend.value) {
     sendMessage()
   }
@@ -787,7 +946,6 @@ const newSession = () => {
   inputValue.value = ''
   sessionPrompt.value = ''
   currentContextTokens.value = 0
-  currentContextBudget.value = 0
   mode.value = 'readonly'
   syncSelection()
 }
@@ -918,11 +1076,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   border-right: 1px solid var(--jp-color-split);
 }
-.ai-sidebar-header {
-  padding: 12px;
-}
 .ai-sidebar-title {
-  margin-top: 12px;
+  padding: 12px 12px 8px;
   color: var(--jp-color-text-secondary);
   font-size: var(--jp-font-size-sm);
 }
@@ -932,22 +1087,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 0 8px 8px;
 }
-.ai-session-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px;
-  border-radius: var(--jp-radius);
-  cursor: pointer;
-}
-.ai-session-item:hover {
-  background: var(--jp-color-fill-tertiary);
-}
-.ai-session-item--active {
-  background: var(--jp-color-primary-bg);
-}
 .ai-session-info {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .ai-session-title {
@@ -980,27 +1122,37 @@ onBeforeUnmount(() => {
   margin-bottom: 16px;
 }
 .ai-message-role {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--jp-color-text-secondary);
+  font-size: var(--jp-font-size-sm);
+}
+.ai-message-time {
+  color: var(--jp-color-text-tertiary);
+  font-size: var(--jp-font-size-sm);
+}
+.ai-message-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 4px;
+}
+.ai-message-meta-item {
   color: var(--jp-color-text-secondary);
   font-size: var(--jp-font-size-sm);
 }
 .ai-message-content {
-  padding: 8px 12px;
-  border-radius: var(--jp-radius);
-  background: var(--jp-color-fill-alter);
-  white-space: pre-wrap;
   word-break: break-word;
 }
 .ai-message--user .ai-message-content {
-  background: var(--jp-color-primary-bg);
+  white-space: pre-wrap;
 }
 .ai-message--assistant .ai-message-content {
   white-space: normal;
 }
-.ai-message-status {
-  margin-top: 4px;
-}
-.ai-reasoning {
+.ai-thought-chain {
   margin-bottom: 8px;
 }
 .ai-reasoning-content {
@@ -1008,29 +1160,6 @@ onBeforeUnmount(() => {
   word-break: break-word;
   color: var(--jp-color-text-secondary);
   font-size: var(--jp-font-size-sm);
-}
-.ai-tool-calls {
-  margin-bottom: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--jp-color-border);
-  border-radius: var(--jp-radius);
-}
-.ai-tool-calls-title {
-  margin-bottom: 6px;
-  color: var(--jp-color-text-secondary);
-  font-size: var(--jp-font-size-sm);
-}
-.ai-tool-call {
-  margin-bottom: 8px;
-}
-.ai-tool-call-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-.ai-tool-call-name {
-  font-weight: 500;
 }
 .ai-tool-call-line {
   margin-bottom: 4px;
@@ -1060,15 +1189,19 @@ onBeforeUnmount(() => {
   background: var(--jp-color-fill-tertiary);
 }
 .ai-input-area {
-  padding: 12px;
+  padding: 0 12px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-top: 1px solid var(--jp-color-split);
 }
-.ai-input-actions {
+.ai-composer-stats {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.ai-composer-stat {
+  color: var(--jp-color-text-secondary);
+  font-size: var(--jp-font-size-sm);
 }
 .ai-markdown :deep(p) {
   margin: 0 0 8px;
