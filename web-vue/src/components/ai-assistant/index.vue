@@ -19,7 +19,7 @@
       v-model:open="drawerOpen"
       :title="$t('i18n_ai_assistant')"
       placement="right"
-      :width="860"
+      :width="'90vw'"
       :body-style="drawerBodyStyle"
       destroy-on-close
       @close="drawerOpen = false"
