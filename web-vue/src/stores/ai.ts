@@ -19,7 +19,21 @@ export const useAiStore = defineStore('ai', {
     status: {
       enabled: false,
       configured: false,
-      permitted: false
+      permitted: false,
+      providers: [],
+      prompts: [],
+      defaultProviderId: '',
+      defaultModel: '',
+      systemPrompt: '',
+      builtinPrompt: '',
+      thinking: 'off',
+      contextWindow: 32000,
+      compressionEnabled: true,
+      compressionThreshold: 80,
+      compressionKeepMessages: 6,
+      historyLimit: 20,
+      maxTokens: 1024,
+      temperature: 0.7
     },
     loaded: false,
     loading: false,
@@ -38,11 +52,43 @@ export const useAiStore = defineStore('ai', {
           this.status = {
             enabled: res.data.enabled === true,
             configured: res.data.configured === true,
-            permitted: res.data.permitted === true
+            permitted: res.data.permitted === true,
+            providers: Array.isArray(res.data.providers) ? res.data.providers : [],
+            prompts: Array.isArray(res.data.prompts) ? res.data.prompts : [],
+            defaultProviderId: res.data.defaultProviderId || '',
+            defaultModel: res.data.defaultModel || '',
+            systemPrompt: res.data.systemPrompt || '',
+            builtinPrompt: res.data.builtinPrompt || '',
+            thinking: res.data.thinking || 'off',
+            contextWindow: res.data.contextWindow || 32000,
+            compressionEnabled: res.data.compressionEnabled !== false,
+            compressionThreshold: res.data.compressionThreshold || 80,
+            compressionKeepMessages: res.data.compressionKeepMessages || 6,
+            historyLimit: res.data.historyLimit || 20,
+            maxTokens: res.data.maxTokens || 1024,
+            temperature: typeof res.data.temperature === 'number' ? res.data.temperature : 0.7
           }
           this.loaded = true
         } else {
-          this.status = { enabled: false, configured: false, permitted: false }
+          this.status = {
+            enabled: false,
+            configured: false,
+            permitted: false,
+            providers: [],
+            prompts: [],
+            defaultProviderId: '',
+            defaultModel: '',
+            systemPrompt: '',
+            builtinPrompt: '',
+            thinking: 'off',
+            contextWindow: 32000,
+            compressionEnabled: true,
+            compressionThreshold: 80,
+            compressionKeepMessages: 6,
+            historyLimit: 20,
+            maxTokens: 1024,
+            temperature: 0.7
+          }
           this.loaded = false
         }
       } catch {

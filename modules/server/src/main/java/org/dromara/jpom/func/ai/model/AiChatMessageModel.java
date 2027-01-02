@@ -64,4 +64,24 @@ public class AiChatMessageModel extends BaseDbModel {
      * 生成耗时（毫秒）
      */
     private Long durationMs;
+
+    /**
+     * 思考过程内容（模型返回的 reasoning/thinking）
+     */
+    private String reasoningContent;
+
+    /**
+     * 工具调用记录（JSON 数组：id/name/arguments/status/result/durationMs）
+     */
+    private String toolCalls;
+
+    /**
+     * 输入 token 估算
+     */
+    private Integer inputTokens;
+
+    /**
+     * 输出 token 估算
+     */
+    private Integer outputTokens;
 }

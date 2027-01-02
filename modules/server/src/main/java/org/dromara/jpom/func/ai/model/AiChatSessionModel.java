@@ -44,4 +44,34 @@ public class AiChatSessionModel extends BaseDbModel {
      * 最近一条消息时间（毫秒）
      */
     private Long lastMessageTime;
+
+    /**
+     * 会话使用的提供商 ID
+     */
+    private String providerId;
+
+    /**
+     * 会话的思考模式级别：off / low / medium / high
+     */
+    private String thinking;
+
+    /**
+     * 会话级系统提示词（为空时使用全局系统提示词）
+     */
+    private String systemPrompt;
+
+    /**
+     * 自动压缩后的上下文摘要
+     */
+    private String summary;
+
+    /**
+     * 摘要覆盖到的最后一条消息时间（毫秒）
+     */
+    private Long summaryUpTo;
+
+    /**
+     * 会话模式：readonly（默认，仅只读工具）/ operate（操作模式，可使用写工具）
+     */
+    private String mode;
 }

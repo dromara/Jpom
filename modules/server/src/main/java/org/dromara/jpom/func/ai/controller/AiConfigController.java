@@ -63,8 +63,13 @@ public class AiConfigController extends BaseServerController {
     @PostMapping(value = "save", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.EDIT, logResponse = false)
     public IJsonMessage<JSONObject> save(Boolean enabled, String protocol, String baseUrl, String model, String apiKey, Boolean clearApiKey,
-                                        String systemPrompt, Integer historyLimit, Integer maxTokens, Double temperature, Integer rateLimitPerMinute) {
-        aiConfigService.save(enabled, protocol, baseUrl, model, apiKey, clearApiKey, systemPrompt, historyLimit, maxTokens, temperature, rateLimitPerMinute);
+                                        String systemPrompt, Integer historyLimit, Integer maxTokens, Double temperature, Integer rateLimitPerMinute,
+                                        String providers, String prompts, String defaultProviderId, String defaultModel, String thinking,
+                                        Integer contextWindow, Boolean compressionEnabled, Integer compressionThreshold,
+                                        Integer compressionKeepMessages) {
+        aiConfigService.save(enabled, protocol, baseUrl, model, apiKey, clearApiKey, systemPrompt, historyLimit, maxTokens, temperature,
+            rateLimitPerMinute, providers, prompts, defaultProviderId, defaultModel, thinking, contextWindow, compressionEnabled,
+            compressionThreshold, compressionKeepMessages);
         return JsonMessage.success(I18nMessageUtil.get("i18n.ai_config_saved.7f2b"), aiConfigService.view());
     }
 
@@ -73,9 +78,9 @@ public class AiConfigController extends BaseServerController {
      */
     @PostMapping(value = "models", produces = MediaType.APPLICATION_JSON_VALUE)
     @Feature(method = MethodFeature.LIST, log = false)
-    public IJsonMessage<List<JSONObject>> models(String protocol, String baseUrl, String apiKey) {
+    public IJsonMessage<List<JSONObject>> models(String protocol, String baseUrl, String apiKey, String providerId) {
         try {
-            return JsonMessage.success("", aiConfigService.listModels(protocol, baseUrl, apiKey));
+            return JsonMessage.success("", aiConfigService.listModels(protocol, baseUrl, apiKey, providerId));
         } catch (LlmException e) {
             return new JsonMessage<>(500, e.getMessage());
         }

@@ -141,5 +141,22 @@
         "title": "關於系統"
       }
     ]
+  },
+  {
+    "title": "Jpom 助手",
+    "icon_v3": "robot",
+    "id": "aiSetting",
+    "childs": [
+      {
+        "id": "aiConfig",
+        "title": "設定",
+        "role": "system"
+      },
+      {
+        "id": "aiLog",
+        "title": "呼叫日誌",
+        "role": "system"
+      }
+    ]
   }
 ]

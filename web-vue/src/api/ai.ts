@@ -121,6 +121,24 @@ export function aiSessionDelete(sessionId: string) {
 }
 
 /**
+ * 更新会话级模型 / 思考模式 / 系统提示词选择
+ */
+export function aiSessionSettings(params: {
+  sessionId: string
+  providerId?: string
+  model?: string
+  thinking?: string
+  mode?: string
+  systemPrompt?: string
+}) {
+  return request({
+    url: '/ai/session/settings',
+    method: 'post',
+    data: params
+  })
+}
+
+/**
  * 读取 Jpom 助手模型配置（API Key 只回是否已配置）
  */
 export function getAiConfig() {
@@ -158,6 +176,10 @@ export interface AiSendStartData {
   requestId: string
   sessionId: string
   messageId: string
+  providerId?: string
+  model?: string
+  thinking?: string
+  mode?: string
 }
 
 export interface AiSendDoneData {
@@ -166,12 +188,28 @@ export interface AiSendDoneData {
   messageId: string
   status: string
   error: string
+  reasoningContent?: string
+  toolCalls?: Array<{
+    id: string
+    name: string
+    arguments: string
+    status: string
+    result: string
+    durationMs?: number
+  }>
+  inputTokens?: number
+  outputTokens?: number
+  compressed?: boolean
 }
 
 export interface AiSendHandlers {
   signal?: AbortSignal
   onStart?: (data: AiSendStartData) => void
+  onReasoning?: (content: string) => void
   onChunk?: (content: string) => void
+  onToolCall?: (data: { id: string; name: string; arguments: string }) => void
+  onToolResult?: (data: { id: string; name: string; status: string; result: string }) => void
+  onCompress?: (data: { summary: string; estimatedTokens: number; inputBudget: number }) => void
   onDone?: (data: AiSendDoneData) => void
 }
 
@@ -191,12 +229,35 @@ export interface AiSendResult {
  * 该接口必须携带自定义请求头，无法使用 EventSource；按 \n\n 分帧，解析 event / data 行。
  */
 export async function aiSendMessage(
-  params: { sessionId?: string; message: string },
+  params: {
+    sessionId?: string
+    message: string
+    providerId?: string
+    model?: string
+    thinking?: string
+    mode?: string
+    systemPrompt?: string
+  },
   handlers: AiSendHandlers = {}
 ): Promise<AiSendResult> {
   const body: Record<string, any> = { message: params.message }
   if (params.sessionId) {
     body.sessionId = params.sessionId
+  }
+  if (params.providerId) {
+    body.providerId = params.providerId
+  }
+  if (params.model) {
+    body.model = params.model
+  }
+  if (params.thinking) {
+    body.thinking = params.thinking
+  }
+  if (params.mode) {
+    body.mode = params.mode
+  }
+  if (params.systemPrompt !== undefined) {
+    body.systemPrompt = params.systemPrompt
   }
   const response = await fetch(buildUrl('/ai/send'), {
     method: 'POST',
@@ -253,10 +314,20 @@ export async function aiSendMessage(
     }
     if (eventName === 'start') {
       handlers.onStart?.(data)
+    } else if (eventName === 'reasoning') {
+      if (typeof data.content === 'string') {
+        handlers.onReasoning?.(data.content)
+      }
     } else if (eventName === 'chunk') {
       if (typeof data.content === 'string') {
         handlers.onChunk?.(data.content)
       }
+    } else if (eventName === 'tool_call') {
+      handlers.onToolCall?.(data)
+    } else if (eventName === 'tool_result') {
+      handlers.onToolResult?.(data)
+    } else if (eventName === 'compress') {
+      handlers.onCompress?.(data)
     } else if (eventName === 'done') {
       doneData = data
       handlers.onDone?.(data)
@@ -282,4 +353,14 @@ export async function aiSendMessage(
     handleFrame(buffer)
   }
   return { streamed: true, done: doneData }
+}
+/**
+ * 模型调用日志（超级管理员可查看全部，普通用户仅本人）
+ */
+export function aiCallLogList(params: any) {
+  return request({
+    url: '/ai/call/list',
+    method: 'post',
+    data: params
+  })
 }

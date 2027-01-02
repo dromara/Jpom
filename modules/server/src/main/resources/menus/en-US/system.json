@@ -141,5 +141,22 @@
         "title": "About the System"
       }
     ]
+  },
+  {
+    "title": "Jpom Assistant",
+    "icon_v3": "robot",
+    "id": "aiSetting",
+    "childs": [
+      {
+        "id": "aiConfig",
+        "title": "Configuration",
+        "role": "system"
+      },
+      {
+        "id": "aiLog",
+        "title": "Call Logs",
+        "role": "system"
+      }
+    ]
   }
 ]

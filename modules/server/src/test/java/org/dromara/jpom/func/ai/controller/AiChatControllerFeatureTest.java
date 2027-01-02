@@ -60,6 +60,11 @@ public class AiChatControllerFeatureTest {
         Feature delete = method(AiChatController.class, "sessionDelete").getAnnotation(Feature.class);
         Assertions.assertEquals(MethodFeature.AI_CHAT, delete.method());
         Assertions.assertTrue(delete.log());
+        // 调用日志：LIST 权限、不记录响应（避免正文进操作日志）
+        Feature callList = method(AiChatController.class, "callList").getAnnotation(Feature.class);
+        Assertions.assertEquals(MethodFeature.LIST, callList.method());
+        Assertions.assertFalse(callList.logResponse());
+        Assertions.assertNotNull(method(AiChatController.class, "callList").getAnnotation(SystemPermission.class));
     }
 
     @Test

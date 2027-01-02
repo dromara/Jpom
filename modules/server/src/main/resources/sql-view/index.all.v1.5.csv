@@ -1,0 +1,3 @@
+indexType,tableName,name,field
+ADD,AI_CHAT_CALL_LOG,AI_CALL_LOG_USER,userId
+ADD,AI_CHAT_CALL_LOG,AI_CALL_LOG_CREATE,createTimeMillis

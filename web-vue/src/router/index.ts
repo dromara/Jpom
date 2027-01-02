@@ -294,6 +294,16 @@ const management = [
     component: () => import('../pages/system/config.vue')
   },
   {
+    path: '/system/ai/config',
+    name: 'ai-config',
+    component: () => import('../pages/ai/config.vue')
+  },
+  {
+    path: '/system/ai/log',
+    name: 'ai-log',
+    component: () => import('../pages/ai/log.vue')
+  },
+  {
     path: '/system/ext-config',
     name: 'ext-config',
     component: () => import('../pages/system/ext-config.vue')

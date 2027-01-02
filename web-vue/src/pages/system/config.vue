@@ -262,115 +262,7 @@
           {{ $t('i18n_ai_assistant') }}
         </span>
       </template>
-      <a-alert
-        v-if="aiConfigLoadError"
-        :message="aiConfigLoadError"
-        type="error"
-        show-icon
-        style="margin-bottom: 16px"
-      />
-      <a-spin :spinning="aiConfigLoading">
-        <a-form
-          ref="aiConfigForm"
-          :model="aiConfig"
-          :rules="aiConfigRules"
-          :label-col="{ flex: '140px' }"
-          :wrapper-col="{ flex: '1 1 0' }"
-        >
-          <a-form-item :label="$t('i18n_ai_config_enabled')" name="enabled" :help="$t('i18n_ai_config_enabled_help')">
-            <a-switch v-model:checked="aiConfig.enabled" />
-          </a-form-item>
-          <a-form-item :label="$t('i18n_ai_config_protocol')" name="protocol" :help="$t('i18n_ai_config_protocol_help')">
-            <a-select v-model:value="aiConfig.protocol" style="width: 240px">
-              <a-select-option value="openai">{{ $t('i18n_ai_config_protocol_openai') }}</a-select-option>
-              <a-select-option value="anthropic">{{ $t('i18n_ai_config_protocol_anthropic') }}</a-select-option>
-            </a-select>
-          </a-form-item>
-          <a-form-item :label="$t('i18n_ai_config_base_url')" name="baseUrl" :help="$t('i18n_ai_config_base_url_help')">
-            <a-input
-              v-model:value="aiConfig.baseUrl"
-              :maxlength="500"
-              :placeholder="$t('i18n_ai_config_base_url_placeholder')"
-            />
-          </a-form-item>
-          <a-form-item :label="$t('i18n_ai_config_model')" name="model" :help="$t('i18n_ai_config_model_help')">
-            <a-space>
-              <a-auto-complete
-                v-model:value="aiConfig.model"
-                v-model:open="aiModelDropdownOpen"
-                :options="aiModelOptions"
-                :maxlength="200"
-                :placeholder="$t('i18n_ai_config_model_placeholder')"
-                style="width: 280px"
-                @select="aiModelDropdownOpen = false"
-              />
-              <a-button :loading="aiModelsLoading" @click="fetchAiModelsHandler">
-                {{ $t('i18n_ai_config_model_fetch') }}
-              </a-button>
-            </a-space>
-          </a-form-item>
-          <a-form-item :label="$t('i18n_ai_config_api_key')" name="apiKey" :help="apiKeyHelp">
-            <a-space>
-              <a-input-password
-                v-model:value="aiConfig.apiKey"
-                :disabled="aiConfig.clearApiKey"
-                :placeholder="$t('i18n_ai_config_api_key_placeholder')"
-                autocomplete="new-password"
-              />
-              <a-button v-if="aiConfig.apiKeyConfigured || aiConfig.clearApiKey" @click="toggleClearApiKey">
-                {{
-                  aiConfig.clearApiKey ? $t('i18n_ai_config_api_key_clear_cancel') : $t('i18n_ai_config_api_key_clear')
-                }}
-              </a-button>
-            </a-space>
-          </a-form-item>
-          <a-form-item
-            :label="$t('i18n_ai_config_system_prompt')"
-            name="systemPrompt"
-            :help="$t('i18n_ai_config_system_prompt_help')"
-          >
-            <a-textarea
-              v-model:value="aiConfig.systemPrompt"
-              :auto-size="{ minRows: 2, maxRows: 6 }"
-              :maxlength="4000"
-              :placeholder="$t('i18n_ai_config_system_prompt_placeholder')"
-            />
-          </a-form-item>
-          <a-form-item
-            :label="$t('i18n_ai_config_history_limit')"
-            name="historyLimit"
-            :help="$t('i18n_ai_config_history_limit_help')"
-          >
-            <a-input-number v-model:value="aiConfig.historyLimit" :min="1" :max="100" :precision="0" />
-          </a-form-item>
-          <a-form-item
-            :label="$t('i18n_ai_config_max_tokens')"
-            name="maxTokens"
-            :help="$t('i18n_ai_config_max_tokens_help')"
-          >
-            <a-input-number v-model:value="aiConfig.maxTokens" :min="1" :max="100000" :precision="0" />
-          </a-form-item>
-          <a-form-item
-            :label="$t('i18n_ai_config_temperature')"
-            name="temperature"
-            :help="$t('i18n_ai_config_temperature_help')"
-          >
-            <a-input-number v-model:value="aiConfig.temperature" :min="0" :max="2" :step="0.1" />
-          </a-form-item>
-          <a-form-item
-            :label="$t('i18n_ai_config_rate_limit')"
-            name="rateLimitPerMinute"
-            :help="$t('i18n_ai_config_rate_limit_help')"
-          >
-            <a-input-number v-model:value="aiConfig.rateLimitPerMinute" :min="1" :max="600" :precision="0" />
-          </a-form-item>
-          <a-form-item :label="' '" :colon="false">
-            <a-button type="primary" :loading="aiConfigSaving" @click="saveAiConfigHandler">
-              {{ $t('i18n_be5fbbe34c') }}
-            </a-button>
-          </a-form-item>
-        </a-form>
-      </a-spin>
+      <ai-config />
     </a-tab-pane>
   </a-tabs>
 </template>
@@ -390,14 +282,13 @@ import {
   uploadIpRegionDatabase
 } from '@/api/system'
 import codeEditor from '@/components/codeEditor'
+import aiConfig from '@/components/ai-config/index.vue'
 import { parseTime, RESTART_UPGRADE_WAIT_TIME_COUNT } from '@/utils/const'
-import { getAiConfig, saveAiConfig } from '@/api/ai'
-import { fetchAiModels } from '@/api/ai'
-import { useAiStore } from '@/stores/ai'
 
 export default {
   components: {
-    codeEditor
+    codeEditor,
+    aiConfig
   },
   inject: ['globalLoading'],
   data() {
@@ -435,58 +326,6 @@ export default {
         region: ''
       },
       activeKey: '1',
-      aiConfig: {
-        enabled: false,
-        baseUrl: '',
-        model: '',
-        apiKey: '',
-        apiKeyConfigured: false,
-        clearApiKey: false,
-        protocol: 'openai',
-        systemPrompt: '',
-        historyLimit: 20,
-        maxTokens: 1024,
-        temperature: 0.7,
-        rateLimitPerMinute: 20
-      },
-      aiConfigLoading: false,
-      aiConfigSaving: false,
-      aiModelOptions: [],
-      aiModelsLoading: false,
-      aiModelDropdownOpen: false,
-      aiConfigLoadError: '',
-      aiConfigRules: {
-        baseUrl: [{ validator: this.validateAiBaseUrl, trigger: 'blur' }],
-        model: [{ max: 200, message: this.$t('i18n_ai_config_model_invalid'), trigger: 'blur' }],
-        systemPrompt: [{ max: 4000, message: this.$t('i18n_ai_config_system_prompt_invalid'), trigger: 'blur' }],
-        historyLimit: [
-          { required: true, message: this.$t('i18n_ai_config_history_limit_invalid'), trigger: 'change' },
-          { type: 'number', min: 1, max: 100, message: this.$t('i18n_ai_config_history_limit_invalid'), trigger: 'change' }
-        ],
-        maxTokens: [
-          { required: true, message: this.$t('i18n_ai_config_max_tokens_invalid'), trigger: 'change' },
-          { type: 'number', min: 1, max: 100000, message: this.$t('i18n_ai_config_max_tokens_invalid'), trigger: 'change' }
-        ],
-        temperature: [
-          { required: true, message: this.$t('i18n_ai_config_temperature_invalid'), trigger: 'change' },
-          { type: 'number', min: 0, max: 2, message: this.$t('i18n_ai_config_temperature_invalid'), trigger: 'change' }
-        ],
-        rateLimitPerMinute: [
-          { required: true, message: this.$t('i18n_ai_config_rate_invalid'), trigger: 'change' },
-          { type: 'number', min: 1, max: 600, message: this.$t('i18n_ai_config_rate_invalid'), trigger: 'change' }
-        ]
-      }
-    }
-  },
-  computed: {
-    apiKeyHelp() {
-      if (this.aiConfig.clearApiKey) {
-        return this.$t('i18n_ai_config_api_key_clear_pending')
-      }
-      if (this.aiConfig.apiKeyConfigured) {
-        return this.$t('i18n_ai_config_api_key_configured')
-      }
-      return this.$t('i18n_ai_config_api_key_help')
     }
   },
   watch: {
@@ -498,9 +337,6 @@ export default {
   },
   mounted() {
     this.applyRouteTab()
-    if (this.activeKey !== 'ai') {
-      this.loadAiConfig()
-    }
     this.tabChange(this.activeKey)
   },
   activated() {
@@ -736,8 +572,6 @@ export default {
         this.loadProxyConfig()
       } else if (activeKey === '7') {
         this.loadIpRegionStatus()
-      } else if (activeKey === 'ai') {
-        this.loadAiConfig()
       }
     },
     // 路由参数 tab=ai 时切到 Jpom 助手标签
@@ -749,130 +583,6 @@ export default {
       this.activeKey = tab
       return true
     },
-    validateAiBaseUrl(rule, value) {
-      const trimmed = (value || '').trim()
-      if (!trimmed) {
-        return Promise.resolve()
-      }
-      if (!/^https?:\/\//i.test(trimmed) || trimmed.length > 500) {
-        return Promise.reject(new Error(this.$t('i18n_ai_config_base_url_invalid')))
-      }
-      return Promise.resolve()
-    },
-    applyAiConfig(data) {
-      this.aiConfig = {
-        enabled: data.enabled === true,
-        baseUrl: data.baseUrl || '',
-        model: data.model || '',
-        apiKey: '',
-        apiKeyConfigured: data.apiKeyConfigured === true,
-        clearApiKey: false,
-        protocol: data.protocol || 'openai',
-        systemPrompt: data.systemPrompt || '',
-        historyLimit: data.historyLimit || 20,
-        maxTokens: data.maxTokens || 1024,
-        temperature: typeof data.temperature === 'number' ? data.temperature : 0.7,
-        rateLimitPerMinute: data.rateLimitPerMinute || 20
-      }
-    },
-    // 进入页面加载模型配置（API Key 不回显明文，只回是否已配置）
-    loadAiConfig() {
-      this.aiConfigLoading = true
-      this.aiConfigLoadError = ''
-      getAiConfig()
-        .then((res) => {
-          if (res.code === 200 && res.data) {
-            this.applyAiConfig(res.data)
-          } else {
-            this.aiConfigLoadError = res.msg || this.$t('i18n_ai_config_load_failed')
-          }
-        })
-        .catch(() => {
-          this.aiConfigLoadError = this.$t('i18n_ai_config_load_failed')
-        })
-        .finally(() => {
-          this.aiConfigLoading = false
-        })
-    },
-    toggleClearApiKey() {
-      this.aiConfig.clearApiKey = !this.aiConfig.clearApiKey
-      if (this.aiConfig.clearApiKey) {
-        this.aiConfig.apiKey = ''
-      }
-    },
-    // 按当前协议/地址/API Key 拉取模型服务可用模型（OpenAI 兼容 GET /models，Anthropic GET /models）
-    fetchAiModelsHandler() {
-      this.aiModelsLoading = true
-      fetchAiModels({
-        protocol: this.aiConfig.protocol,
-        baseUrl: this.aiConfig.baseUrl,
-        apiKey: this.aiConfig.apiKey
-      })
-        .then((res) => {
-          if (res.code === 200) {
-            const list = Array.isArray(res.data) ? res.data : []
-            this.aiModelOptions = list.map((item) => ({
-              value: item.id,
-              label: item.name && item.name !== item.id ? `${item.id}（${item.name}）` : item.id
-            }))
-            if (!this.aiModelOptions.length) {
-              $message.warning(this.$t('i18n_ai_config_model_fetch_empty'))
-            } else {
-              $message.success(this.$t('i18n_ai_config_model_fetch_ok', { count: this.aiModelOptions.length }))
-              this.aiModelDropdownOpen = true
-              if (!this.aiConfig.model && this.aiModelOptions.length === 1) {
-                this.aiConfig.model = this.aiModelOptions[0].value
-              }
-            }
-          }
-        })
-        .catch(() => {
-          // 失败提示由 axios 拦截器统一给出
-        })
-        .finally(() => {
-          this.aiModelsLoading = false
-        })
-    },
-    saveAiConfigHandler() {
-      const form = this.$refs.aiConfigForm
-      if (!form) {
-        return
-      }
-      form
-        .validate()
-        .then(() => {
-          this.aiConfigSaving = true
-          return saveAiConfig({
-            enabled: this.aiConfig.enabled,
-            protocol: this.aiConfig.protocol,
-            baseUrl: this.aiConfig.baseUrl,
-            model: this.aiConfig.model,
-            apiKey: this.aiConfig.apiKey,
-            clearApiKey: this.aiConfig.clearApiKey,
-            systemPrompt: this.aiConfig.systemPrompt,
-            historyLimit: this.aiConfig.historyLimit,
-            maxTokens: this.aiConfig.maxTokens,
-            temperature: this.aiConfig.temperature,
-            rateLimitPerMinute: this.aiConfig.rateLimitPerMinute
-          })
-            .then((res) => {
-              if (res.code === 200) {
-                $notification.success({
-                  message: res.msg
-                })
-                if (res.data) {
-                  this.applyAiConfig(res.data)
-                }
-                // 保存后刷新顶栏入口状态（开关 / 是否已配置）
-                useAiStore().refreshStatus()
-              }
-            })
-            .finally(() => {
-              this.aiConfigSaving = false
-            })
-        })
-        .catch(() => {})
-    }
   }
 }
 </script>

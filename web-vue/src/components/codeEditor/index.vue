@@ -106,6 +106,7 @@ import 'codemirror/mode/nginx/nginx.js'
 import 'codemirror/mode/cmake/cmake.js'
 import 'codemirror/mode/properties/properties.js'
 import 'codemirror/mode/php/php.js'
+import 'codemirror/mode/markdown/markdown.js'
 import 'codemirror/mode/htmlmixed/htmlmixed.js'
 import 'codemirror/mode/yaml-frontmatter/yaml-frontmatter.js'
 const modes = [
@@ -131,7 +132,8 @@ const modes = [
   { name: 'http', mode: 'http' },
   { name: 'ruby', mode: 'ruby' },
   { name: 'groovy', mode: 'groovy' },
-  { name: 'cmake', mode: 'cmake' }
+  { name: 'cmake', mode: 'cmake' },
+  { name: 'markdown', mode: 'markdown' }
 ]
 
 //

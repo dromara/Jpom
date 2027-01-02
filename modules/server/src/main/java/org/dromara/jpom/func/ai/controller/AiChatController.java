@@ -18,12 +18,16 @@ import org.dromara.jpom.common.BaseServerController;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
 import org.dromara.jpom.func.ai.model.AiChatMessageModel;
 import org.dromara.jpom.func.ai.model.AiChatSessionModel;
+import org.dromara.jpom.func.ai.model.AiChatCallLog;
+import org.dromara.jpom.model.PageResultDto;
 import org.dromara.jpom.func.ai.service.AiChatService;
+import org.dromara.jpom.func.ai.service.AiChatCallLogService;
 import org.dromara.jpom.func.ai.service.AiChatStream;
 import org.dromara.jpom.model.user.UserModel;
 import org.dromara.jpom.permission.ClassFeature;
 import org.dromara.jpom.permission.Feature;
 import org.dromara.jpom.permission.MethodFeature;
+import org.dromara.jpom.permission.SystemPermission;
 import org.dromara.jpom.service.h2db.BaseWorkspaceService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -50,9 +54,11 @@ import java.util.List;
 public class AiChatController extends BaseServerController {
 
     private final AiChatService aiChatService;
+    private final AiChatCallLogService aiChatCallLogService;
 
-    public AiChatController(AiChatService aiChatService) {
+    public AiChatController(AiChatService aiChatService, AiChatCallLogService aiChatCallLogService) {
         this.aiChatService = aiChatService;
+        this.aiChatCallLogService = aiChatCallLogService;
     }
 
     /**
@@ -71,12 +77,24 @@ public class AiChatController extends BaseServerController {
      */
     @PostMapping(value = "send", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Feature(method = MethodFeature.AI_CHAT, log = false)
-    public SseEmitter send(String sessionId, String message, HttpServletRequest request) {
+    public SseEmitter send(String sessionId, String message, String providerId, String model, String thinking,
+                           String systemPrompt, String mode, HttpServletRequest request) {
         UserModel user = this.getUser();
         String workspaceId = BaseWorkspaceService.getWorkspaceId(request);
         String userAgent = JakartaServletUtil.getHeaderIgnoreCase(request, HttpHeaders.USER_AGENT);
-        AiChatStream stream = aiChatService.send(user, workspaceId, sessionId, message, this.getIp(), userAgent);
+        AiChatStream stream = aiChatService.send(user, workspaceId, sessionId, message, providerId, model, thinking,
+            systemPrompt, mode, this.getIp(), userAgent);
         return stream.emitter();
+    }
+
+    /**
+     * 更新会话级模型 / 思考模式 / 系统提示词选择
+     */
+    @PostMapping(value = "session/settings", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.AI_CHAT, log = false)
+    public IJsonMessage<AiChatSessionModel> sessionSettings(String sessionId, String providerId, String model,
+                                                            String thinking, String systemPrompt, String mode) {
+        return JsonMessage.success("", aiChatService.updateSessionSettings(this.getUser(), sessionId, providerId, model, thinking, systemPrompt, mode));
     }
 
     /**
@@ -115,5 +133,16 @@ public class AiChatController extends BaseServerController {
     public IJsonMessage<String> sessionDelete(String sessionId) {
         aiChatService.deleteSession(this.getUser(), sessionId);
         return JsonMessage.success(I18nMessageUtil.get("i18n.delete_success.0007"));
+    }
+
+    /**
+     * 模型调用日志：超级管理员可查看全部并按用户筛选，普通用户仅可查看本人记录
+     */
+    @PostMapping(value = "call/list", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Feature(method = MethodFeature.LIST, logResponse = false)
+    @SystemPermission
+    public IJsonMessage<PageResultDto<AiChatCallLog>> callList(HttpServletRequest request) {
+        UserModel user = this.getUser();
+        return JsonMessage.success("", aiChatCallLogService.listPage(request, user.isSystemUser(), user.getId()));
     }
 }

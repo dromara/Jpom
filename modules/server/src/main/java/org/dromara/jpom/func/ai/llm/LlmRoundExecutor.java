@@ -11,6 +11,7 @@ package org.dromara.jpom.func.ai.llm;
 
 import cn.hutool.core.util.StrUtil;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -27,10 +28,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 /**
- * 单轮流式调用：订阅 Spring AI {@code ChatModel.stream}，收集文本增量与工具调用（tool_calls），支持中止
+ * 单轮流式调用：订阅 Spring AI {@code ChatModel.stream}，收集文本增量、思考过程与工具调用（tool_calls），支持中止
  *
  * @author jpom
  * @since 2.12.1.1
@@ -40,8 +40,9 @@ final class LlmRoundExecutor {
     private LlmRoundExecutor() {
     }
 
-    static RoundResult streamRound(ChatModel chatModel, Prompt prompt, Consumer<String> onDelta, BooleanSupplier aborted) {
+    static RoundResult streamRound(ChatModel chatModel, Prompt prompt, LlmStreamListener listener, BooleanSupplier aborted) {
         StringBuilder content = new StringBuilder();
+        StringBuilder reasoning = new StringBuilder();
         Map<String, AssistantMessage.ToolCall> toolCallMap = new LinkedHashMap<>();
         String[] finishReason = new String[1];
         AtomicBoolean abortedFlag = new AtomicBoolean(false);
@@ -49,7 +50,7 @@ final class LlmRoundExecutor {
         CountDownLatch latch = new CountDownLatch(1);
         Disposable[] disposable = new Disposable[1];
         disposable[0] = chatModel.stream(prompt).subscribe(
-            response -> collect(response, content, onDelta, finishReason, toolCallMap),
+            response -> collect(response, content, reasoning, listener, finishReason, toolCallMap),
             throwable -> {
                 error.set(throwable);
                 latch.countDown();
@@ -70,7 +71,7 @@ final class LlmRoundExecutor {
         if (error.get() != null && !abortedFlag.get()) {
             throw ConfiguredLlmClient.mapException(error.get());
         }
-        return new RoundResult(content.toString(), new ArrayList<>(toolCallMap.values()), finishReason[0], abortedFlag.get());
+        return new RoundResult(content.toString(), reasoning.toString(), new ArrayList<>(toolCallMap.values()), finishReason[0], abortedFlag.get());
     }
 
     private static void dispose(Disposable disposable) {
@@ -79,7 +80,7 @@ final class LlmRoundExecutor {
         }
     }
 
-    private static void collect(ChatResponse response, StringBuilder content, Consumer<String> onDelta,
+    private static void collect(ChatResponse response, StringBuilder content, StringBuilder reasoning, LlmStreamListener listener,
                                 String[] finishReason, Map<String, AssistantMessage.ToolCall> toolCallMap) {
         if (response == null) {
             return;
@@ -93,7 +94,20 @@ final class LlmRoundExecutor {
             String text = output.getText();
             if (StrUtil.isNotEmpty(text)) {
                 content.append(text);
-                onDelta.accept(text);
+                listener.onDelta(text);
+            }
+            if (output.getReasoning() != null) {
+                for (ReasoningPart part : output.getReasoning()) {
+                    String reasoningText = reasoningPartText(part);
+                    if (StrUtil.isBlank(reasoningText)) {
+                        continue;
+                    }
+                    String delta = reasoningDelta(reasoning.toString(), reasoningText);
+                    if (StrUtil.isNotEmpty(delta)) {
+                        reasoning.append(delta);
+                        listener.onReasoning(delta);
+                    }
+                }
             }
             if (output.getToolCalls() != null) {
                 for (AssistantMessage.ToolCall toolCall : output.getToolCalls()) {
@@ -108,14 +122,42 @@ final class LlmRoundExecutor {
         }
     }
 
+    private static String reasoningPartText(ReasoningPart part) {
+        if (part == null) {
+            return null;
+        }
+        if (StrUtil.isNotBlank(part.text())) {
+            return part.text();
+        }
+        return part.summary();
+    }
+
+    /**
+     * 思考内容按增量输出；若上游返回累计快照则只取新增部分
+     */
+    private static String reasoningDelta(String current, String next) {
+        if (StrUtil.isEmpty(current)) {
+            return next;
+        }
+        if (StrUtil.equals(current, next)) {
+            return "";
+        }
+        if (next.startsWith(current)) {
+            return next.substring(current.length());
+        }
+        return next;
+    }
+
     static final class RoundResult {
         final String content;
+        final String reasoning;
         final List<AssistantMessage.ToolCall> toolCalls;
         final String finishReason;
         final boolean aborted;
 
-        RoundResult(String content, List<AssistantMessage.ToolCall> toolCalls, String finishReason, boolean aborted) {
+        RoundResult(String content, String reasoning, List<AssistantMessage.ToolCall> toolCalls, String finishReason, boolean aborted) {
             this.content = content;
+            this.reasoning = reasoning;
             this.toolCalls = toolCalls;
             this.finishReason = finishReason;
             this.aborted = aborted;

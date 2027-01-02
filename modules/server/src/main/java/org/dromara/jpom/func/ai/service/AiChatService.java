@@ -15,8 +15,7 @@ import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.dromara.jpom.common.i18n.I18nMessageUtil;
-import org.dromara.jpom.func.ai.llm.LlmMessage;
-import org.dromara.jpom.func.ai.tool.AiBuiltinSkill;
+import org.dromara.jpom.func.ai.llm.AiEndpoint;
 import org.dromara.jpom.func.ai.model.AiChatMessageModel;
 import org.dromara.jpom.func.ai.model.AiChatSessionModel;
 import org.dromara.jpom.model.user.UserModel;
@@ -26,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -83,20 +81,46 @@ public class AiChatService {
     }
 
     /**
-     * 前端入口状态：只回服务端显式字段（enabled / configured / permitted）
+     * 前端入口状态：只回服务端显式字段（enabled / configured / permitted）+ 模型/提示词/上下文配置视图
      */
     public JSONObject status(UserModel user, String workspaceId) {
         JSONObject json = new JSONObject();
         json.put("enabled", configService.isEnabled());
         json.put("configured", configService.isConfigured());
         json.put("permitted", this.permitted(user, workspaceId));
+        JSONObject view = configService.view();
+        if (view != null) {
+            json.put("providers", view.get("providers"));
+            json.put("prompts", view.get("prompts"));
+            json.put("defaultProviderId", view.get("defaultProviderId"));
+            json.put("defaultModel", view.get("defaultModel"));
+            json.put("systemPrompt", view.get("systemPrompt"));
+            json.put("builtinPrompt", view.get("builtinPrompt"));
+            json.put("thinking", view.get("thinking"));
+            json.put("contextWindow", view.get("contextWindow"));
+            json.put("compressionEnabled", view.get("compressionEnabled"));
+            json.put("compressionThreshold", view.get("compressionThreshold"));
+            json.put("compressionKeepMessages", view.get("compressionKeepMessages"));
+            json.put("historyLimit", view.get("historyLimit"));
+            json.put("maxTokens", view.get("maxTokens"));
+            json.put("temperature", view.get("temperature"));
+        }
         return json;
+    }
+
+    /**
+     * 兼容旧调用（不带会话级模型/思考/提示词选择）
+     */
+    public AiChatStream send(UserModel user, String workspaceId, String sessionId, String content, String ip, String userAgent) {
+        return this.send(user, workspaceId, sessionId, content, null, null, null, null, null, ip, userAgent);
     }
 
     /**
      * 发起一次对话：校验通过后落库并返回 SSE 流句柄
      */
-    public AiChatStream send(UserModel user, String workspaceId, String sessionId, String content, String ip, String userAgent) {
+    public AiChatStream send(UserModel user, String workspaceId, String sessionId, String content,
+                             String providerId, String model, String thinking, String systemPrompt, String mode,
+                             String ip, String userAgent) {
         Assert.state(configService.isEnabled(), I18nMessageUtil.get("i18n.ai_not_enabled.2a8e"));
         Assert.state(configService.isConfigured(), I18nMessageUtil.get("i18n.ai_not_configured.c3f1"));
         Assert.state(rateLimiter.tryAcquire(user.getId(), configService.rateLimit()), I18nMessageUtil.get("i18n.ai_rate_limited.6b7e"));
@@ -105,6 +129,11 @@ public class AiChatService {
         Assert.isTrue(trimmed.length() <= MAX_MESSAGE_LENGTH,
             StrUtil.format(I18nMessageUtil.get("i18n.ai_message_too_long.8c3d"), MAX_MESSAGE_LENGTH));
         AiChatSessionModel session = this.resolveSession(user, sessionId, trimmed);
+        this.applySessionSettings(session, providerId, model, thinking, systemPrompt, mode);
+        AiEndpoint endpoint = configService.requireEndpoint(session.getProviderId(), session.getModel(), session.getThinking());
+        session.setProviderId(endpoint.providerId());
+        session.setModel(endpoint.model());
+        session.setThinking(endpoint.thinking());
         long now = SystemClock.now();
         AiChatMessageModel userMessage = this.newMessage(session, user, "user", trimmed, "success", now);
         messageService.insert(userMessage);
@@ -113,14 +142,78 @@ public class AiChatService {
         AiChatSessionModel sessionUpdate = new AiChatSessionModel();
         sessionUpdate.setId(session.getId());
         sessionUpdate.setLastMessageTime(now);
+        sessionUpdate.setProviderId(session.getProviderId());
+        sessionUpdate.setModel(session.getModel());
+        sessionUpdate.setThinking(session.getThinking());
+        sessionUpdate.setSystemPrompt(session.getSystemPrompt());
+        sessionUpdate.setMode(session.getMode());
         sessionService.updateById(sessionUpdate);
-        List<LlmMessage> llmMessages = this.buildLlmMessages(session.getId());
         String requestId = IdUtil.fastSimpleUUID();
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MILLIS);
-        RunningChat running = new RunningChat(requestId, session.getId(), assistantMessage.getId(), user, workspaceId, ip, userAgent, emitter, session.getModel());
+        RunningChat running = new RunningChat(requestId, session.getId(), assistantMessage.getId(), user, workspaceId, ip, userAgent,
+            emitter, endpoint.model(), endpoint.providerId(), endpoint.thinking(), session.getMode(), endpoint);
         runningChats.put(requestId, running);
-        chatRunner.submit(running, llmMessages, () -> runningChats.remove(requestId));
+        chatRunner.submit(running, session, () -> runningChats.remove(requestId));
         return new AiChatStream(requestId, session.getId(), assistantMessage.getId(), emitter);
+    }
+
+    /**
+     * 更新会话级模型/思考/系统提示词选择
+     */
+    public AiChatSessionModel updateSessionSettings(UserModel user, String sessionId, String providerId, String model,
+                                                    String thinking, String systemPrompt, String mode) {
+        AiChatSessionModel session = sessionService.getByUser(sessionId, user.getId());
+        Assert.notNull(session, I18nMessageUtil.get("i18n.ai_session_not_found.4e9c"));
+        this.applySessionSettings(session, providerId, model, thinking, systemPrompt, mode);
+        AiEndpoint endpoint = configService.requireEndpoint(session.getProviderId(), session.getModel(), session.getThinking());
+        AiChatSessionModel update = new AiChatSessionModel();
+        update.setId(session.getId());
+        update.setProviderId(endpoint.providerId());
+        update.setModel(endpoint.model());
+        update.setThinking(endpoint.thinking());
+        update.setSystemPrompt(session.getSystemPrompt());
+        update.setMode(session.getMode());
+        sessionService.updateById(update);
+        session.setProviderId(endpoint.providerId());
+        session.setModel(endpoint.model());
+        session.setThinking(endpoint.thinking());
+        session.setMode(session.getMode());
+        return session;
+    }
+
+    private void applySessionSettings(AiChatSessionModel session, String providerId, String model, String thinking,
+                                      String systemPrompt, String mode) {
+        if (providerId != null) {
+            session.setProviderId(StrUtil.trim(providerId));
+        }
+        if (model != null) {
+            session.setModel(StrUtil.trim(model));
+        }
+        if (thinking != null) {
+            session.setThinking(StrUtil.trim(thinking));
+        }
+        if (systemPrompt != null) {
+            String trim = StrUtil.trim(systemPrompt);
+            session.setSystemPrompt(StrUtil.isBlank(trim) ? null : trim);
+        }
+        if (mode != null) {
+            String trim = StrUtil.trim(mode);
+            Assert.isTrue("readonly".equalsIgnoreCase(trim) || "operate".equalsIgnoreCase(trim),
+                I18nMessageUtil.get("i18n.ai_config_mode_invalid.7c2e"));
+            session.setMode(trim.toLowerCase());
+        }
+        if (StrUtil.isBlank(session.getMode())) {
+            session.setMode("readonly");
+        }
+        if (StrUtil.isBlank(session.getProviderId())) {
+            session.setProviderId(configService.defaultProviderId());
+        }
+        if (StrUtil.isBlank(session.getModel())) {
+            session.setModel(configService.defaultModel());
+        }
+        if (StrUtil.isBlank(session.getThinking())) {
+            session.setThinking(configService.defaultThinking());
+        }
     }
 
     private AiChatMessageModel newMessage(AiChatSessionModel session, UserModel user, String role, String content, String status, long createTimeMillis) {
@@ -144,32 +237,13 @@ public class AiChatService {
         AiChatSessionModel session = new AiChatSessionModel();
         session.setUserId(user.getId());
         session.setTitle(StrUtil.sub(content, 0, 50));
-        session.setModel(configService.currentModel());
+        session.setProviderId(configService.defaultProviderId());
+        session.setModel(configService.defaultModel());
+        session.setThinking(configService.defaultThinking());
+        session.setMode("readonly");
         session.setLastMessageTime(SystemClock.now());
         sessionService.insert(session);
         return session;
-    }
-
-    private List<LlmMessage> buildLlmMessages(String sessionId) {
-        List<AiChatMessageModel> history = messageService.listBySession(sessionId);
-        List<LlmMessage> reversed = new ArrayList<>();
-        int count = 0;
-        int historyLimit = configService.historyLimit();
-        for (int i = history.size() - 1; i >= 0 && count < historyLimit; i--) {
-            AiChatMessageModel item = history.get(i);
-            if (!StrUtil.equalsAny(item.getRole(), "user", "assistant") || StrUtil.isBlank(item.getContent())) {
-                // 跳过正在生成的助手占位与空回复
-                continue;
-            }
-            reversed.add(new LlmMessage(item.getRole(), item.getContent()));
-            count++;
-        }
-        Collections.reverse(reversed);
-        List<LlmMessage> messages = new ArrayList<>(reversed.size() + 1);
-        // 系统提示词 = 管理员配置的提示词 + 内置官方 skill（能力清单与安全规范）
-        messages.add(new LlmMessage("system", configService.systemPrompt() + "\n\n" + AiBuiltinSkill.text()));
-        messages.addAll(reversed);
-        return messages;
     }
 
     /**
@@ -203,7 +277,8 @@ public class AiChatService {
      * 当前用户的会话列表
      */
     public List<AiChatSessionModel> listSessions(UserModel user) {
-        return sessionService.listByUser(user.getId());
+        List<AiChatSessionModel> list = sessionService.listByUser(user.getId());
+        return list == null ? Collections.emptyList() : list;
     }
 
     /**

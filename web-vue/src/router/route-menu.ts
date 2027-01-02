@@ -52,6 +52,8 @@ const routeMenuMap: Record<string, string> = {
   logManage: '/system/log',
   update: '/system/upgrade',
   sysConfig: '/system/config',
+  aiLog: '/system/ai/log',
+  aiConfig: '/system/ai/config',
   systemExtConfig: '/system/ext-config',
   projectSearch: '/node/search',
   // 数据库备份

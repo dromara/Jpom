@@ -13,6 +13,9 @@ import cn.keepbx.jpom.model.BaseJsonModel;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Jpom 助手模型配置，存于系统参数表；API Key 仅保存密文，不下发前端
  *
@@ -74,4 +77,49 @@ public class AiConfigModel extends BaseJsonModel {
      * 温度（输出采样温度，0–2）
      */
     private Double temperature = 0.7d;
+
+    /**
+     * 多 API 提供商配置（为空时回退到上面的单提供商字段，保持旧配置可用）
+     */
+    private List<AiProviderModel> providers = new ArrayList<>();
+
+    /**
+     * 快捷提示词列表（会话内快速选择）
+     */
+    private List<AiPromptModel> prompts = new ArrayList<>();
+
+    /**
+     * 默认提供商 ID
+     */
+    private String defaultProviderId;
+
+    /**
+     * 默认模型 ID
+     */
+    private String defaultModel;
+
+    /**
+     * 全局默认思考模式级别：off / low / medium / high
+     */
+    private String thinking = "off";
+
+    /**
+     * 全局默认上下文窗口大小（token），模型未单独配置时使用
+     */
+    private Integer contextWindow = 32000;
+
+    /**
+     * 是否开启上下文自动压缩
+     */
+    private Boolean compressionEnabled = true;
+
+    /**
+     * 上下文压缩触发阈值（占可用输入预算的百分比，50–95）
+     */
+    private Integer compressionThreshold = 80;
+
+    /**
+     * 压缩后保留的最近消息条数
+     */
+    private Integer compressionKeepMessages = 6;
 }

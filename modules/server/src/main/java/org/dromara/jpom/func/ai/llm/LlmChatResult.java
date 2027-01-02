@@ -9,6 +9,12 @@
  */
 package org.dromara.jpom.func.ai.llm;
 
+import com.alibaba.fastjson2.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * 模型对话结果
  *
@@ -29,9 +35,23 @@ public class LlmChatResult {
      * 是否因调用方中止而提前结束
      */
     private final boolean aborted;
+    /**
+     * 思考过程内容
+     */
+    private final String reasoning;
+    /**
+     * 工具调用记录（id/name/arguments/status/result/durationMs）
+     */
+    private final List<JSONObject> toolCalls;
 
     public LlmChatResult(String content, String finishReason, boolean aborted) {
+        this(content, null, null, finishReason, aborted);
+    }
+
+    public LlmChatResult(String content, String reasoning, List<JSONObject> toolCalls, String finishReason, boolean aborted) {
         this.content = content;
+        this.reasoning = reasoning;
+        this.toolCalls = toolCalls == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(toolCalls));
         this.finishReason = finishReason;
         this.aborted = aborted;
     }
@@ -46,5 +66,13 @@ public class LlmChatResult {
 
     public boolean isAborted() {
         return aborted;
+    }
+
+    public String getReasoning() {
+        return reasoning;
+    }
+
+    public List<JSONObject> getToolCalls() {
+        return toolCalls;
     }
 }

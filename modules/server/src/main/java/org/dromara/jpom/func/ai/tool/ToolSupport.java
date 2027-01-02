@@ -11,8 +11,10 @@ package org.dromara.jpom.func.ai.tool;
 
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSONObject;
+import org.dromara.jpom.common.ServerConst;
 import org.dromara.jpom.model.data.WorkspaceModel;
 import org.dromara.jpom.model.user.UserModel;
+import org.dromara.jpom.permission.MethodFeature;
 import org.dromara.jpom.service.system.WorkspaceService;
 import org.dromara.jpom.service.user.UserBindWorkspaceService;
 import org.dromara.jpom.service.user.UserService;
@@ -77,12 +79,65 @@ public class ToolSupport {
         return userBindWorkspaceService.exists(user, workspaceId);
     }
 
+    /**
+     * 数据归属校验：GLOBAL 数据对所有有工作空间权限的用户可见，其余按工作空间绑定判定
+     */
+    public boolean canAccessData(UserModel user, String workspaceId) {
+        if (user == null) {
+            return false;
+        }
+        if (user.isSuperSystemUser()) {
+            return true;
+        }
+        if (ServerConst.WORKSPACE_GLOBAL.equals(workspaceId)) {
+            return !this.accessibleWorkspaceIds(user).isEmpty();
+        }
+        return this.canAccessWorkspace(user, workspaceId);
+    }
+
+    /**
+     * 是否具备指定工作空间的目标方法能力（写操作工具校验 EXECUTE 权限，fail-closed）
+     */
+    public boolean canExecute(UserModel user, String workspaceId) {
+        if (user == null || StrUtil.isBlank(workspaceId)) {
+            return false;
+        }
+        if (user.isSuperSystemUser()) {
+            return true;
+        }
+        if (!this.canAccessWorkspace(user, workspaceId)) {
+            return false;
+        }
+        return userBindWorkspaceService.exists(user, workspaceId + StrUtil.DASHED + MethodFeature.EXECUTE.name());
+    }
+
     public List<String> accessibleWorkspaceIds(UserModel user) {
         List<String> ids = new ArrayList<>();
         for (WorkspaceModel model : this.accessibleWorkspaces(user)) {
             ids.add(model.getId());
         }
         return ids;
+    }
+
+    /**
+     * 是否超级管理员（用户/权限组/操作日志等系统级数据仅超管可查）
+     */
+    public boolean isSuperAdmin(UserModel user) {
+        return user != null && user.isSuperSystemUser();
+    }
+
+    /**
+     * 解析条数限制（默认值与上限由调用方给出）
+     */
+    public static int limit(JSONObject arguments, int defaultLimit, int maxLimit) {
+        if (arguments == null) {
+            return defaultLimit;
+        }
+        Integer value = arguments.getInteger("limit");
+        if (value == null || value <= 0) {
+            return defaultLimit;
+        }
+        return Math.min(value, maxLimit);
     }
 
     public static String ok(Object data) {

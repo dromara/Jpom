@@ -1,2 +1,12 @@
 alterType,tableName,name,type,len,defaultValue,comment,notNull
 ADD,USER_INFO,feishu,String,255,,飞书通知地址,false
+ADD,AI_CHAT_SESSION,providerId,String,50,,会话使用的模型提供商ID,false
+ADD,AI_CHAT_SESSION,thinking,String,20,,会话思考模式级别 off/low/medium/high,false
+ADD,AI_CHAT_SESSION,systemPrompt,TEXT,,,会话级系统提示词,false
+ADD,AI_CHAT_SESSION,summary,TEXT,,,自动压缩后的上下文摘要,false
+ADD,AI_CHAT_SESSION,summaryUpTo,Long,,,摘要覆盖到的最后一条消息时间,false
+ADD,AI_CHAT_SESSION,mode,String,20,,会话模式 readonly/operate（默认 readonly）,false
+ADD,AI_CHAT_MESSAGE,reasoningContent,TEXT,,,思考过程内容,false
+ADD,AI_CHAT_MESSAGE,toolCalls,TEXT,,,工具调用记录JSON,false
+ADD,AI_CHAT_MESSAGE,inputTokens,Integer,,,输入token估算,false
+ADD,AI_CHAT_MESSAGE,outputTokens,Integer,,,输出token估算,false

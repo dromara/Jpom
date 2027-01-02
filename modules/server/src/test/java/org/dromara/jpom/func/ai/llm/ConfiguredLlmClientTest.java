@@ -114,7 +114,7 @@ public class ConfiguredLlmClientTest {
         });
         List<String> deltas = new ArrayList<>();
         LlmChatResult result = client(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d))
-            .streamChat(request(), deltas::add, () -> false);
+            .streamChat(request(), LlmStreamListener.ofDelta(deltas::add), () -> false);
         Assertions.assertEquals("你好", result.getContent());
         Assertions.assertFalse(result.isAborted());
         Assertions.assertEquals(Arrays.asList("你", "好"), deltas);
@@ -151,7 +151,7 @@ public class ConfiguredLlmClientTest {
         });
         List<String> deltas = new ArrayList<>();
         LlmChatResult result = client(endpoint(LlmProtocol.ANTHROPIC, base, 2048, 0.3d))
-            .streamChat(request(), deltas::add, () -> false);
+            .streamChat(request(), LlmStreamListener.ofDelta(deltas::add), () -> false);
         Assertions.assertEquals("你好", result.getContent());
         Assertions.assertFalse(result.isAborted());
         Assertions.assertEquals(Arrays.asList("你", "好"), deltas);
@@ -175,8 +175,8 @@ public class ConfiguredLlmClientTest {
         String base = start(exchange -> writeJson(exchange, status, "{\"error\":{\"message\":\"failed\",\"type\":\"invalid_request_error\"}}"));
         LlmException exception = Assertions.assertThrows(LlmException.class,
             () -> client(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d))
-                .streamChat(request(), delta -> {
-                }, () -> false));
+                .streamChat(request(), LlmStreamListener.ofDelta(delta -> {
+                }), () -> false));
         Assertions.assertEquals(expect, exception.getCode());
         Assertions.assertFalse(exception.getMessage().contains("sk-test"));
         tearDown();
@@ -202,10 +202,10 @@ public class ConfiguredLlmClientTest {
         AtomicBoolean aborted = new AtomicBoolean(false);
         List<String> deltas = new ArrayList<>();
         LlmChatResult result = client(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d))
-            .streamChat(request(), delta -> {
+            .streamChat(request(), LlmStreamListener.ofDelta(delta -> {
                 deltas.add(delta);
                 aborted.set(true);
-            }, aborted::get);
+            }), aborted::get);
         Assertions.assertTrue(result.isAborted());
         Assertions.assertEquals("first", result.getContent());
         Assertions.assertEquals(Arrays.asList("first"), deltas);
@@ -252,11 +252,13 @@ public class ConfiguredLlmClientTest {
             }
         };
         AiConfigService configService = Mockito.mock(AiConfigService.class);
-        Mockito.when(configService.requireEndpoint()).thenReturn(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d));
+        AiEndpoint modeEndpoint = endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d);
+        Mockito.when(configService.requireEndpoint()).thenReturn(modeEndpoint);
+        Mockito.when(configService.requireEndpoint(Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(modeEndpoint);
         LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.singletonList(tool)), Mockito.mock(AiToolAuditService.class));
         List<String> deltas = new ArrayList<>();
         LlmChatRequest request = new LlmChatRequest(Arrays.asList(new LlmMessage("user", "查询")), "user-u1", "WS1", "session-s1");
-        LlmChatResult result = client.streamChat(request, deltas::add, () -> false);
+        LlmChatResult result = client.streamChat(request, LlmStreamListener.ofDelta(deltas::add), () -> false);
         Assertions.assertEquals("工具结果已返回", result.getContent());
         Assertions.assertEquals("user-u1", seenUserId.get());
         Assertions.assertEquals("WS1", seenWorkspace.get());
@@ -301,10 +303,176 @@ public class ConfiguredLlmClientTest {
         Mockito.when(configService.requireEndpoint()).thenReturn(endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d));
         LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.singletonList(tool)), Mockito.mock(AiToolAuditService.class));
         LlmChatRequest request = new LlmChatRequest(Arrays.asList(new LlmMessage("user", "hi")), "user-u1", "WS1", "session-s1");
-        Assertions.assertThrows(LlmException.class, () -> client.streamChat(request, delta -> {
-        }, () -> false));
+        Assertions.assertThrows(LlmException.class, () -> client.streamChat(request, LlmStreamListener.ofDelta(delta -> {
+        }), () -> false));
         Assertions.assertEquals(4, invoked.get());
         Assertions.assertEquals(5, calls.get());
+    }
+
+    @Test
+    public void testThinkingModeAndToolEvents() throws Exception {
+        AtomicReference<String> firstBody = new AtomicReference<>();
+        AtomicInteger counter = new AtomicInteger();
+        String base = start(exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (counter.incrementAndGet() == 1) {
+                firstBody.set(body);
+                String toolChunk = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"demo-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"probe_tool\",\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}";
+                String doneChunk = "data: {\"id\":\"c1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"demo-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}";
+                writeSse(exchange, toolChunk, doneChunk, "data: [DONE]");
+            } else {
+                writeSse(exchange, openAiChunk("完成", null), openAiChunk(null, "stop"), "data: [DONE]");
+            }
+        });
+        AgentTool tool = new AgentTool() {
+            @Override
+            public String name() {
+                return "probe_tool";
+            }
+
+            @Override
+            public String description() {
+                return "probe";
+            }
+
+            @Override
+            public String inputSchema() {
+                return "{\"type\":\"object\",\"properties\":{}}";
+            }
+
+            @Override
+            public String execute(ToolCallContext context, JSONObject arguments) {
+                return "{\"ok\":true,\"data\":{}}";
+            }
+        };
+        AiConfigService configService = Mockito.mock(AiConfigService.class);
+        AiEndpoint endpoint = new AiEndpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", "sk-test", "demo-model", 1024, 0.7d,
+            "p1", "Provider A", 64000, "high", true);
+        Mockito.when(configService.requireEndpoint()).thenReturn(endpoint);
+        LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.singletonList(tool)), Mockito.mock(AiToolAuditService.class));
+        List<String> toolCalls = new ArrayList<>();
+        List<String> toolResults = new ArrayList<>();
+        LlmStreamListener listener = new LlmStreamListener() {
+            @Override
+            public void onDelta(String content) {
+            }
+
+            @Override
+            public void onToolCall(String id, String name, String arguments) {
+                toolCalls.add(name + ":" + arguments);
+            }
+
+            @Override
+            public void onToolResult(String id, String name, boolean success, String result) {
+                toolResults.add(name + ":" + success);
+            }
+        };
+        LlmChatResult result = client.streamChat(request(), listener, () -> false);
+        Assertions.assertEquals("完成", result.getContent());
+        Assertions.assertEquals(1, result.getToolCalls().size());
+        Assertions.assertEquals("probe_tool", result.getToolCalls().get(0).getString("name"));
+        Assertions.assertEquals(1, toolCalls.size());
+        Assertions.assertEquals(1, toolResults.size());
+        Assertions.assertTrue(firstBody.get().contains("\"reasoning_effort\":\"high\""), "request body: " + firstBody.get());
+    }
+
+    @Test
+    public void testAnthropicThinkingRequest() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        String base = start(exchange -> {
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            writeSse(exchange,
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"demo-model\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}",
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1}}",
+                "event: message_stop\ndata: {\"type\":\"message_stop\"}");
+        });
+        AiConfigService configService = Mockito.mock(AiConfigService.class);
+        AiEndpoint endpoint = new AiEndpoint(LlmProtocol.ANTHROPIC, base, "sk-test", "demo-model", 2048, 0.3d,
+            "p2", "Provider B", 64000, "high", true);
+        Mockito.when(configService.requireEndpoint()).thenReturn(endpoint);
+        LlmClient client = new ConfiguredLlmClient(configService, new ToolRegistry(Collections.emptyList()), Mockito.mock(AiToolAuditService.class));
+        LlmChatResult result = client.streamChat(request(), LlmStreamListener.ofDelta(delta -> {
+        }), () -> false);
+        Assertions.assertEquals("ok", result.getContent());
+        Assertions.assertTrue(body.get().contains("\"thinking\""), "request body: " + body.get());
+        Assertions.assertTrue(body.get().contains("8192"), "request body: " + body.get());
+    }
+
+    @Test
+    public void testWriteToolHiddenInReadonlyMode() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        String base = start(exchange -> {
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            writeSse(exchange, openAiChunk("ok", null), openAiChunk(null, "stop"), "data: [DONE]");
+        });
+        AgentTool writeTool = new AgentTool() {
+            @Override
+            public String name() {
+                return "probe_write";
+            }
+
+            @Override
+            public String description() {
+                return "write";
+            }
+
+            @Override
+            public String inputSchema() {
+                return "{\"type\":\"object\",\"properties\":{}}";
+            }
+
+            @Override
+            public boolean readOnly() {
+                return false;
+            }
+
+            @Override
+            public String execute(ToolCallContext context, JSONObject arguments) {
+                return "{\"ok\":true}";
+            }
+        };
+        AgentTool readTool = new AgentTool() {
+            @Override
+            public String name() {
+                return "probe_read";
+            }
+
+            @Override
+            public String description() {
+                return "read";
+            }
+
+            @Override
+            public String inputSchema() {
+                return "{\"type\":\"object\",\"properties\":{}}";
+            }
+
+            @Override
+            public String execute(ToolCallContext context, JSONObject arguments) {
+                return "{\"ok\":true}";
+            }
+        };
+        AiConfigService configService = Mockito.mock(AiConfigService.class);
+        AiEndpoint modeEndpoint = endpoint(LlmProtocol.OPENAI_COMPAT, base + "/v1", 1024, 0.7d);
+        Mockito.when(configService.requireEndpoint()).thenReturn(modeEndpoint);
+        Mockito.when(configService.requireEndpoint(Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(modeEndpoint);
+        LlmClient client = new ConfiguredLlmClient(configService,
+            new ToolRegistry(Arrays.asList(writeTool, readTool)), Mockito.mock(AiToolAuditService.class));
+        LlmChatRequest readonlyRequest = new LlmChatRequest(Arrays.asList(new LlmMessage("user", "hi")),
+            "user-u1", "WS1", "session-s1", "p1", "demo-model", "off", "readonly");
+        client.streamChat(readonlyRequest, LlmStreamListener.ofDelta(delta -> {
+        }), () -> false);
+        Assertions.assertTrue(body.get().contains("probe_read"), "request body: " + body.get());
+        Assertions.assertFalse(body.get().contains("probe_write"), "request body: " + body.get());
+        body.set(null);
+        LlmChatRequest operateRequest = new LlmChatRequest(Arrays.asList(new LlmMessage("user", "hi")),
+            "user-u1", "WS1", "session-s1", "p1", "demo-model", "off", "operate");
+        client.streamChat(operateRequest, LlmStreamListener.ofDelta(delta -> {
+        }), () -> false);
+        Assertions.assertTrue(body.get().contains("probe_write"), "request body: " + body.get());
     }
 
     @Test

@@ -9,8 +9,9 @@
  */
 package org.dromara.jpom.func.ai.llm;
 
-import cn.hutool.core.util.StrUtil;
 import cn.hutool.core.date.SystemClock;
+import cn.hutool.core.util.StrUtil;
+import com.alibaba.fastjson2.JSONObject;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.messages.Model;
 import com.openai.errors.OpenAIServiceException;
@@ -29,7 +30,9 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -41,19 +44,18 @@ import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 /**
  * Jpom 助手模型调用实现：基于 Spring AI 2.x 的 {@link ChatModel}（OpenAI 兼容 / Anthropic Messages），
- * 按系统配置（协议、地址、模型、上下文与输出参数）动态构建；工具调用（agent loop）按当前登录用户执行。
+ * 按端点配置（提供商、模型、协议、地址、上下文与输出参数、思考模式）动态构建；工具调用按当前登录用户执行。
  * <p>
- * 工具：把 {@link org.dromara.jpom.func.ai.tool.AgentTool} 适配为 Spring AI ToolCallback，
- * 最多 {@value #MAX_TOOL_ROUNDS} 轮工具调用；工具上下文（用户/工作空间）来自服务端登录态，不信任模型传入。
- * 错误统一映射为 {@link LlmException}（不携带密钥与上游响应原文）。
+ * 工具：把 {@link AgentTool} 适配为 Spring AI ToolCallback，最多 {@value #MAX_TOOL_ROUNDS} 轮工具调用；
+ * 工具上下文（用户/工作空间）来自服务端登录态，不信任模型传入。错误统一映射为 {@link LlmException}（不携带密钥与上游响应原文）。
  *
  * @author jpom
  * @since 2.12.1.1
@@ -63,6 +65,7 @@ public class ConfiguredLlmClient implements LlmClient {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(120);
     private static final int MAX_TOOL_ROUNDS = 4;
+    private static final int MAX_EVENT_RESULT_LENGTH = 8000;
 
     private final AiConfigService aiConfigService;
     private final ToolRegistry toolRegistry;
@@ -74,54 +77,116 @@ public class ConfiguredLlmClient implements LlmClient {
         this.toolAuditService = toolAuditService;
     }
 
+    private AiEndpoint resolveEndpoint(LlmChatRequest request) {
+        if (StrUtil.isAllBlank(request.getProviderId(), request.getModel(), request.getThinking())) {
+            return aiConfigService.requireEndpoint();
+        }
+        return aiConfigService.requireEndpoint(request.getProviderId(), request.getModel(), request.getThinking());
+    }
+
     @Override
-    public LlmChatResult streamChat(LlmChatRequest request, Consumer<String> onDelta, BooleanSupplier aborted) {
-        AiEndpoint endpoint = aiConfigService.requireEndpoint();
+    public LlmChatResult streamChat(LlmChatRequest request, LlmStreamListener listener, BooleanSupplier aborted) {
+        AiEndpoint endpoint = resolveEndpoint(request);
         List<Message> messages = createMessages(request.getMessages());
-        ToolCallContext context = new ToolCallContext(request.getUserId(), request.getWorkspaceId(), request.getSessionId());
-        List<ToolCallback> toolCallbacks = createToolCallbacks(context);
+        String mode = normalizeMode(request.getMode());
+        ToolCallContext context = new ToolCallContext(request.getUserId(), request.getWorkspaceId(), request.getSessionId(), mode);
+        List<ToolCallback> toolCallbacks = createToolCallbacks(context, mode);
         Map<String, ToolCallback> toolMap = new LinkedHashMap<>();
         for (ToolCallback toolCallback : toolCallbacks) {
             toolMap.put(toolCallback.getToolDefinition().name(), toolCallback);
         }
         StringBuilder answer = new StringBuilder();
+        StringBuilder reasoning = new StringBuilder();
+        List<JSONObject> toolRecords = new ArrayList<>();
         String finishReason = null;
         int toolRounds = 0;
         while (true) {
             ChatModel chatModel = createChatModel(endpoint, toolCallbacks);
-            LlmRoundExecutor.RoundResult result = LlmRoundExecutor.streamRound(chatModel, new Prompt(messages), onDelta, aborted);
+            LlmRoundExecutor.RoundResult result = LlmRoundExecutor.streamRound(chatModel, new Prompt(messages), listener, aborted);
             answer.append(result.content);
+            reasoning.append(result.reasoning);
             if (result.finishReason != null) {
                 finishReason = result.finishReason;
             }
             if (result.aborted) {
-                return new LlmChatResult(answer.toString(), finishReason, true);
+                return new LlmChatResult(answer.toString(), reasoning.toString(), toolRecords, finishReason, true);
             }
             if (result.toolCalls.isEmpty()) {
-                return new LlmChatResult(answer.toString(), finishReason, false);
+                return new LlmChatResult(answer.toString(), reasoning.toString(), toolRecords, finishReason, false);
             }
             toolRounds++;
             if (toolRounds > MAX_TOOL_ROUNDS) {
                 throw new LlmException(LlmErrorCode.UPSTREAM_ERROR, I18nMessageUtil.get("i18n.ai_tool_rounds_exceeded.2b7c"));
             }
-            messages.add(AssistantMessage.builder().content(result.content).toolCalls(result.toolCalls).build());
+            AssistantMessage.Builder<?> assistantBuilder = AssistantMessage.builder()
+                .content(result.content)
+                .toolCalls(result.toolCalls);
+            if (endpoint.thinkingEnabled() && endpoint.protocol() == LlmProtocol.ANTHROPIC && StrUtil.isNotBlank(result.reasoning)) {
+                assistantBuilder.reasoning(ReasoningPart.of(result.reasoning));
+            }
+            messages.add(assistantBuilder.build());
             List<ToolResponseMessage.ToolResponse> responses = new ArrayList<>();
             for (AssistantMessage.ToolCall call : result.toolCalls) {
-                responses.add(new ToolResponseMessage.ToolResponse(call.id(), call.name(), executeTool(toolMap, call, context)));
+                listener.onToolCall(call.id(), call.name(), call.arguments());
+                ToolExecResult execResult = executeTool(toolMap, call, context);
+                listener.onToolResult(call.id(), call.name(), "success".equals(execResult.status),
+                    StrUtil.sub(execResult.result, 0, MAX_EVENT_RESULT_LENGTH));
+                toolRecords.add(toolRecord(call, execResult));
+                responses.add(new ToolResponseMessage.ToolResponse(call.id(), call.name(), execResult.result));
             }
             messages.add(ToolResponseMessage.builder().responses(responses).build());
         }
     }
 
-    private List<ToolCallback> createToolCallbacks(ToolCallContext context) {
+    @Override
+    public LlmChatResult chat(LlmChatRequest request) {
+        AiEndpoint endpoint = resolveEndpoint(request);
+        List<Message> messages = createMessages(request.getMessages());
+        ChatModel chatModel = createChatModel(endpoint, Collections.emptyList());
+        try {
+            ChatResponse response = chatModel.call(new Prompt(messages));
+            String text = "";
+            String finishReason = null;
+            if (response != null && response.getResult() != null && response.getResult().getOutput() != null) {
+                text = StrUtil.nullToEmpty(response.getResult().getOutput().getText());
+                if (response.getResult().getMetadata() != null) {
+                    finishReason = response.getResult().getMetadata().getFinishReason();
+                }
+            }
+            return new LlmChatResult(text, null, Collections.emptyList(), finishReason, false);
+        } catch (Exception e) {
+            throw mapException(e);
+        }
+    }
+
+    private static JSONObject toolRecord(AssistantMessage.ToolCall call, ToolExecResult execResult) {
+        JSONObject record = new JSONObject();
+        record.put("id", call.id());
+        record.put("name", call.name());
+        record.put("arguments", call.arguments());
+        record.put("status", execResult.status);
+        record.put("result", StrUtil.sub(execResult.result, 0, 4000));
+        record.put("durationMs", execResult.durationMs);
+        return record;
+    }
+
+    private static String normalizeMode(String mode) {
+        return "operate".equalsIgnoreCase(mode) ? "operate" : "readonly";
+    }
+
+    private List<ToolCallback> createToolCallbacks(ToolCallContext context, String mode) {
         List<ToolCallback> callbacks = new ArrayList<>();
         for (AgentTool tool : toolRegistry.list()) {
+            if (!"operate".equals(mode) && !tool.readOnly()) {
+                // 默认只读会话不向模型暴露写操作工具
+                continue;
+            }
             callbacks.add(new AgentToolCallback(tool, context));
         }
         return callbacks;
     }
 
-    private String executeTool(Map<String, ToolCallback> toolMap, AssistantMessage.ToolCall call, ToolCallContext context) {
+    private ToolExecResult executeTool(Map<String, ToolCallback> toolMap, AssistantMessage.ToolCall call, ToolCallContext context) {
         long start = SystemClock.now();
         String result;
         String status = "success";
@@ -140,8 +205,9 @@ public class ConfiguredLlmClient implements LlmClient {
                 status = "failed";
             }
         }
-        toolAuditService.record(context, call.name(), status, SystemClock.now() - start);
-        return result;
+        long duration = SystemClock.now() - start;
+        toolAuditService.record(context, call.name(), status, duration);
+        return new ToolExecResult(result, status, duration);
     }
 
     private static List<Message> createMessages(List<LlmMessage> source) {
@@ -160,7 +226,7 @@ public class ConfiguredLlmClient implements LlmClient {
     }
 
     /**
-     * 按端点配置构建 Spring AI ChatModel（协议差异收口在 Spring AI 内）
+     * 按端点配置构建 Spring AI ChatModel（协议与思考模式差异收口在此）
      */
     static ChatModel createChatModel(AiEndpoint endpoint, List<ToolCallback> toolCallbacks) {
         LlmProtocol protocol = endpoint.protocol() == null ? LlmProtocol.OPENAI_COMPAT : endpoint.protocol();
@@ -169,12 +235,16 @@ public class ConfiguredLlmClient implements LlmClient {
             builder.baseUrl(anthropicBaseUrl(endpoint.baseUrl()));
             builder.apiKey(endpoint.apiKey());
             builder.model(Model.of(endpoint.model()));
-            if (endpoint.maxTokens() != null) {
-                builder.maxTokens(endpoint.maxTokens());
-            }
-            if (endpoint.temperature() != null) {
+            int maxTokens = endpoint.maxTokens() == null ? 1024 : endpoint.maxTokens();
+            long thinkingBudget = anthropicThinkingBudget(endpoint.thinking());
+            if (endpoint.thinkingEnabled() && thinkingBudget > 0) {
+                // Anthropic 扩展思考要求 max_tokens 大于 thinking budget
+                maxTokens = (int) Math.max(maxTokens, thinkingBudget + 1024);
+                builder.thinkingEnabled(thinkingBudget);
+            } else if (endpoint.temperature() != null) {
                 builder.temperature(endpoint.temperature());
             }
+            builder.maxTokens(maxTokens);
             if (!toolCallbacks.isEmpty()) {
                 builder.toolCallbacks(toolCallbacks);
             }
@@ -191,11 +261,39 @@ public class ConfiguredLlmClient implements LlmClient {
         if (endpoint.temperature() != null) {
             builder.temperature(endpoint.temperature());
         }
+        if (endpoint.thinkingEnabled()) {
+            builder.reasoningEffort(normalizeThinking(endpoint.thinking()));
+        }
         if (!toolCallbacks.isEmpty()) {
             builder.toolCallbacks(toolCallbacks);
         }
         builder.timeout(REQUEST_TIMEOUT).maxRetries(0);
         return OpenAiChatModel.builder().options(builder.build()).build();
+    }
+
+    private static String normalizeThinking(String thinking) {
+        if (StrUtil.isBlank(thinking)) {
+            return "medium";
+        }
+        String value = thinking.trim().toLowerCase();
+        if (StrUtil.equalsAny(value, "low", "medium", "high")) {
+            return value;
+        }
+        return "medium";
+    }
+
+    private static long anthropicThinkingBudget(String thinking) {
+        if (StrUtil.isBlank(thinking) || "off".equalsIgnoreCase(thinking)) {
+            return 0;
+        }
+        String value = thinking.trim().toLowerCase();
+        if ("low".equals(value)) {
+            return 1024;
+        }
+        if ("high".equals(value)) {
+            return 8192;
+        }
+        return 4096;
     }
 
     /**
@@ -260,5 +358,17 @@ public class ConfiguredLlmClient implements LlmClient {
             url = StrUtil.removeSuffix(url, "/v1");
         }
         return url;
+    }
+
+    private static final class ToolExecResult {
+        private final String result;
+        private final String status;
+        private final long durationMs;
+
+        private ToolExecResult(String result, String status, long durationMs) {
+            this.result = result;
+            this.status = status;
+            this.durationMs = durationMs;
+        }
     }
 }

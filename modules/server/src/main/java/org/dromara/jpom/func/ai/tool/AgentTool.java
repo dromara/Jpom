@@ -35,6 +35,13 @@ public interface AgentTool {
     String inputSchema();
 
     /**
+     * 是否只读工具；默认只读，写操作工具返回 false（仅在会话开启操作模式时可用）
+     */
+    default boolean readOnly() {
+        return true;
+    }
+
+    /**
      * 执行工具：必须使用 {@code context} 中的用户身份判权，越权返回错误 JSON
      *
      * @param context   当前登录用户上下文

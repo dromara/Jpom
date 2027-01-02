@@ -26,7 +26,8 @@ import {
   DashboardOutlined,
   ProjectOutlined,
   GatewayOutlined,
-  LaptopOutlined
+  LaptopOutlined,
+  RobotOutlined
 } from '@ant-design/icons-vue'
 
 const iconObj = {
@@ -46,7 +47,8 @@ const iconObj = {
   dashboard: DashboardOutlined,
   project: ProjectOutlined,
   gateway: GatewayOutlined,
-  laptop: LaptopOutlined
+  laptop: LaptopOutlined,
+  robot: RobotOutlined
 }
 
 const Icon = (props: { type: string }) => {
