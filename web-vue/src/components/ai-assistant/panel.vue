@@ -885,6 +885,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  /* 抽屉 teleport 到 body，不在 #app 的兜底正文色作用域内；显式取设计 token，暗色下不落到 body 的黑色 */
+  color: var(--jp-color-text);
 }
 .ai-panel--page .ai-drawer-body {
   flex: 1;
